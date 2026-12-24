@@ -1,0 +1,488 @@
+import { parseMorae, buildSoundTiles, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
+import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool } from '../engine/fsrs.js';
+import { buildClauseFromWords } from '../engine/grammar.js';
+import { audio } from '../engine/audio.js';
+
+export function mountSnapRun(container, ctx) {
+  let destroyed = false;
+  let circuitNum = 1;
+  let beat = 1; // 1: Charge, 2: Couple, 3: Read
+  let chargeQueue = [];
+  let chargeIdx = 0;
+  let currentCard = null;
+  let currentClause = null;
+  let roundGraduations = [];
+
+  function pickChargeQueue() {
+    const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
+    const misses = ctx.state.recentMisses
+      .map(id => pool.find(w => w.id === id))
+      .filter(Boolean);
+
+    const picked = [];
+    for (const m of misses) {
+      if (picked.length < 2) picked.push(m);
+    }
+    for (const w of shuffle(pool)) {
+      if (picked.length >= 3) break;
+      if (!picked.some(p => p.id === w.id)) picked.push(w);
+    }
+    // Ensure at least 1 verb or adjective when available so Beat 2 couples naturally
+    return picked.slice(0, 3);
+  }
+
+  function prepareChargeCard(word) {
+    const rec = ctx.state.progress[word.id];
+    const showKanji = shouldShowKanji(word, rec, ctx.state.settings.scriptMode);
+    const axis = weakestAxis(word, rec);
+    const taskType = axis === 'sound' ? 'sound' : 'meaning';
+    const morae = parseMorae(word.kana);
+    const soundTiles = buildSoundTiles(word.kana, 10);
+
+    // Build 4 frozen meaning choices
+    const distractorPool = shuffle(ctx.dictionary.filter(d => d.id !== word.id && d.meaning !== word.meaning));
+    const meaningChoices = shuffle([word, ...distractorPool.slice(0, 3)]);
+
+    return {
+      word,
+      showKanji,
+      peeked: false,
+      taskType,
+      morae,
+      moraProgress: 0,
+      soundTiles,
+      meaningChoices,
+      mistakes: 0,
+      failed: false,
+      startTs: performance.now()
+    };
+  }
+
+  function startCircuit() {
+    beat = 1;
+    chargeQueue = pickChargeQueue();
+    chargeIdx = 0;
+    currentClause = null;
+    currentCard = prepareChargeCard(chargeQueue[0]);
+    render();
+  }
+
+  function advanceAfterCharge() {
+    chargeIdx += 1;
+    if (chargeIdx < chargeQueue.length) {
+      currentCard = prepareChargeCard(chargeQueue[chargeIdx]);
+      render();
+    } else {
+      beat = 2;
+      const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
+      currentClause = buildClauseFromWords(chargeQueue, pool, ctx.dictionary);
+      currentClause.startTs = performance.now();
+      currentClause.mistakes = 0;
+      render();
+    }
+  }
+
+  function handleSoundTileTap(tileKana, btnEl) {
+    if (!currentCard || currentCard.failed) return;
+    const expected = currentCard.morae[currentCard.moraProgress];
+    if (!expected) return;
+
+    if (tileKana === expected.kana) {
+      audio.chime('tap');
+      currentCard.moraProgress += 1;
+      if (currentCard.moraProgress >= currentCard.morae.length) {
+        completeChargeCard(true);
+      } else {
+        renderBeat1ProgressOnly();
+      }
+    } else {
+      currentCard.mistakes += 1;
+      audio.chime('miss');
+      if (btnEl) {
+        btnEl.classList.remove('shake');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('shake');
+      }
+      if (currentCard.mistakes >= 2) {
+        currentCard.failed = true;
+        completeChargeCard(false);
+      }
+    }
+  }
+
+  function handleMeaningTap(wordId, btnEl) {
+    if (!currentCard || currentCard.failed) return;
+    if (wordId === currentCard.word.id) {
+      completeChargeCard(true);
+    } else {
+      currentCard.mistakes += 1;
+      audio.chime('miss');
+      if (btnEl) {
+        btnEl.classList.add('is-wrong', 'shake');
+      }
+      if (currentCard.mistakes >= 2) {
+        currentCard.failed = true;
+        completeChargeCard(false);
+      }
+    }
+  }
+
+  function completeChargeCard(correct) {
+    const c = currentCard;
+    const elapsed = performance.now() - c.startTs;
+    const axis = c.taskType === 'sound' ? 'sound' : (c.showKanji ? 'kanji' : 'meaning');
+    const res = recordAttempt(ctx.state, ctx.dictionary, c.word.id, axis, {
+      correct,
+      responseMs: elapsed,
+      mistakes: c.mistakes,
+      peeked: c.peeked
+    });
+
+    if (correct) {
+      ctx.state.totalCleared += 1;
+      audio.chime(res.graduated ? 'levelup' : 'good');
+      if (res.graduated) {
+        roundGraduations.push({ graduated: c.word, unlocked: res.unlockedWord });
+        ctx.toast(`Graduated ${c.word.kanji} → unlocked #${res.unlockedWord?.rank || ''} ${res.unlockedWord?.kanji || ''}`);
+      }
+      ctx.saveState();
+      advanceAfterCharge();
+    } else {
+      ctx.saveState();
+      // Reveal Kanji Lego Bricks & mora breakdown in place before continuing
+      render();
+    }
+  }
+
+  function handleCoupleTap(choice, btnEl) {
+    if (!currentClause) return;
+    if (choice === currentClause.answer) {
+      const elapsed = performance.now() - currentClause.startTs;
+      audio.chime('join');
+      // Credit grammar axis on every word involved in this clause
+      const involved = currentClause.tokens.filter(t => t.word).map(t => t.word);
+      for (const w of involved) {
+        recordAttempt(ctx.state, ctx.dictionary, w.id, 'grammar', {
+          correct: currentClause.mistakes === 0,
+          responseMs: elapsed,
+          mistakes: currentClause.mistakes,
+          peeked: false
+        });
+      }
+      ctx.state.clausesBuilt += 1;
+      ctx.saveState();
+      beat = 3;
+      render();
+      // Speak finished clause cleanly while paused on Beat 3
+      audio.speak(currentClause.fullKana, { apiKey: ctx.getApiKey() });
+    } else {
+      currentClause.mistakes += 1;
+      audio.chime('miss');
+      if (btnEl) btnEl.classList.add('is-wrong', 'shake');
+    }
+  }
+
+  function renderBeat1ProgressOnly() {
+    const slot = container.querySelector('#sr-mora-slots');
+    if (!slot || !currentCard) return;
+    const useRomaji = ctx.state.settings.inputMode === 'romaji';
+    slot.innerHTML = currentCard.morae.map((m, idx) => {
+      const done = idx < currentCard.moraProgress;
+      const cur = idx === currentCard.moraProgress;
+      const label = done ? (useRomaji ? m.romaji : m.kana) : '·';
+      return `<span class="mora-slot ${done ? 'is-done' : ''} ${cur ? 'is-current' : ''}">${label}</span>`;
+    }).join('');
+  }
+
+  function render() {
+    if (destroyed) return;
+    const useRomaji = ctx.state.settings.inputMode === 'romaji';
+
+    const stepperHtml = `
+      <div class="circuit-bar">
+        <div class="circuit-steps">
+          <span class="step-pill ${beat === 1 ? 'is-active' : beat > 1 ? 'is-done' : ''}">1 · Charge (${Math.min(chargeIdx + 1, 3)}/3)</span>
+          <span class="step-sep">›</span>
+          <span class="step-pill ${beat === 2 ? 'is-active' : beat > 2 ? 'is-done' : ''}">2 · Couple</span>
+          <span class="step-sep">›</span>
+          <span class="step-pill ${beat === 3 ? 'is-active' : ''}">3 · Read</span>
+        </div>
+        <span class="circuit-badge">Circuit #${circuitNum}</span>
+      </div>
+    `;
+
+    // Horizontal rail of the 3 words in this circuit
+    const railHtml = `
+      <div class="charge-rail">
+        ${chargeQueue.map((w, i) => {
+          const st = beat > 1 || i < chargeIdx ? 'is-charged' : i === chargeIdx ? 'is-focus' : 'is-pending';
+          return `
+            <div class="rail-chip ${st}">
+              <span class="rail-dot"></span>
+              <span class="jp-font">${w.kanji}</span>
+              <span class="rail-rank">#${w.rank}</span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    if (beat === 1 && currentCard) {
+      const c = currentCard;
+      const displayWord = c.showKanji ? c.word.kanji : c.word.kana;
+      const showPeekBar = c.showKanji && c.word.kanji !== c.word.kana;
+
+      let controlsHtml = '';
+      if (c.failed) {
+        // Calm in-place repair card showing Kanji Lego Bricks + mora breakdown + pitch
+        controlsHtml = `
+          <div class="repair-card">
+            <div class="repair-top">
+              <div>
+                <div class="repair-label">Join Repair · #${c.word.rank}</div>
+                <div class="repair-reading">
+                  ${renderPitchHTML(c.word.kana, c.word.pitch)}
+                  <span class="muted">(${wordToRomaji(c.word.kana)})</span>
+                </div>
+              </div>
+              <button class="icon-pill" id="sr-hear-repair" aria-label="Hear word">
+                <span class="material-symbols-rounded">volume_up</span>
+                <span>Hear</span>
+              </button>
+            </div>
+            <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong></div>
+            <div class="bricks-box">
+              <span class="material-symbols-rounded">extension</span>
+              <span>${c.word.bricks}</span>
+            </div>
+            <button class="btn-primary full-width" id="sr-continue-repair">Got it · Continue</button>
+          </div>
+        `;
+      } else if (c.taskType === 'sound') {
+        controlsHtml = `
+          <div class="task-prompt">
+            <span>Tap the sounds in order</span>
+            <button class="chip-toggle" id="sr-toggle-input">${useRomaji ? 'Romaji' : 'Kana'}</button>
+          </div>
+          <div class="mora-slots" id="sr-mora-slots">
+            ${c.morae.map((m, idx) => `<span class="mora-slot ${idx === 0 ? 'is-current' : ''}">·</span>`).join('')}
+          </div>
+          <div class="sound-grid">
+            ${c.soundTiles.map(t => `
+              <button class="tile-btn" data-kana="${t.kana}">
+                ${useRomaji ? t.romaji : t.kana}
+              </button>
+            `).join('')}
+          </div>
+        `;
+      } else {
+        controlsHtml = `
+          <div class="task-prompt">
+            <span>Snap the meaning</span>
+            <span class="muted">${c.word.pos.replace('_', ' ')}</span>
+          </div>
+          <div class="choice-grid">
+            ${c.meaningChoices.map(opt => `
+              <button class="choice-btn" data-id="${opt.id}">
+                <span class="choice-emoji">${opt.emoji}</span>
+                <span class="choice-text">${opt.meaning}</span>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      }
+
+      container.innerHTML = `
+        ${stepperHtml}
+        ${railHtml}
+        <div class="stage-card">
+          <div class="stage-meta">
+            <span class="meta-tag">${c.taskType === 'sound' ? 'Sound Decode' : 'Meaning Recall'}</span>
+            <span class="meta-tag">#${c.word.rank} · ${c.word.script}</span>
+          </div>
+          <button class="hero-word-btn jp-font" id="sr-peek-word" title="Tap to peek reading">
+            ${c.peeked && showPeekBar ? `<span class="peek-furi">${c.word.kana}</span>` : ''}
+            <span class="hero-word-main">${displayWord}</span>
+            ${showPeekBar && !c.peeked ? `<span class="peek-hint">tap to peek reading</span>` : ''}
+          </button>
+          ${c.taskType === 'sound' ? `<div class="sub-meaning">${c.word.emoji} ${c.word.meaning}</div>` : ''}
+        </div>
+        ${controlsHtml}
+      `;
+
+      // Bind Beat 1 handlers
+      container.querySelector('#sr-peek-word')?.addEventListener('click', () => {
+        if (!showPeekBar) return;
+        currentCard.peeked = true;
+        audio.chime('tap');
+        render();
+      });
+
+      container.querySelector('#sr-toggle-input')?.addEventListener('click', () => {
+        ctx.state.settings.inputMode = useRomaji ? 'kana' : 'romaji';
+        ctx.saveState();
+        render();
+      });
+
+      container.querySelector('#sr-hear-repair')?.addEventListener('click', () => {
+        audio.speak(c.word.kana, { apiKey: ctx.getApiKey() });
+      });
+
+      container.querySelector('#sr-continue-repair')?.addEventListener('click', () => {
+        advanceAfterCharge();
+      });
+
+      container.querySelectorAll('.tile-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleSoundTileTap(btn.dataset.kana, btn));
+      });
+      container.querySelectorAll('.choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleMeaningTap(btn.dataset.id, btn));
+      });
+      return;
+    }
+
+    if (beat === 2 && currentClause) {
+      const cl = currentClause;
+      let clauseVisual = '';
+      if (cl.kind === 'particle') {
+        clauseVisual = `
+          <div class="clause-line jp-font">
+            ${cl.pre.map(t => `<span class="clause-tok ${t.role}">${t.surface}</span>`).join('')}
+            <span class="clause-blank">?</span>
+            ${cl.post.map(t => `<span class="clause-tok ${t.role}">${t.surface}</span>`).join('')}
+          </div>
+        `;
+      } else {
+        clauseVisual = `
+          <div class="clause-line jp-font">
+            ${cl.prefixTokens.map(t => `<span class="clause-tok ${t.role}">${t.surface}</span>`).join('')}
+            <span class="clause-tok engine">${cl.stemDisplay}</span>
+            <span class="clause-plus">+</span>
+            <span class="clause-blank">?</span>
+          </div>
+          <div class="helper-base-hint">Base verb: ${cl.verb.kanji} (${cl.verb.kana} · ${cl.verb.meaning})</div>
+        `;
+      }
+
+      container.innerHTML = `
+        ${stepperHtml}
+        ${railHtml}
+        <div class="stage-card stage-couple">
+          <div class="stage-meta">
+            <span class="meta-tag gold">${cl.kind === 'helper' ? 'Helper Chain' : 'Particle Join'}</span>
+            <button class="why-chip" id="sr-why-couple">
+              <span class="material-symbols-rounded">schema</span>
+              <span>Why?</span>
+            </button>
+          </div>
+          <div class="couple-prompt">${cl.prompt}</div>
+          ${clauseVisual}
+          <div class="couple-gist">Target: “${cl.english}”</div>
+        </div>
+        <div class="choice-grid">
+          ${cl.choices.map(ch => `
+            <button class="choice-btn couple-choice jp-font" data-choice="${ch}">
+              ${ch}
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      container.querySelector('#sr-why-couple')?.addEventListener('click', () => {
+        ctx.openSchematic(cl.lesson);
+      });
+      container.querySelectorAll('.couple-choice').forEach(btn => {
+        btn.addEventListener('click', () => handleCoupleTap(btn.dataset.choice, btn));
+      });
+      return;
+    }
+
+    if (beat === 3 && currentClause) {
+      const cl = currentClause;
+      container.innerHTML = `
+        ${stepperHtml}
+        <div class="stage-card stage-read">
+          <div class="stage-meta">
+            <span class="meta-tag success">Joined · Tap kanji to peek</span>
+            <button class="why-chip" id="sr-why-read">
+              <span class="material-symbols-rounded">schema</span>
+              <span>Why?</span>
+            </button>
+          </div>
+
+          <div class="read-sentence jp-font" id="sr-read-tokens">
+            ${cl.tokens.map((t, idx) => {
+              const hasKanji = t.surface !== t.kana;
+              return `
+                <button class="read-tok ${t.role}" data-idx="${idx}">
+                  ${hasKanji ? `<span class="tok-furi">${t.kana}</span>` : ''}
+                  <span>${t.surface}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="read-english">${cl.english}</div>
+
+          <div class="train-diagram">
+            ${cl.cars.map(car => `
+              <div class="train-car is-${car.kind}">
+                <div class="car-jp jp-font">${car.jp}</div>
+                <div class="car-gloss">${car.gloss}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="read-note">${cl.explanation}</div>
+
+          <div class="read-actions">
+            <button class="btn-tonal" id="sr-replay-clause">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear</span>
+            </button>
+            <button class="btn-tonal" id="sr-slow-clause">
+              <span class="material-symbols-rounded">slow_motion_video</span>
+              <span>0.75×</span>
+            </button>
+            <button class="btn-primary flex-1" id="sr-next-circuit">
+              <span>Next Circuit</span>
+              <span class="material-symbols-rounded">arrow_forward</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      container.querySelectorAll('.read-tok').forEach(btn => {
+        btn.addEventListener('click', () => {
+          btn.classList.toggle('is-peeked');
+          audio.chime('tap');
+        });
+      });
+      container.querySelector('#sr-why-read')?.addEventListener('click', () => {
+        ctx.openSchematic(cl.lesson);
+      });
+      container.querySelector('#sr-replay-clause')?.addEventListener('click', () => {
+        audio.speak(cl.fullKana, { apiKey: ctx.getApiKey() });
+      });
+      container.querySelector('#sr-slow-clause')?.addEventListener('click', () => {
+        audio.speak(cl.fullKana, { slow: true, apiKey: ctx.getApiKey() });
+      });
+      container.querySelector('#sr-next-circuit')?.addEventListener('click', () => {
+        audio.stop();
+        circuitNum += 1;
+        ctx.state.sessionsCompleted += 1;
+        ctx.saveState();
+        startCircuit();
+      });
+    }
+  }
+
+  startCircuit();
+
+  return {
+    destroy() {
+      destroyed = true;
+      audio.stop();
+    }
+  };
+}

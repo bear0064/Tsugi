@@ -1,0 +1,510 @@
+{
+  "version": "0.1.0-beta.1",
+  "attribution": "Inspired by the structural Japanese framework taught by Organic Japanese with Cure Dolly. All notes and examples below are original concise summaries authored for Tsugi.",
+  "externalResources": {
+    "youtubeChannel": "https://www.youtube.com/@organicjapanesewithcuredolly",
+    "communityReference": "https://kellenok.github.io/cure-script/"
+  },
+  "notes": [
+    {
+      "id": "n01",
+      "lesson": 1,
+      "stage": 1,
+      "tag": "Core #1 · Three Engines",
+      "title": "The Three Sentence Engines",
+      "formula": "[Subject が] + [Engine]",
+      "summary": "Every core Japanese clause attaches a subject marked with が to one of three self-contained engines at the end: a Verb (action), an い-Adjective (inherent state), or a Noun + だ/です (identity). Reading from the engine backward unlocks sentence logic immediately.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "猫 が",
+          "gloss": "cat [subject]"
+        },
+        {
+          "kind": "engine",
+          "jp": "寝る",
+          "gloss": "sleeps [verb engine]"
+        }
+      ],
+      "tip": "Find the final engine first—everything ahead of it is just cargo feeding into that engine.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n02",
+      "lesson": 2,
+      "stage": 1,
+      "tag": "Core #2 · Zero Subject (∅が)",
+      "title": "The Implied Subject Slot (∅が)",
+      "formula": "[∅が] + [Target を] + [Engine]",
+      "summary": "Japanese rarely repeats obvious pronouns like 'I', 'you', or 'it'. Instead, the subject slot stays structurally present as an implied zero-pronoun (∅が) resolved from the surrounding context.",
+      "cars": [
+        {
+          "kind": "ghost",
+          "jp": "∅ が",
+          "gloss": "implied doer"
+        },
+        {
+          "kind": "car",
+          "jp": "パン を",
+          "gloss": "bread [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "食べる",
+          "gloss": "eats [engine]"
+        }
+      ],
+      "tip": "If a sentence appears to have no が, mentally place a dashed ∅が car in front before translating.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n03",
+      "lesson": 3,
+      "stage": 1,
+      "tag": "Core #3 · Topic Marker は",
+      "title": "Topic Flag は vs. Subject が",
+      "formula": "🚩 [Topic は] ⋯ [∅が] + [Engine]",
+      "summary": "は sets the conversational frame ('as for X...') outside the core clause rather than naming the grammatical doer. It tells you what the implied ∅が inside the sentence is likely pointing to.",
+      "cars": [
+        {
+          "kind": "flag",
+          "jp": "私 は",
+          "gloss": "as for me [topic]"
+        },
+        {
+          "kind": "ghost",
+          "jp": "∅ が",
+          "gloss": "implied subject"
+        },
+        {
+          "kind": "car",
+          "jp": "コーヒー を",
+          "gloss": "coffee [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "飲む",
+          "gloss": "drink [engine]"
+        }
+      ],
+      "tip": "Treat は like a spotlight banner above the sentence, not a substitute for logical roles.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n04",
+      "lesson": 4,
+      "stage": 1,
+      "tag": "Core #4 · Direct Target を",
+      "title": "Action Target Marker を",
+      "formula": "[Doer が] + [Object を] + [Action Verb]",
+      "summary": "を marks the direct recipient of an action verb—what is eaten, read, watched, bought, or made. With motion verbs like 歩く (walk), を marks the space traversed.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "犬 が",
+          "gloss": "dog [doer]"
+        },
+        {
+          "kind": "car",
+          "jp": "水 を",
+          "gloss": "water [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "飲む",
+          "gloss": "drinks [engine]"
+        }
+      ],
+      "tip": "Pronounced 'o' in modern speech; always links an object directly to an active transitive verb.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n05",
+      "lesson": 5,
+      "stage": 1,
+      "tag": "Core #5 · Pinpoint に",
+      "title": "Destination & Location Pinpoint に",
+      "formula": "[Subject が] + [Target に] + [Engine]",
+      "summary": "に pins an event to a specific point: a destination of travel (駅に行く), a point in time, a person met (友達に会う), or the static location where something exists (部屋にある).",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "友達 が",
+          "gloss": "friend [doer]"
+        },
+        {
+          "kind": "car",
+          "jp": "駅 に",
+          "gloss": "station [pinpoint]"
+        },
+        {
+          "kind": "engine",
+          "jp": "行く",
+          "gloss": "goes [engine]"
+        }
+      ],
+      "tip": "Use に for static existence (いる/ある) and destinations; switch to で when an activity happens inside a place.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n06",
+      "lesson": 6,
+      "stage": 1,
+      "tag": "Core #6 · Arena & Tool で",
+      "title": "Action Boundary & Means Marker で",
+      "formula": "[Subject が] + [Place/Tool で] + [Action]",
+      "summary": "で defines the arena where an active event takes place (カフェで読む) or the instrument/method used to perform it (バスで行く, 日本語で話す).",
+      "cars": [
+        {
+          "kind": "ghost",
+          "jp": "∅ が",
+          "gloss": "implied doer"
+        },
+        {
+          "kind": "car",
+          "jp": "カフェ で",
+          "gloss": "at café [arena]"
+        },
+        {
+          "kind": "car",
+          "jp": "本 を",
+          "gloss": "book [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "読む",
+          "gloss": "reads [engine]"
+        }
+      ],
+      "tip": "Ask: is something merely located there (に), or is an activity unfolding inside that boundary (で)?",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n07",
+      "lesson": 7,
+      "stage": 1,
+      "tag": "Core #7 · Copula だ/です",
+      "title": "Identity Engine (Noun + だ / です)",
+      "formula": "[Subject が] + [Noun + だ/です]",
+      "summary": "Nouns and な-adjectives cannot close a core predicate alone; attaching だ (casual) or です (polite) supplies the declarative 'is' engine.",
+      "cars": [
+        {
+          "kind": "flag",
+          "jp": "これ は",
+          "gloss": "this [topic]"
+        },
+        {
+          "kind": "engine",
+          "jp": "本 だ",
+          "gloss": "is a book [copula]"
+        }
+      ],
+      "tip": "Never attach だ to an い-adjective—its final い already acts as the built-in copula.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n08",
+      "lesson": 8,
+      "stage": 1,
+      "tag": "Core #8 · い-Adj Engine",
+      "title": "Self-Powered い-Adjectives",
+      "formula": "[Subject が] + [い-Adjective]",
+      "summary": "True い-adjectives carry their own 'is' state inside the final い. 「ラーメンがおいしい」 is already a complete clause meaning 'ramen is-delicious'.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "ラーメン が",
+          "gloss": "ramen [subject]"
+        },
+        {
+          "kind": "engine",
+          "jp": "おいしい",
+          "gloss": "is delicious [い-adj]"
+        }
+      ],
+      "tip": "When you add です after an い-adjective, it only raises politeness level—it is not changing the engine.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n09",
+      "lesson": 9,
+      "stage": 2,
+      "tag": "Core #9 · Verb Stems",
+      "title": "Ichidan vs. Godan Stem Mechanics",
+      "formula": "あ-stem · い-stem · う-stem · え-stem",
+      "summary": "Japanese verbs attach modular helper bricks onto predictable vowel stems. Ichidan verbs simply drop る; Godan verbs shift their final kana across the あ・い・う・え vowel column.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "飲む → 飲ま",
+          "gloss": "Godan あ-stem"
+        },
+        {
+          "kind": "engine",
+          "jp": "+ ない",
+          "gloss": "negative helper"
+        }
+      ],
+      "tip": "Instead of memorizing dozens of isolated verb tables, learn which vowel stem each helper attaches to.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n10",
+      "lesson": 10,
+      "stage": 2,
+      "tag": "Core #10 · Negative ない",
+      "title": "Negative Helper ない (Behaves Like an い-Adj)",
+      "formula": "[あ-Stem] + ない → [あ-Stem] + なかった",
+      "summary": "Attaching ない to the あ-stem negates a verb and converts the entire engine into an い-adjective. That is why past negative automatically inflects as なかった.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "食べ",
+          "gloss": "Ichidan stem"
+        },
+        {
+          "kind": "engine",
+          "jp": "+ ない",
+          "gloss": "not-eating [い-adj]"
+        }
+      ],
+      "tip": "Godan verbs ending in う shift to わ before ない (買う → 買わない, not 買あない).",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n11",
+      "lesson": 11,
+      "stage": 2,
+      "tag": "Core #11 · Past た / て Shifts",
+      "title": "Euphonic Sound Shifts for た & て",
+      "formula": "う/つ/る→って · む/ぶ/ぬ→んで · く→いて · ぐ→いで",
+      "summary": "Both past-tense た and clause-linker て use the exact same sound smoothing on Godan verbs. Learning these four sound buckets solves past tense and て-form simultaneously.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "読む (む→ん)",
+          "gloss": "nasal sound shift"
+        },
+        {
+          "kind": "engine",
+          "jp": "+ だ → 読んだ",
+          "gloss": "past engine"
+        }
+      ],
+      "tip": "One key exception: 行く (to go) shifts to 行って / 行った instead of 行いて.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n12",
+      "lesson": 12,
+      "stage": 3,
+      "tag": "Core #12 · て-Chaining & ている",
+      "title": "Linking Actions With て and State ている",
+      "formula": "[Verb て] + いる / [Clause 2]",
+      "summary": "The て-form acts as a universal coupler connecting sequential actions or attaching a verb to helper いる ('exist'), creating 〜ている for ongoing actions or resulting states.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "本 を 読んで",
+          "gloss": "reading [coupled]"
+        },
+        {
+          "kind": "engine",
+          "jp": "いる",
+          "gloss": "exists in state"
+        }
+      ],
+      "tip": "Read 食べている literally as 'existing in the state of eating'.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n13",
+      "lesson": 13,
+      "stage": 2,
+      "tag": "Core #13 · の Linker",
+      "title": "の Possessive & Action Nominalizer",
+      "formula": "[Noun A の Noun B] · [Verb + の が]",
+      "summary": "Between nouns, の narrows Noun B through Noun A (私の本). Placed after a plain verb, の wraps the entire action into a noun package so particles like が or を can attach to it.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "本 を 読む の が",
+          "gloss": "reading books [boxed]"
+        },
+        {
+          "kind": "engine",
+          "jp": "好き だ",
+          "gloss": "is liked [engine]"
+        }
+      ],
+      "tip": "Think of verb + の as placing an action inside a container so it behaves like a noun.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n14",
+      "lesson": 14,
+      "stage": 2,
+      "tag": "Core #14 · Inclusive も",
+      "title": "Inclusive Flag も ('Also / Too')",
+      "formula": "[X も] (replaces が / を / は visually)",
+      "summary": "Like は, も is an overlay flag meaning 'also' or 'too'. It visually steps into the slot of が or を while preserving the underlying logical relationship.",
+      "cars": [
+        {
+          "kind": "flag",
+          "jp": "猫 も",
+          "gloss": "the cat too"
+        },
+        {
+          "kind": "car",
+          "jp": "水 を",
+          "gloss": "water [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "飲む",
+          "gloss": "drinks [engine]"
+        }
+      ],
+      "tip": "Never write がも or をも—も cleanly covers them; with に or で, も stacks right after (にも / でも).",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n15",
+      "lesson": 15,
+      "stage": 3,
+      "tag": "Core #15 · から & まで",
+      "title": "Origin から ('From / Because') & Limit まで",
+      "formula": "[Origin から] ⋯ [Result / Limit まで]",
+      "summary": "から marks a starting point in space (家から), time (朝から), or cause-and-effect ('because X leads to Y'). まで marks the endpoint or outer boundary ('until / as far as').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "雨 が 降る から",
+          "gloss": "because rain falls"
+        },
+        {
+          "kind": "engine",
+          "jp": "家 に いる",
+          "gloss": "stay at home"
+        }
+      ],
+      "tip": "Spatial 'from' and logical 'because' are the exact same mental model: where the outcome originates.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n16",
+      "lesson": 16,
+      "stage": 3,
+      "tag": "Core #16 · Desire たい",
+      "title": "Want-Helper たい (An い-Adjective)",
+      "formula": "[い-Stem] + たい",
+      "summary": "Snapping たい onto a verb's い-stem builds an い-adjective expressing desire ('want to X'). Because it describes the desirability of the target, the desired thing commonly takes が (or を).",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "ラーメン が",
+          "gloss": "ramen [desired]"
+        },
+        {
+          "kind": "engine",
+          "jp": "食べ + たい",
+          "gloss": "is want-to-eat"
+        }
+      ],
+      "tip": "Since たい is an い-adjective, 'didn't want to eat' flows naturally as 食べたくなかった.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n17",
+      "lesson": 17,
+      "stage": 4,
+      "tag": "Core #17 · Noun Modifiers",
+      "title": "Clauses Modifying Nouns Directly",
+      "formula": "[Plain Clause] + [Noun]",
+      "summary": "Japanese uses no relative pronouns ('that / which / who'). Place any plain-form clause directly before a noun and the whole clause describes that noun.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "[昨日 買った] 本 が",
+          "gloss": "book bought yesterday"
+        },
+        {
+          "kind": "engine",
+          "jp": "面白い",
+          "gloss": "is interesting"
+        }
+      ],
+      "tip": "When parsing a long noun phrase, locate the noun immediately after a plain verb and read backward.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n18",
+      "lesson": 18,
+      "stage": 4,
+      "tag": "Core #18 · Quote & Pair と",
+      "title": "Quotation & Complete-Pair Particle と",
+      "formula": "[Thought と] + 思う / 言う · [A と B]",
+      "summary": "Before 思う (think) or 言う (say), と closes a spoken or mental quote like a closing quotation mark. Between nouns, と binds a complete pair ('A and B').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "「おいしい」 と",
+          "gloss": "'delicious' [quote]"
+        },
+        {
+          "kind": "engine",
+          "jp": "思う",
+          "gloss": "think [engine]"
+        }
+      ],
+      "tip": "Everything leading up to と before 思う/言う is the content inside the thought bubble.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n19",
+      "lesson": 19,
+      "stage": 4,
+      "tag": "Core #19 · Potential Form",
+      "title": "Capability (え-Stem + る / ことができる)",
+      "formula": "[Godan え-Stem + る] · [Ichidan られる]",
+      "summary": "Shifting a Godan verb to its え-stem + る (読む → 読める) creates a new Ichidan verb meaning 'can be done'. Because it describes what is doable, the object typically takes が.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "日本語 が",
+          "gloss": "Japanese [doable]"
+        },
+        {
+          "kind": "engine",
+          "jp": "読める",
+          "gloss": "can be read"
+        }
+      ],
+      "tip": "Potential verbs conjugate just like Ichidan verbs: 読める → 読めない (cannot read).",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    },
+    {
+      "id": "n20",
+      "lesson": 20,
+      "stage": 4,
+      "tag": "Core #20 · Self vs. Other Verbs",
+      "title": "Intransitive (Self-Move) vs. Transitive Pairs",
+      "formula": "ドアが開く (self) vs. ドアを開ける (other)",
+      "summary": "Japanese pairs verbs into self-moving events (taking が: 始まる, 止まる, 変わる) and actions applied to a target (taking を: 始める, 止める, 変える).",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "ドア が",
+          "gloss": "door [self-moving]"
+        },
+        {
+          "kind": "engine",
+          "jp": "開く",
+          "gloss": "opens [intransitive]"
+        }
+      ],
+      "tip": "Watch the recurring -ある (happens itself) vs. -える (someone does it) pair pattern.",
+      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+    }
+  ]
+}

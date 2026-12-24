@@ -1,0 +1,16 @@
+{
+  "name": "Tsugi · 継ぎ — Japanese Joinery Lab",
+  "short_name": "Tsugi 継ぎ",
+  "description": "Modular offline-first Japanese practice connecting kanji bricks, frequency vocabulary, and structural sentence assembly.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0E121B",
+  "theme_color": "#0E121B",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "./assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
