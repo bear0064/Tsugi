@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0E121B" />
+  <meta name="theme-color" content="#0D1119" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Tsugi · 継ぎ — Japanese Joinery Lab</title>
@@ -27,7 +27,7 @@
           </div>
           <div class="brand-sub">
             <span>Kanji · Reading · Structure</span>
-            <span class="version-pill" id="version-badge">v0.1.0-beta.1</span>
+            <span class="version-pill" id="version-badge">v0.1.0-beta.2</span>
           </div>
         </div>
       </div>
@@ -64,7 +64,7 @@
     </button>
   </nav>
 
-  <!-- 4-Tab Drawer Sheet -->
+  <!-- 4-Tab Library Drawer Sheet -->
   <div class="sheet-overlay" id="drawer-modal" role="dialog" aria-modal="true" aria-label="Tsugi Library">
     <div class="sheet-backdrop" id="drawer-backdrop"></div>
     <div class="sheet-panel">
@@ -84,7 +84,7 @@
     </div>
   </div>
 
-  <!-- Just-in-Time "Why?" Schematic Sheet -->
+  <!-- Just-in-Time "Why?" Structural Schematic Sheet -->
   <div class="sheet-overlay" id="schematic-sheet" role="dialog" aria-modal="true" aria-label="Structural Schematic">
     <div class="sheet-backdrop" id="schematic-backdrop"></div>
     <div class="sheet-panel">
@@ -95,6 +95,20 @@
         </button>
       </div>
       <div class="sheet-body" id="schematic-body"></div>
+    </div>
+  </div>
+
+  <!-- Shared Kanji Brick / Word Inspector Sheet -->
+  <div class="sheet-overlay" id="brick-sheet" role="dialog" aria-modal="true" aria-label="Kanji Joinery">
+    <div class="sheet-backdrop" id="brick-backdrop"></div>
+    <div class="sheet-panel">
+      <div class="sheet-head">
+        <strong id="brick-sheet-title">Shared Brick</strong>
+        <button class="icon-btn" id="btn-close-brick" aria-label="Close">
+          <span class="material-symbols-rounded">close</span>
+        </button>
+      </div>
+      <div class="sheet-body" id="brick-body"></div>
     </div>
   </div>
 

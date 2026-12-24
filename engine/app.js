@@ -4,6 +4,7 @@ import { audio } from './audio.js';
 import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
 import { conjugateVerb } from './grammar.js';
+import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
 import { mountFocusPulse } from '../modes/focus-pulse.js';
@@ -11,32 +12,33 @@ import { mountFocusPulse } from '../modes/focus-pulse.js';
 const THEMES = {
   kintsugi: {
     name: 'Kintsugi Indigo',
-    dark:  { bg:'#0E121B', surf:'#161C29', surf2:'#1F2738', surf3:'#283248', ink:'#F3F6FF', muted:'#99A5C2', pri:'#F2B94B', priInk:'#1B1303', sec:'#7AA2FF', ok:'#59D19B', err:'#FF7A85', border:'rgba(242,185,75,0.22)' },
-    light: { bg:'#F7F5F0', surf:'#FFFFFF', surf2:'#EFECE4', surf3:'#E5E0D3', ink:'#181B24', muted:'#5A6275', pri:'#B9790E', priInk:'#FFFFFF', sec:'#2F59B8', ok:'#1E8458', err:'#C83B4B', border:'rgba(185,121,14,0.25)' }
+    dark:  { bg:'#0D1119', surf:'#151B28', surf2:'#1E2638', surf3:'#283249', ink:'#F4F7FF', muted:'#9AA6C4', pri:'#F2BA4E', priInk:'#1B1303', sec:'#7FA6FF', ok:'#59D19B', err:'#FF7A85', border:'rgba(242,186,78,0.22)' },
+    light: { bg:'#F6F4EE', surf:'#FFFFFF', surf2:'#EEEAE1', surf3:'#E4DDD0', ink:'#171A23', muted:'#5A6275', pri:'#B8760C', priInk:'#FFFFFF', sec:'#2F59B8', ok:'#1E8458', err:'#C83B4B', border:'rgba(184,118,12,0.24)' }
   },
   matcha: {
     name: 'Matcha Grove',
-    dark:  { bg:'#0F1713', surf:'#17221D', surf2:'#202F28', surf3:'#2A3D34', ink:'#EEF7F1', muted:'#9BB5A6', pri:'#8CD99F', priInk:'#0A2413', sec:'#E6C16C', ok:'#6EE0A8', err:'#FF8A80', border:'rgba(140,217,159,0.22)' },
+    dark:  { bg:'#0E1612', surf:'#16211C', surf2:'#1F2E27', surf3:'#2A3D34', ink:'#EEF7F1', muted:'#9BB5A6', pri:'#8CD99F', priInk:'#0A2413', sec:'#E6C16C', ok:'#6EE0A8', err:'#FF8A80', border:'rgba(140,217,159,0.22)' },
     light: { bg:'#F3F7F4', surf:'#FFFFFF', surf2:'#E7EFE9', surf3:'#DAE6DD', ink:'#15221B', muted:'#506659', pri:'#2D6E46', priInk:'#FFFFFF', sec:'#9A6E14', ok:'#247A4B', err:'#C43D44', border:'rgba(45,110,70,0.22)' }
   },
   sakura: {
     name: 'Sakura Dusk',
-    dark:  { bg:'#171117', surf:'#221922', surf2:'#2E222E', surf3:'#3A2C3B', ink:'#FBF2FA', muted:'#BA9FB9', pri:'#F59BC0', priInk:'#2A0A19', sec:'#F3C476', ok:'#7CD8A9', err:'#FF7D8C', border:'rgba(245,155,192,0.24)' },
+    dark:  { bg:'#161016', surf:'#211821', surf2:'#2D212D', surf3:'#3A2C3B', ink:'#FBF2FA', muted:'#BA9FB9', pri:'#F59BC0', priInk:'#2A0A19', sec:'#F3C476', ok:'#7CD8A9', err:'#FF7D8C', border:'rgba(245,155,192,0.24)' },
     light: { bg:'#FAF4F7', surf:'#FFFFFF', surf2:'#F2E7ED', surf3:'#E8D9E1', ink:'#231621', muted:'#6B5467', pri:'#AE3E71', priInk:'#FFFFFF', sec:'#9C6715', ok:'#217C52', err:'#C5394A', border:'rgba(174,62,113,0.22)' }
   },
   amber: {
     name: 'Amber Forge',
-    dark:  { bg:'#17130E', surf:'#221C15', surf2:'#2E261D', surf3:'#3C3226', ink:'#FDF6EC', muted:'#BBA992', pri:'#F5A64B', priInk:'#241302', sec:'#82B8FF', ok:'#6FD49E', err:'#FF7E75', border:'rgba(245,166,75,0.25)' },
+    dark:  { bg:'#16120D', surf:'#211B14', surf2:'#2E251C', surf3:'#3C3125', ink:'#FDF6EC', muted:'#BBA992', pri:'#F5A64B', priInk:'#241302', sec:'#82B8FF', ok:'#6FD49E', err:'#FF7E75', border:'rgba(245,166,75,0.25)' },
     light: { bg:'#FAF5EE', surf:'#FFFFFF', surf2:'#F2E9DD', surf3:'#E7DAC9', ink:'#221A12', muted:'#6B5C4C', pri:'#B85F0A', priInk:'#FFFFFF', sec:'#2B5CB3', ok:'#1E7D52', err:'#C53B3B', border:'rgba(184,95,10,0.24)' }
   }
 };
 
 class TsugiApp {
   constructor() {
+    this.baseDictionary = [];
     this.dictionary = [];
     this.notesData = null;
     this.state = createDefaultState();
-    this.currentMode = 'home'; // 'home' | 'snap' | 'weaver' | 'pulse'
+    this.currentMode = 'home';
     this.activeMount = null;
     this.drawerTab = 'active';
     this.toastTimer = null;
@@ -46,7 +48,6 @@ class TsugiApp {
     this.bindShellEvents();
     this.registerSW();
 
-    // Load static read-only JSON modules via relative paths (GitHub Pages safe!)
     const [freqResp, notesResp] = await Promise.all([
       fetch('./data/freq-500.json'),
       fetch('./data/structural-notes.json')
@@ -56,9 +57,10 @@ class TsugiApp {
     }
     const freqJson = await freqResp.json();
     this.notesData = await notesResp.json();
+    this.baseDictionary = freqJson.words || [];
 
     this.state = await store.init();
-    this.dictionary = [...freqJson.words, ...(this.state.customWords || [])];
+    this.rebuildDictionary();
 
     refillActiveBucket(this.state, this.dictionary);
     this.applyTheme();
@@ -68,6 +70,10 @@ class TsugiApp {
     document.getElementById('version-badge').textContent = `v${APP_VERSION}`;
     await this.saveState();
     this.setMode('home');
+  }
+
+  rebuildDictionary() {
+    this.dictionary = [...this.baseDictionary, ...(this.state.customWords || [])];
   }
 
   registerSW() {
@@ -95,6 +101,14 @@ class TsugiApp {
     return store.getLocalApiKey();
   }
 
+  isOverlayOpen() {
+    return Boolean(
+      document.getElementById('drawer-modal')?.classList.contains('is-open') ||
+      document.getElementById('schematic-sheet')?.classList.contains('is-open') ||
+      document.getElementById('brick-sheet')?.classList.contains('is-open')
+    );
+  }
+
   toast(msg) {
     const el = document.getElementById('toast');
     if (!el) return;
@@ -105,7 +119,6 @@ class TsugiApp {
   }
 
   bindShellEvents() {
-    // Bottom mode navigation (sideways novelty hopping on the same Active 12!)
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         audio.unlock();
@@ -136,6 +149,21 @@ class TsugiApp {
 
     document.getElementById('schematic-backdrop')?.addEventListener('click', () => this.closeSchematic());
     document.getElementById('btn-close-schematic')?.addEventListener('click', () => this.closeSchematic());
+
+    document.getElementById('brick-backdrop')?.addEventListener('click', () => this.closeBrickSheet());
+    document.getElementById('btn-close-brick')?.addEventListener('click', () => this.closeBrickSheet());
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (document.getElementById('brick-sheet')?.classList.contains('is-open')) {
+          this.closeBrickSheet();
+        } else if (document.getElementById('schematic-sheet')?.classList.contains('is-open')) {
+          this.closeSchematic();
+        } else if (document.getElementById('drawer-modal')?.classList.contains('is-open')) {
+          this.closeDrawer();
+        }
+      }
+    });
   }
 
   setMode(mode) {
@@ -158,7 +186,9 @@ class TsugiApp {
       saveState: () => this.saveState(),
       toast: (m) => this.toast(m),
       getApiKey: () => this.getApiKey(),
-      openSchematic: (lessonNum) => this.openSchematic(lessonNum)
+      openSchematic: (lessonNum) => this.openSchematic(lessonNum),
+      openBrickSheet: (brickChar) => this.openBrickSheet(brickChar),
+      isOverlayOpen: () => this.isOverlayOpen()
     };
 
     if (mode === 'home') {
@@ -179,13 +209,13 @@ class TsugiApp {
       .filter(Boolean);
 
     stage.innerHTML = `
-      <section class="hero-card">
+      <section class="hero-card fade-in">
         <div class="hero-top">
           <div>
             <div class="hero-kicker">Active 12 Frequency Ladder</div>
-            <h1 class="hero-title">Join kanji, reading &amp; grammar in 90s bursts.</h1>
+            <h1 class="hero-title">Join kanji, reading &amp; structure in 90s bursts.</h1>
           </div>
-          <div class="coverage-ring" title="Graduated frequency coverage">
+          <div class="coverage-ring" title="Mastered frequency coverage">
             <strong>${cov.graduated}</strong>
             <span>/ ${cov.total}</span>
           </div>
@@ -194,9 +224,20 @@ class TsugiApp {
         <div class="cov-bar-wrap">
           <div class="cov-bar-fill" style="width:${Math.max(2, cov.pct)}%"></div>
         </div>
-        <div class="cov-meta">
-          <span>Frontier: Rank #${cov.maxRank}</span>
-          <span>Clauses built: ${this.state.clausesBuilt}</span>
+
+        <div class="stat-strip">
+          <div class="stat-cell">
+            <strong>#${cov.maxRank}</strong>
+            <span>Frontier</span>
+          </div>
+          <div class="stat-cell">
+            <strong>${this.state.clausesBuilt}</strong>
+            <span>Clauses Joined</span>
+          </div>
+          <div class="stat-cell">
+            <strong>${this.state.totalCleared}</strong>
+            <span>Words Cleared</span>
+          </div>
         </div>
 
         <button class="btn-primary full-width hero-cta" id="home-launch-snap">
@@ -212,6 +253,7 @@ class TsugiApp {
             <strong>Snap &amp; Run</strong>
             <span>Charge 3 words → snap particle/helper → read clean</span>
           </div>
+          <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
 
         <button class="mode-card" data-go="weaver">
@@ -220,6 +262,7 @@ class TsugiApp {
             <strong>Clause Weaver</strong>
             <span>Assemble real sentences from your Active 12 board</span>
           </div>
+          <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
 
         <button class="mode-card" data-go="pulse">
@@ -228,19 +271,24 @@ class TsugiApp {
             <strong>Focus Pulse</strong>
             <span>Calm center ring reflex · zero falling clutter</span>
           </div>
+          <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
       </section>
 
       <section class="panel-card">
         <div class="panel-head">
-          <h2>Active 12 Bench</h2>
-          <button class="chip-toggle" id="home-manage-deck">Browse 500</button>
+          <div>
+            <h2>Active 12 Bench</h2>
+            <span class="panel-sub">Tap any word to hear &amp; inspect bricks</span>
+          </div>
+          <button class="chip-toggle" id="home-manage-deck">500 Ladder</button>
         </div>
         <div class="active-bench">
           ${activeWords.map(w => {
             const pips = getWordMasteryPips(this.state.progress[w.id], w);
             return `
-              <button class="bench-chip" data-wid="${w.id}" title="Tap to hear & inspect">
+              <button class="bench-chip" data-wid="${w.id}" title="Inspect ${w.kanji}">
+                <span class="bench-rank">#${w.rank}</span>
                 <span class="bench-jp jp-font">${w.kanji}</span>
                 <span class="bench-mean">${w.meaning.split('/')[0]}</span>
                 <span class="pip-row">
@@ -270,10 +318,154 @@ class TsugiApp {
       btn.addEventListener('click', () => {
         const w = this.dictionary.find(d => d.id === btn.dataset.wid);
         if (!w) return;
+        audio.unlock();
+        this.openWordInspectSheet(w);
         audio.speak(w.kana, { apiKey: this.getApiKey() });
-        this.toast(`${w.kanji} (${w.kana}) · ${w.meaning} · ${w.bricks}`);
       });
     });
+  }
+
+  // ---- Shared Kanji Brick Cross-Link Sheet (Zero-Bloat Radical Discovery) ----
+  openBrickSheet(brickChar) {
+    const sheet = document.getElementById('brick-sheet');
+    const titleEl = document.getElementById('brick-sheet-title');
+    const body = document.getElementById('brick-body');
+    if (!sheet || !body || !brickChar) return;
+
+    const label = getBrickLabel(brickChar);
+    const matches = findWordsByBrick(brickChar, this.dictionary);
+    const activeSet = new Set(this.state.activeIds);
+
+    if (titleEl) {
+      titleEl.innerHTML = `Shared Brick · <span class="jp-font brick-hero-char">${escapeHtml(brickChar)}</span>${label ? ` <span class="muted">(${escapeHtml(label)})</span>` : ''}`;
+    }
+
+    body.innerHTML = `
+      <div class="drawer-intro">
+        <strong>${matches.length}</strong> ${matches.length === 1 ? 'word' : 'words'} in your Tsugi ladder share <span class="jp-font">${escapeHtml(brickChar)}</span>. Learning recurring pieces inside real words builds instant shape recognition.
+      </div>
+      <div class="word-list">
+        ${matches.slice(0, 40).map(w => {
+          const isAct = activeSet.has(w.id);
+          const isGrad = !!this.state.progress[w.id]?.graduated;
+          return `
+            <div class="word-row">
+              <div class="wr-main">
+                <div class="wr-head">
+                  <span class="wr-rank">#${w.rank}</span>
+                  <strong class="jp-font">${w.kanji}</strong>
+                  <span class="muted">${w.kana}</span>
+                  ${isGrad ? '<span class="status-pill ok">Mastered</span>' : isAct ? '<span class="status-pill gold">Active 12</span>' : ''}
+                </div>
+                <div class="wr-meaning">${w.emoji} ${w.meaning}</div>
+                <div class="wr-bricks">${escapeHtml(w.bricks)}</div>
+              </div>
+              <div class="wr-right">
+                <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear">
+                  <span class="material-symbols-rounded">volume_up</span>
+                </button>
+                <button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Active' : '+ Active'}</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    body.querySelectorAll('[data-hear]').forEach(b => {
+      b.addEventListener('click', () => audio.speak(b.dataset.hear, { apiKey: this.getApiKey() }));
+    });
+    body.querySelectorAll('[data-pin]').forEach(b => {
+      b.addEventListener('click', () => {
+        const id = b.dataset.pin;
+        if (!this.state.activeIds.includes(id)) {
+          if (this.state.activeIds.length >= 12) this.state.activeIds.pop();
+          this.state.activeIds.unshift(id);
+          if (!this.state.progress[id]) this.state.progress[id] = createWordRecord(id);
+          this.saveState();
+          this.toast('Pinned into Active 12');
+          this.openBrickSheet(brickChar);
+        }
+      });
+    });
+
+    sheet.classList.add('is-open');
+  }
+
+  // ---- Bench Word Inspector (Reuses the lightweight Brick Sheet) ----
+  openWordInspectSheet(word) {
+    const sheet = document.getElementById('brick-sheet');
+    const titleEl = document.getElementById('brick-sheet-title');
+    const body = document.getElementById('brick-body');
+    if (!sheet || !body || !word) return;
+
+    const rec = this.state.progress[word.id] || createWordRecord(word.id);
+    const homophones = findHomophones(word, this.dictionary);
+    const axisPct = (ax) => Math.min(100, Math.round(((rec.axes[ax]?.s || 0) / 2.2) * 100));
+
+    if (titleEl) {
+      titleEl.innerHTML = `Word Joinery · <span class="muted">#${word.rank}</span>`;
+    }
+
+    body.innerHTML = `
+      <div class="inspect-hero">
+        <div>
+          <div class="inspect-kanji jp-font">${word.kanji}</div>
+          <div class="inspect-reading">
+            ${renderPitchHTML(word.kana, word.pitch)}
+            <span class="muted">(${wordToRomaji(word.kana)})</span>
+          </div>
+          <div class="inspect-meaning">${word.emoji} <strong>${word.meaning}</strong> · <span class="muted">${word.pos.replace('_', ' ')}</span></div>
+        </div>
+        <button class="icon-pill" id="wi-hear">
+          <span class="material-symbols-rounded">volume_up</span>
+          <span>Hear</span>
+        </button>
+      </div>
+
+      <div class="bricks-box">
+        <span class="material-symbols-rounded">extension</span>
+        <span class="bricks-inline">${renderInteractiveBricksHTML(word)}</span>
+      </div>
+
+      ${homophones.length ? `
+        <div class="homophone-box">
+          <span class="material-symbols-rounded">hearing</span>
+          <span>Sound-alike (${word.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+        </div>
+      ` : ''}
+
+      <div class="axis-grid">
+        ${['sound', 'meaning', 'kanji', 'grammar'].map(ax => `
+          <div class="axis-card">
+            <div class="axis-top">
+              <span>${ax}</span>
+              <span>${rec.axes[ax]?.reps || 0}×</span>
+            </div>
+            <div class="axis-bar"><div class="axis-fill" style="width:${axisPct(ax)}%"></div></div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+
+    body.querySelector('#wi-hear')?.addEventListener('click', () => {
+      audio.speak(word.kana, { apiKey: this.getApiKey() });
+    });
+    body.querySelectorAll('.brick-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        audio.chime('tap');
+        this.openBrickSheet(btn.dataset.brick);
+      });
+    });
+
+    sheet.classList.add('is-open');
+  }
+
+  closeBrickSheet() {
+    document.getElementById('brick-sheet')?.classList.remove('is-open');
+    if (this.currentMode === 'home') {
+      this.renderHome(document.getElementById('app-stage'));
+    }
   }
 
   // ---- Just-In-Time "Why?" Structural Schematic Sheet ----
@@ -284,32 +476,51 @@ class TsugiApp {
     const note = list.find(n => n.lesson === lessonNum) || list[0];
     if (!note || !sheet || !body) return;
 
+    const ext = this.notesData.externalResources || {};
+    const lessonLink = note.refUrl || ext.communityReference || 'https://kellenok.github.io/cure-script/';
+
     body.innerHTML = `
       <div class="schem-tag">${note.tag}</div>
       <h3 class="schem-title">${note.title}</h3>
       <div class="schem-formula">${note.formula}</div>
       <p class="schem-summary">${note.summary}</p>
       <div class="train-diagram">
-        ${note.cars.map(c => `
-          <div class="train-car is-${c.kind}">
-            <div class="car-jp jp-font">${c.jp}</div>
-            <div class="car-gloss">${c.gloss}</div>
-          </div>
-        `).join('')}
+        ${note.cars.map(c => {
+          const speakable = c.kind !== 'ghost' && c.jp && !c.jp.includes('→') && !c.jp.includes('+');
+          return `
+            <button type="button" class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-speak="${c.jp.replace(/\s+/g, '')}" title="Tap to hear"` : 'disabled'}>
+              <div class="car-jp jp-font">${c.jp}</div>
+              <div class="car-gloss">${c.gloss}</div>
+            </button>
+          `;
+        }).join('')}
       </div>
       <div class="bricks-box">
         <span class="material-symbols-rounded">lightbulb</span>
         <span>${note.tip}</span>
       </div>
+      <div class="schem-ref-label">${note.refLabel || 'External Cure Dolly Reference'}</div>
       <div class="schem-links">
-        <a class="chip-toggle" href="${this.notesData.externalResources.youtubeChannel}" target="_blank" rel="noopener">
-          Watch Cure Dolly (YouTube) ↗
+        <a class="chip-toggle is-active" href="${lessonLink}" target="_blank" rel="noopener">
+          Read Matching Lesson ↗
         </a>
-        <a class="chip-toggle" href="${this.notesData.externalResources.communityReference}" target="_blank" rel="noopener">
-          Community Transcripts ↗
+        <a class="chip-toggle" href="${ext.youtubeChannel || 'https://www.youtube.com/channel/UCkdmU8hGK4Fg3LghTVtKltQ'}" target="_blank" rel="noopener">
+          Cure Dolly (YouTube) ↗
+        </a>
+        <a class="chip-toggle" href="${ext.officialSite || 'https://learnjapaneseonline.info/'}" target="_blank" rel="noopener">
+          Official Site ↗
         </a>
       </div>
     `;
+
+    body.querySelectorAll('.train-car[data-speak]').forEach(car => {
+      car.addEventListener('click', () => {
+        car.classList.add('is-speaking');
+        setTimeout(() => car.classList.remove('is-speaking'), 700);
+        audio.speak(car.dataset.speak, { apiKey: this.getApiKey() });
+      });
+    });
+
     sheet.classList.add('is-open');
   }
 
@@ -345,12 +556,13 @@ class TsugiApp {
 
       body.innerHTML = `
         <div class="drawer-intro">
-          Quietly tracked across Sound, Meaning, Kanji &amp; Grammar—no review walls.
+          Quietly tracked across Sound, Meaning, Kanji &amp; Grammar—tap any glowing kanji brick to see every word sharing that component.
         </div>
         <div class="word-list">
           ${activeWords.map(w => {
             const r = this.state.progress[w.id];
             const pips = getWordMasteryPips(r, w);
+            const homos = findHomophones(w, this.dictionary);
             return `
               <div class="word-row">
                 <div class="wr-main">
@@ -360,7 +572,8 @@ class TsugiApp {
                     <span class="wr-kana">${renderPitchHTML(w.kana, w.pitch)}</span>
                   </div>
                   <div class="wr-meaning">${w.emoji} ${w.meaning}</div>
-                  <div class="wr-bricks">${w.bricks}</div>
+                  <div class="wr-bricks bricks-inline">${renderInteractiveBricksHTML(w)}</div>
+                  ${homos.length ? `<div class="wr-homo">Sound-alike: ${homos.map(h => `${h.kanji} (${h.meaning})`).join(', ')}</div>` : ''}
                 </div>
                 <div class="wr-right">
                   <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear">
@@ -377,25 +590,107 @@ class TsugiApp {
       body.querySelectorAll('[data-hear]').forEach(btn => {
         btn.addEventListener('click', () => audio.speak(btn.dataset.hear, { apiKey: this.getApiKey() }));
       });
+      body.querySelectorAll('.brick-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          audio.chime('tap');
+          this.openBrickSheet(btn.dataset.brick);
+        });
+      });
       return;
     }
 
     if (this.drawerTab === 'ladder') {
       body.innerHTML = `
         <div class="ladder-controls">
-          <input type="search" id="ladder-search" class="text-input" placeholder="Search 500 words (kana, kanji, English)..." />
+          <div class="row-gap">
+            <input type="search" id="ladder-search" class="text-input flex-1" placeholder="Search ${this.dictionary.length} words..." />
+            <button class="chip-toggle" id="btn-toggle-add">+ Add Word</button>
+          </div>
+          <form class="add-word-form" id="add-word-form" hidden>
+            <div class="setting-title">Add Custom Word (Saved Locally)</div>
+            <div class="add-grid">
+              <input type="text" id="cw-kana" class="text-input" placeholder="Kana (e.g. さくら) *" required />
+              <input type="text" id="cw-kanji" class="text-input" placeholder="Kanji (optional, e.g. 桜)" />
+              <input type="text" id="cw-meaning" class="text-input" placeholder="Meaning (e.g. cherry blossom) *" required />
+              <select id="cw-pos" class="text-input">
+                <option value="noun">Noun</option>
+                <option value="ichidan">Ichidan Verb (-eru/-iru)</option>
+                <option value="godan">Godan Verb</option>
+                <option value="i_adj">い-Adjective</option>
+                <option value="na_adj">な-Adjective</option>
+                <option value="adverb">Adverb</option>
+              </select>
+            </div>
+            <input type="text" id="cw-bricks" class="text-input" placeholder="Kanji bricks / mnemonic note (optional)" />
+            <div class="row-between">
+              <label class="row-gap small-copy"><input type="checkbox" id="cw-pin-active" checked /> Pin straight into Active 12</label>
+              <button type="submit" class="btn-primary compact">Save Word</button>
+            </div>
+          </form>
           <div class="band-chips" id="band-chips">
-            <button class="chip-toggle is-active" data-band="all">All 500</button>
+            <button class="chip-toggle is-active" data-band="all">All</button>
             <button class="chip-toggle" data-band="1">#1–100</button>
             <button class="chip-toggle" data-band="2">#101–200</button>
             <button class="chip-toggle" data-band="3">#201–300</button>
             <button class="chip-toggle" data-band="4">#301–400</button>
             <button class="chip-toggle" data-band="5">#401–500</button>
             <button class="chip-toggle" data-band="kata">Katakana</button>
+            ${this.state.customWords.length ? `<button class="chip-toggle" data-band="custom">Custom (${this.state.customWords.length})</button>` : ''}
           </div>
         </div>
         <div class="word-list" id="ladder-results"></div>
       `;
+
+      const addForm = body.querySelector('#add-word-form');
+      body.querySelector('#btn-toggle-add')?.addEventListener('click', () => {
+        addForm.hidden = !addForm.hidden;
+      });
+
+      addForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const kana = (body.querySelector('#cw-kana')?.value || '').trim();
+        const kanjiRaw = (body.querySelector('#cw-kanji')?.value || '').trim();
+        const meaning = (body.querySelector('#cw-meaning')?.value || '').trim();
+        const pos = body.querySelector('#cw-pos')?.value || 'noun';
+        const bricks = (body.querySelector('#cw-bricks')?.value || '').trim();
+        const pin = !!body.querySelector('#cw-pin-active')?.checked;
+
+        if (!/^[ぁ-んァ-ヶー]+$/.test(kana)) {
+          this.toast('Kana must contain Hiragana or Katakana only.');
+          return;
+        }
+        const kanji = kanjiRaw || kana;
+        const isKata = /^[ァ-ヶー]+$/.test(kana);
+        const hasKanji = /[\u4e00-\u9faf々]/.test(kanji);
+        const script = isKata ? 'katakana' : (hasKanji ? 'kanji' : 'hiragana');
+        const nextRank = this.dictionary.length + 1;
+        const newWord = {
+          rank: nextRank,
+          band: 6,
+          id: `custom_${Date.now()}`,
+          kana,
+          kanji,
+          meaning,
+          script,
+          pos,
+          tags: pos === 'noun' ? ['object'] : pos === 'i_adj' ? ['adj'] : [],
+          bricks: bricks || (isKata ? `${wordToRomaji(kana)} · loanword` : 'Custom mined word'),
+          pitch: 0,
+          emoji: '🔖',
+          custom: true
+        };
+
+        this.state.customWords.push(newWord);
+        this.rebuildDictionary();
+        if (pin) {
+          if (this.state.activeIds.length >= 12) this.state.activeIds.pop();
+          this.state.activeIds.unshift(newWord.id);
+          this.state.progress[newWord.id] = createWordRecord(newWord.id);
+        }
+        await this.saveState();
+        this.toast(`Added ${newWord.kanji} (${newWord.meaning})`);
+        this.renderDrawer();
+      });
 
       let bandFilter = 'all';
       const renderList = () => {
@@ -403,7 +698,8 @@ class TsugiApp {
         const activeSet = new Set(this.state.activeIds);
         const filtered = this.dictionary.filter(w => {
           if (bandFilter === 'kata' && w.script !== 'katakana') return false;
-          if (bandFilter !== 'all' && bandFilter !== 'kata' && String(w.band) !== bandFilter) return false;
+          if (bandFilter === 'custom' && !w.custom) return false;
+          if (!['all', 'kata', 'custom'].includes(bandFilter) && String(w.band) !== bandFilter) return false;
           if (!q) return true;
           return w.kanji.includes(q) || w.kana.includes(q) || w.meaning.toLowerCase().includes(q) || wordToRomaji(w.kana).includes(q);
         }).slice(0, 80);
@@ -412,6 +708,7 @@ class TsugiApp {
         listEl.innerHTML = filtered.map(w => {
           const isAct = activeSet.has(w.id);
           const isGrad = !!this.state.progress[w.id]?.graduated;
+          const homos = findHomophones(w, this.dictionary);
           return `
             <div class="word-row">
               <div class="wr-main">
@@ -420,12 +717,14 @@ class TsugiApp {
                   <strong class="jp-font">${w.kanji}</strong>
                   <span class="muted">${w.kana}</span>
                   ${isGrad ? '<span class="status-pill ok">Mastered</span>' : isAct ? '<span class="status-pill gold">Active 12</span>' : ''}
+                  ${w.custom ? '<span class="status-pill">Custom</span>' : ''}
                 </div>
                 <div class="wr-meaning">${w.emoji} ${w.meaning}</div>
-                <div class="wr-bricks">${w.bricks}</div>
+                <div class="wr-bricks bricks-inline">${renderInteractiveBricksHTML(w)}</div>
+                ${homos.length ? `<div class="wr-homo">Sound-alike: ${homos.map(h => `${h.kanji} (${h.meaning})`).join(', ')}</div>` : ''}
               </div>
               <div class="wr-right">
-                <button class="icon-btn" data-hear="${w.kana}"><span class="material-symbols-rounded">volume_up</span></button>
+                <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear"><span class="material-symbols-rounded">volume_up</span></button>
                 <button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Bench' : '+ Active'}</button>
               </div>
             </div>
@@ -434,6 +733,12 @@ class TsugiApp {
 
         listEl.querySelectorAll('[data-hear]').forEach(b => {
           b.addEventListener('click', () => audio.speak(b.dataset.hear, { apiKey: this.getApiKey() }));
+        });
+        listEl.querySelectorAll('.brick-chip').forEach(b => {
+          b.addEventListener('click', () => {
+            audio.chime('tap');
+            this.openBrickSheet(b.dataset.brick);
+          });
         });
         listEl.querySelectorAll('[data-pin]').forEach(b => {
           b.addEventListener('click', () => {
@@ -471,7 +776,7 @@ class TsugiApp {
       const notes = this.notesData?.notes || [];
       body.innerHTML = `
         <div class="drawer-intro">
-          Original 15-second structural schematics inspired by Organic Japanese. Tap any card for its full diagram.
+          Original 15-second structural schematics inspired by Organic Japanese with Cure Dolly. Tap any card for its full diagram and matching lesson link.
         </div>
         <div class="word-list">
           ${notes.map(n => `
@@ -520,6 +825,13 @@ class TsugiApp {
                 ${['ladder','kana','kanji'].map(m => `
                   <button class="pace-btn ${s.scriptMode === m ? 'is-active' : ''}" data-script="${m}">${m}</button>
                 `).join('')}
+              </div>
+            </div>
+            <div class="row-between">
+              <span>Default Speech Speed</span>
+              <div class="pace-group">
+                <button class="pace-btn ${s.speechRate === 0.75 ? 'is-active' : ''}" data-rate="0.75">0.75×</button>
+                <button class="pace-btn ${(s.speechRate || 1.0) === 1.0 ? 'is-active' : ''}" data-rate="1.0">1.0×</button>
               </div>
             </div>
             <div class="row-between">
@@ -579,6 +891,12 @@ class TsugiApp {
         this.saveState();
         this.renderDrawer();
       }));
+      body.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
+        s.speechRate = Number(b.dataset.rate);
+        audio.rate = s.speechRate;
+        this.saveState();
+        this.renderDrawer();
+      }));
       body.querySelector('#set-kata-lane')?.addEventListener('change', (e) => {
         s.katakanaLane = e.target.checked;
         this.saveState();
@@ -613,6 +931,7 @@ class TsugiApp {
         try {
           const text = await file.text();
           this.state = store.importJSON(text);
+          this.rebuildDictionary();
           refillActiveBucket(this.state, this.dictionary);
           this.applyTheme();
           await this.saveState();
@@ -653,13 +972,16 @@ class TsugiApp {
     const assert = (name, ok, detail = '') => checks.push(`${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`);
 
     assert('Dictionary loaded', this.dictionary.length >= 500, `${this.dictionary.length} entries`);
-    assert('Structural schematics loaded', (this.notesData?.notes?.length || 0) === 20, '20 schematics');
+    assert('Structural schematics & verified links', (this.notesData?.notes?.length || 0) === 20 && this.notesData.externalResources?.youtubeChannel?.includes('UCkdmU8hGK4Fg3LghTVtKltQ'), '20 schematics');
     assert('Active 12 populated', this.state.activeIds.length === 12, `${this.state.activeIds.length} active`);
     assert('Mora parser (きゃ/っ/ー)', parseMorae('コーヒー').length === 4 && parseMorae('がっこう').length === 4);
     const eatNeg = conjugateVerb(this.dictionary.find(w => w.kana === 'たべる'), 'negative');
     const goPast = conjugateVerb(this.dictionary.find(w => w.kana === 'いく'), 'past');
-    const drinkPast = conjugateVerb(this.dictionary.find(w => w.kana === 'のむ'), 'past');
-    assert('Verb engine (Ichidan/Godan/Exception)', eatNeg?.jp === '食べない' && goPast?.jp === '行った' && drinkPast?.jp === '飲んだ');
+    const readTe = conjugateVerb(this.dictionary.find(w => w.kana === 'よむ'), 'te_iru');
+    assert('Verb engine (Ichidan/Godan/て-stem)', eatNeg?.jp === '食べない' && goPast?.jp === '行った' && readTe?.stem === '読んで', readTe?.stem);
+    const waterBrickHits = findWordsByBrick('氵', this.dictionary).length;
+    const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
+    assert('Kanji brick & homophone index', waterBrickHits >= 5 && hanaHomos >= 1, `氵:${waterBrickHits}, はな:${hanaHomos + 1}`);
     assert('Storage backend active', store.backend === 'IndexedDB' || store.backend === 'localStorage', store.backend);
     assert('Cache key SemVer synced', CACHE_NAME.includes(APP_VERSION), CACHE_NAME);
 

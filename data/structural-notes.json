@@ -1,8 +1,10 @@
 {
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "attribution": "Inspired by the structural Japanese framework taught by Organic Japanese with Cure Dolly. All notes and examples below are original concise summaries authored for Tsugi.",
   "externalResources": {
-    "youtubeChannel": "https://www.youtube.com/@organicjapanesewithcuredolly",
+    "youtubeChannel": "https://www.youtube.com/channel/UCkdmU8hGK4Fg3LghTVtKltQ",
+    "officialSite": "https://learnjapaneseonline.info/",
+    "communityRepo": "https://github.com/Kellenok/cure-script",
     "communityReference": "https://kellenok.github.io/cure-script/"
   },
   "notes": [
@@ -27,7 +29,8 @@
         }
       ],
       "tip": "Find the final engine first—everything ahead of it is just cargo feeding into that engine.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/1-the-basic-types-of-sentences.html",
+      "refLabel": "Cure Dolly Lesson 1 · Basic Types of Sentences"
     },
     {
       "id": "n02",
@@ -55,7 +58,8 @@
         }
       ],
       "tip": "If a sentence appears to have no が, mentally place a dashed ∅が car in front before translating.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/2-the-invisible-carriage-and-the-%E3%82%92-particle.html",
+      "refLabel": "Cure Dolly Lesson 2 · Invisible Carriage & を"
     },
     {
       "id": "n03",
@@ -88,7 +92,8 @@
         }
       ],
       "tip": "Treat は like a spotlight banner above the sentence, not a substitute for logical roles.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/3-the-%E3%81%AF-particle.html",
+      "refLabel": "Cure Dolly Lesson 3 · The は Particle"
     },
     {
       "id": "n04",
@@ -116,7 +121,8 @@
         }
       ],
       "tip": "Pronounced 'o' in modern speech; always links an object directly to an active transitive verb.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/2-the-invisible-carriage-and-the-%E3%82%92-particle.html",
+      "refLabel": "Cure Dolly Lesson 2 · Invisible Carriage & を"
     },
     {
       "id": "n05",
@@ -144,7 +150,8 @@
         }
       ],
       "tip": "Use に for static existence (いる/ある) and destinations; switch to で when an activity happens inside a place.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/8-the-%E3%81%AB-and-%E3%81%B8-particles.html",
+      "refLabel": "Cure Dolly Lesson 8 · The に and へ Particles"
     },
     {
       "id": "n06",
@@ -177,7 +184,8 @@
         }
       ],
       "tip": "Ask: is something merely located there (に), or is an activity unfolding inside that boundary (で)?",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/8b-particles-explained.html",
+      "refLabel": "Cure Dolly Lesson 8b · Particles Explained"
     },
     {
       "id": "n07",
@@ -200,7 +208,8 @@
         }
       ],
       "tip": "Never attach だ to an い-adjective—its final い already acts as the built-in copula.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/1-the-basic-types-of-sentences.html",
+      "refLabel": "Cure Dolly Lesson 1 · Basic Types of Sentences"
     },
     {
       "id": "n08",
@@ -223,7 +232,8 @@
         }
       ],
       "tip": "When you add です after an い-adjective, it only raises politeness level—it is not changing the engine.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/6-adjectives.html",
+      "refLabel": "Cure Dolly Lesson 6 · Adjectives"
     },
     {
       "id": "n09",
@@ -246,7 +256,8 @@
         }
       ],
       "tip": "Instead of memorizing dozens of isolated verb tables, learn which vowel stem each helper attaches to.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/7-5-conjugation.html",
+      "refLabel": "Cure Dolly Lesson 7.5 · Conjugation"
     },
     {
       "id": "n10",
@@ -269,7 +280,8 @@
         }
       ],
       "tip": "Godan verbs ending in う shift to わ before ない (買う → 買わない, not 買あない).",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/7-negative-forms-and-adjectives-in-past-tense.html",
+      "refLabel": "Cure Dolly Lesson 7 · Negative & Past Forms"
     },
     {
       "id": "n11",
@@ -292,7 +304,8 @@
         }
       ],
       "tip": "One key exception: 行く (to go) shifts to 行って / 行った instead of 行いて.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/5-verb-groups-and-the-%E3%81%A6-form.html",
+      "refLabel": "Cure Dolly Lesson 5 · Verb Groups & て-Form"
     },
     {
       "id": "n12",
@@ -315,7 +328,8 @@
         }
       ],
       "tip": "Read 食べている literally as 'existing in the state of eating'.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/11-compound-sentences-%E3%81%8F%E3%82%8C%E3%82%8B-%E3%81%82%E3%81%92%E3%82%8B-and-more-uses-of-the-%E3%81%A6-form.html",
+      "refLabel": "Cure Dolly Lesson 11 · Compound て & ている"
     },
     {
       "id": "n13",
@@ -338,7 +352,8 @@
         }
       ],
       "tip": "Think of verb + の as placing an action inside a container so it behaves like a noun.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/8b-particles-explained.html",
+      "refLabel": "Cure Dolly Lesson 8b · Particles Explained"
     },
     {
       "id": "n14",
@@ -366,7 +381,8 @@
         }
       ],
       "tip": "Never write がも or をも—も cleanly covers them; with に or で, も stacks right after (にも / でも).",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/8b-particles-explained.html",
+      "refLabel": "Cure Dolly Lesson 8b · Particles Explained"
     },
     {
       "id": "n15",
@@ -389,7 +405,8 @@
         }
       ],
       "tip": "Spatial 'from' and logical 'because' are the exact same mental model: where the outcome originates.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly Course Index · から & まで"
     },
     {
       "id": "n16",
@@ -412,7 +429,8 @@
         }
       ],
       "tip": "Since たい is an い-adjective, 'didn't want to eat' flows naturally as 食べたくなかった.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/9-the-subject-of-the-japanese-sentence-expressing-desire-%E3%81%BB%E3%81%97%E3%81%84-%E3%81%9F%E3%81%84-%E3%81%9F%E3%81%8C%E3%82%8B.html",
+      "refLabel": "Cure Dolly Lesson 9 · Expressing Desire (たい)"
     },
     {
       "id": "n17",
@@ -435,7 +453,8 @@
         }
       ],
       "tip": "When parsing a long noun phrase, locate the noun immediately after a plain verb and read backward.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly Course Index · Noun-Modifying Clauses"
     },
     {
       "id": "n18",
@@ -458,7 +477,8 @@
         }
       ],
       "tip": "Everything leading up to と before 思う/言う is the content inside the thought bubble.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/12-quotation-particle-%E3%81%A8-compound-verbs-nouns.html",
+      "refLabel": "Cure Dolly Lesson 12 · Quotation Particle と"
     },
     {
       "id": "n19",
@@ -481,7 +501,8 @@
         }
       ],
       "tip": "Potential verbs conjugate just like Ichidan verbs: 読める → 読めない (cannot read).",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/10-helper-verbs-the-potential-helper-verb.html",
+      "refLabel": "Cure Dolly Lesson 10 · Potential Helper Verb"
     },
     {
       "id": "n20",
@@ -504,7 +525,8 @@
         }
       ],
       "tip": "Watch the recurring -ある (happens itself) vs. -える (someone does it) pair pattern.",
-      "refUrl": "https://www.youtube.com/@organicjapanesewithcuredolly"
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly Course Index · Transitive / Intransitive Pairs"
     }
   ]
 }

@@ -1,5 +1,6 @@
 import { buildSessionPool, shouldShowKanji, recordAttempt } from '../engine/fsrs.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
+import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
 export function mountFocusPulse(container, ctx) {
@@ -19,8 +20,8 @@ export function mountFocusPulse(container, ctx) {
 
   function nextCard() {
     stopLoop();
+    paused = false;
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
-    // Slightly prioritize recent misses or lower-stability words
     const ranked = shuffle(pool).sort((a, b) => {
       const am = ctx.state.recentMisses.includes(a.id) ? -1 : 0;
       const bm = ctx.state.recentMisses.includes(b.id) ? -1 : 0;
@@ -37,9 +38,10 @@ export function mountFocusPulse(container, ctx) {
       peeked: false,
       choices: shuffle([word, ...distractors]),
       startTs: performance.now(),
+      elapsedSnapshot: 0,
       durationMs: getDurationMs(),
       resolved: false,
-      outcome: null // 'good' | 'miss' | 'timeout'
+      outcome: null
     };
 
     render();
@@ -57,7 +59,7 @@ export function mountFocusPulse(container, ctx) {
     stopLoop();
     const tick = (now) => {
       if (destroyed || !card || card.resolved) return;
-      if (paused) {
+      if (paused || ctx.isOverlayOpen()) {
         card.startTs = now - (card.elapsedSnapshot || 0);
         rafId = requestAnimationFrame(tick);
         return;
@@ -73,7 +75,7 @@ export function mountFocusPulse(container, ctx) {
         ring.classList.toggle('is-urgent', pct < 0.28);
       }
       if (secEl) {
-        secEl.textContent = `${Math.ceil((card.durationMs - elapsed) / 1000)}s`;
+        secEl.textContent = `${Math.max(1, Math.ceil((card.durationMs - elapsed) / 1000))}s`;
       }
 
       if (elapsed >= card.durationMs) {
@@ -109,7 +111,6 @@ export function mountFocusPulse(container, ctx) {
         ctx.toast(`Graduated ${card.word.kanji} → unlocked #${res.unlockedWord?.rank || ''} ${res.unlockedWord?.kanji || ''}`);
       }
       ctx.saveState();
-      // Brief crisp flash then smooth advance
       render();
       setTimeout(() => {
         if (!destroyed) nextCard();
@@ -118,10 +119,41 @@ export function mountFocusPulse(container, ctx) {
       streak = 0;
       audio.chime('miss');
       ctx.saveState();
-      // Calmly pause and unfold Kanji Lego Bricks + pitch + Hear before advancing
       render();
     }
   }
+
+  function onKeyDown(e) {
+    if (destroyed || ctx.isOverlayOpen() || !card) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+    if (card.resolved && card.outcome !== 'good') {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        audio.stop();
+        nextCard();
+      }
+      return;
+    }
+    if (!card.resolved) {
+      if (['1','2','3','4'].includes(e.key)) {
+        const btns = container.querySelectorAll('.choice-btn');
+        const idx = Number(e.key) - 1;
+        if (btns[idx]) btns[idx].click();
+      } else if (e.key === 'p' || e.key === 'P') {
+        if (card.showKanji && card.word.kanji !== card.word.kana) {
+          card.peeked = true;
+          audio.chime('tap');
+          render();
+        }
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        paused = !paused;
+        render();
+      }
+    }
+  }
+  window.addEventListener('keydown', onKeyDown);
 
   function render() {
     if (destroyed || !card) return;
@@ -129,40 +161,54 @@ export function mountFocusPulse(container, ctx) {
     const displayWord = card.showKanji ? w.kanji : w.kana;
     const hasKanjiPeek = card.showKanji && w.kanji !== w.kana;
     const pace = ctx.state.settings.pulseSeconds || 9;
+    const homophones = findHomophones(w, ctx.dictionary);
 
     container.innerHTML = `
       <div class="circuit-bar">
-        <div class="pace-group" role="group" aria-label="Pulse pace">
-          ${[12, 9, 6].map(sec => `
-            <button class="pace-btn ${pace === sec ? 'is-active' : ''}" data-sec="${sec}">
-              ${sec === 12 ? 'Calm' : sec === 9 ? 'Steady' : 'Brisk'}
+        <div class="row-gap">
+          <div class="pace-group" role="group" aria-label="Pulse pace">
+            ${[12, 9, 6].map(sec => `
+              <button class="pace-btn ${pace === sec ? 'is-active' : ''}" data-sec="${sec}">
+                ${sec === 12 ? 'Calm' : sec === 9 ? 'Steady' : 'Brisk'}
+              </button>
+            `).join('')}
+          </div>
+          ${!card.resolved ? `
+            <button class="chip-toggle ${paused ? 'is-active' : ''}" id="fp-pause" aria-label="${paused ? 'Resume' : 'Pause'}">
+              <span class="material-symbols-rounded">${paused ? 'play_arrow' : 'pause'}</span>
             </button>
-          `).join('')}
+          ` : ''}
         </div>
         <span class="circuit-badge">Streak ${streak} · ${cleared}</span>
       </div>
 
       <div class="pulse-stage">
-        <div class="pulse-ring-wrap ${card.outcome === 'good' ? 'is-good' : card.outcome ? 'is-miss' : ''}">
+        <div class="pulse-ring-wrap ${card.outcome === 'good' ? 'is-good' : card.outcome ? 'is-miss' : ''} ${paused ? 'is-paused' : ''}">
           <svg class="pulse-svg" viewBox="0 0 200 200" aria-hidden="true">
             <circle class="pulse-bg" cx="100" cy="100" r="${RADIUS}"></circle>
             <circle class="pulse-fg" id="fp-ring-progress" cx="100" cy="100" r="${RADIUS}"
-              stroke-dasharray="${CIRCUMFERENCE}" stroke-dashoffset="0"></circle>
+              stroke-dasharray="${CIRCUMFERENCE}" stroke-dashoffset="${CIRCUMFERENCE * Math.min(1, (card.elapsedSnapshot || 0) / card.durationMs)}"></circle>
           </svg>
-          <button class="pulse-core jp-font" id="fp-peek" title="Tap to peek reading">
+          <button class="pulse-core jp-font" id="fp-peek" title="Tap to peek reading & bricks">
             ${card.peeked && hasKanjiPeek ? `<span class="peek-furi">${w.kana}</span>` : ''}
             <span class="pulse-word">${displayWord}</span>
-            <span class="pulse-timer" id="fp-seconds">${pace}s</span>
+            <span class="pulse-timer" id="fp-seconds">${paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
           </button>
         </div>
-        <div class="pulse-submeta">#${w.rank} · ${w.script}${hasKanjiPeek && !card.peeked ? ' · tap word to peek' : ''}</div>
+        <div class="pulse-submeta">#${w.rank} · ${w.script}${hasKanjiPeek && !card.peeked ? ' · tap word to peek reading & bricks' : ''}</div>
+        ${card.peeked && hasKanjiPeek && !card.resolved ? `
+          <div class="peek-bricks-strip compact">
+            <span class="material-symbols-rounded">extension</span>
+            <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
+          </div>
+        ` : ''}
       </div>
 
       ${card.resolved && card.outcome !== 'good' ? `
-        <div class="repair-card">
+        <div class="repair-card fade-in">
           <div class="repair-top">
             <div>
-              <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · #${w.rank}</div>
+              <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · #${w.rank} · ${w.pos.replace('_', ' ')}</div>
               <div class="repair-reading">
                 ${renderPitchHTML(w.kana, w.pitch)}
                 <span class="muted">(${wordToRomaji(w.kana)})</span>
@@ -176,14 +222,21 @@ export function mountFocusPulse(container, ctx) {
           <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong></div>
           <div class="bricks-box">
             <span class="material-symbols-rounded">extension</span>
-            <span>${w.bricks}</span>
+            <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
           </div>
+          ${homophones.length ? `
+            <div class="homophone-box">
+              <span class="material-symbols-rounded">hearing</span>
+              <span>Sound-alike (${w.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+            </div>
+          ` : ''}
           <button class="btn-primary full-width" id="fp-next">Next Word</button>
         </div>
       ` : `
         <div class="choice-grid">
-          ${card.choices.map(opt => `
+          ${card.choices.map((opt, idx) => `
             <button class="choice-btn ${card.resolved && opt.id === w.id ? 'is-correct' : ''}" data-id="${opt.id}">
+              <span class="kbd-hint">${idx + 1}</span>
               <span class="choice-emoji">${opt.emoji}</span>
               <span class="choice-text">${opt.meaning}</span>
             </button>
@@ -200,11 +253,25 @@ export function mountFocusPulse(container, ctx) {
       });
     });
 
+    container.querySelector('#fp-pause')?.addEventListener('click', () => {
+      paused = !paused;
+      audio.chime('tap');
+      render();
+    });
+
     container.querySelector('#fp-peek')?.addEventListener('click', () => {
       if (!hasKanjiPeek || card.resolved) return;
       card.peeked = true;
       audio.chime('tap');
       render();
+    });
+
+    container.querySelectorAll('.brick-chip').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.chime('tap');
+        ctx.openBrickSheet(btn.dataset.brick);
+      });
     });
 
     container.querySelectorAll('.choice-btn').forEach(btn => {
@@ -230,6 +297,7 @@ export function mountFocusPulse(container, ctx) {
     destroy() {
       destroyed = true;
       stopLoop();
+      window.removeEventListener('keydown', onKeyDown);
       audio.stop();
     }
   };

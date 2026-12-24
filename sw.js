@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tsugi-jp-0.1.0-beta.1';
+const CACHE_NAME = 'tsugi-jp-0.1.0-beta.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   './data/structural-notes.json',
   './engine/version.js',
   './engine/kana.js',
+  './engine/bricks.js',
   './engine/fsrs.js',
   './engine/grammar.js',
   './engine/audio.js',

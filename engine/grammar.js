@@ -11,7 +11,6 @@ export function conjugateVerb(word, targetForm) {
   const surface = word.kanji || word.kana;
   const kana = word.kana;
   const pos = word.pos;
-  const last = surface.slice(-1);
   const kLast = kana.slice(-1);
 
   if (pos === 'irregular') {
@@ -67,27 +66,28 @@ export function conjugateVerb(word, targetForm) {
       let rule = '';
       if (word.tags?.includes('iku_exc') || kana === 'いく') {
         tail = isPast ? 'った' : 'っている';
-        rule = `Exception · 行く → いっ + ${isPast ? 'た' : 'ている'}`;
+        rule = `Exception · 行く → いっ + ${isPast ? 'た' : 'て + いる'}`;
       } else if ('うつる'.includes(kLast)) {
         tail = isPast ? 'った' : 'っている';
-        rule = `Godan · ${kLast} → っ + ${isPast ? 'た' : 'ている'}`;
+        rule = `Godan · ${kLast} → っ + ${isPast ? 'た' : 'て + いる'}`;
       } else if ('むぶぬ'.includes(kLast)) {
         tail = isPast ? 'んだ' : 'んでいる';
-        rule = `Godan · ${kLast} → ん + ${isPast ? 'だ' : 'でいる'}`;
+        rule = `Godan · ${kLast} → ん + ${isPast ? 'だ' : 'で + いる'}`;
       } else if (kLast === 'く') {
         tail = isPast ? 'いた' : 'いている';
-        rule = `Godan · く → い + ${isPast ? 'た' : 'ている'}`;
+        rule = `Godan · く → い + ${isPast ? 'た' : 'て + いる'}`;
       } else if (kLast === 'ぐ') {
         tail = isPast ? 'いだ' : 'いでいる';
-        rule = `Godan · ぐ → い + ${isPast ? 'だ' : 'でいる'}`;
+        rule = `Godan · ぐ → い + ${isPast ? 'だ' : 'で + いる'}`;
       } else if (kLast === 'す') {
         tail = isPast ? 'した' : 'している';
-        rule = `Godan · す → し + ${isPast ? 'た' : 'ている'}`;
+        rule = `Godan · す → し + ${isPast ? 'た' : 'て + いる'}`;
       }
+      const teStem = base + tail.slice(0, isPast ? -1 : -2);
       return {
         jp: base + tail,
         kana: kBase + tail,
-        stem: base + tail.slice(0, isPast ? -1 : -2),
+        stem: teStem,
         helper: isPast ? tail.slice(-1) : 'いる',
         shift: rule,
         lesson: isPast ? 11 : 12
@@ -132,7 +132,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     return pick(universe.filter(w => posList.includes(w.pos)));
   };
 
-  // Decide between Particle Coupling (~65%) and Verb Helper-Chain (~35%)
+  // Decide between Particle Coupling (~62%) and Verb Helper-Chain (~38%)
   const verbsInPriority = priorityWords.filter(w => (w.pos === 'ichidan' || w.pos === 'godan') && w.kana !== 'ある' && w.kana !== 'いる');
   const useHelperChain = verbsInPriority.length > 0 && Math.random() < 0.38;
 
@@ -142,13 +142,12 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     const conj = conjugateVerb(verb, form);
     if (conj) {
       const formMeta = {
-        negative: { prompt: 'Make it NEGATIVE (not doing)', correct: 'ない', choices: ['ない', 'た', 'ている', 'たい'] },
-        past:     { prompt: 'Make it PAST (already happened)', correct: conj.helper, choices: ['た', 'だ', 'ない', 'たい'] },
-        te_iru:   { prompt: 'Make it ONGOING STATE (~ing)', correct: 'ている', choices: ['ている', 'ない', 'た', 'たい'] },
-        tai:      { prompt: 'Make it DESIRE (want to...)', correct: 'たい', choices: ['たい', 'ない', 'た', 'ている'] }
+        negative: { prompt: 'Snap the NEGATIVE helper onto the あ-stem', correct: 'ない', choices: ['ない', 'た', 'いる', 'たい'] },
+        past:     { prompt: 'Snap the PAST helper onto the shifted stem', correct: conj.helper, choices: ['た', 'だ', 'ない', 'たい'] },
+        te_iru:   { prompt: 'Snap the ONGOING STATE engine onto the て-stem', correct: 'いる', choices: ['いる', 'ない', 'た', 'たい'] },
+        tai:      { prompt: 'Snap the DESIRE helper onto the い-stem', correct: 'たい', choices: ['たい', 'ない', 'た', 'いる'] }
       }[form];
 
-      // Ensure correct choice is always inside 4 unique options
       const choiceSet = new Set([formMeta.correct]);
       for (const c of formMeta.choices) {
         if (choiceSet.size < 4) choiceSet.add(c);
@@ -170,10 +169,11 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       return {
         kind: 'helper',
         lesson: conj.lesson,
+        verbGroup: verb.pos === 'ichidan' ? 'Ichidan' : verb.pos === 'godan' ? 'Godan' : 'Irregular',
         prompt: formMeta.prompt,
         prefixTokens,
         verb,
-        stemDisplay: form === 'te_iru' ? verb.kanji : conj.stem,
+        stemDisplay: conj.stem,
         blankLabel: 'helper',
         answer: formMeta.correct,
         choices: shuffle([...choiceSet]),
@@ -186,15 +186,14 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
           { word: verb, surface: conj.jp, kana: conj.kana, role: 'engine', gloss: verbEnglish(verb, form) }
         ],
         cars: [
-          { kind: 'ghost', jp: '∅ が', gloss: 'implied subject' },
-          ...(obj ? [{ kind: 'car', jp: `${obj.kanji} を`, gloss: `${obj.meaning} [target]` }] : []),
-          { kind: 'engine', jp: conj.jp, gloss: conj.shift }
+          { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject' },
+          ...(obj ? [{ kind: 'car', jp: `${obj.kanji} を`, kana: `${obj.kana}を`, gloss: `${obj.meaning} [target]` }] : []),
+          { kind: 'engine', jp: conj.jp, kana: conj.kana, gloss: conj.shift }
         ]
       };
     }
   }
 
-  // Particle-coupling clauses grounded directly in priorityWords
   const hasDrink = priorityWords.some(w => w.tags?.includes('drinkable') || w.tags?.includes('takes_wo_drinkable'));
   const hasFood  = priorityWords.some(w => w.tags?.includes('edible') || w.tags?.includes('takes_wo_edible'));
   const hasPlace = priorityWords.some(w => w.tags?.includes('place') || w.tags?.includes('takes_ni_place'));
@@ -210,7 +209,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     if (subj && food && verb) {
       templates.push({
         lesson: 4,
-        prompt: `Snap the particle that marks "${food.meaning}" as the direct target`,
+        prompt: `Snap the particle marking "${food.meaning}" as the direct target`,
         pre: [
           { word: subj, surface: subj.kanji, kana: subj.kana, role: 'car', gloss: subj.meaning },
           { surface: 'が', kana: 'が', role: 'particle', gloss: 'subject' },
@@ -222,9 +221,9 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         english: `The ${subj.meaning} ${verb.meaning.replace(/^to /, '')}s ${food.meaning}.`,
         explanation: `を marks ${food.kanji} (${food.meaning}) as the direct object acted upon by ${verb.kanji}.`,
         cars: [
-          { kind: 'car', jp: `${subj.kanji} が`, gloss: `${subj.meaning} [subject]` },
-          { kind: 'car', jp: `${food.kanji} を`, gloss: `${food.meaning} [target]` },
-          { kind: 'engine', jp: verb.kanji, gloss: `${verb.meaning} [engine]` }
+          { kind: 'car', jp: `${subj.kanji} が`, kana: `${subj.kana}が`, gloss: `${subj.meaning} [subject]` },
+          { kind: 'car', jp: `${food.kanji} を`, kana: `${food.kana}を`, gloss: `${food.meaning} [target]` },
+          { kind: 'engine', jp: verb.kanji, kana: verb.kana, gloss: `${verb.meaning} [engine]` }
         ]
       });
     }
@@ -237,7 +236,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     if (subj && drink && verb) {
       templates.push({
         lesson: 4,
-        prompt: `Snap the particle that marks "${drink.meaning}" as what gets drunk`,
+        prompt: `Snap the particle marking "${drink.meaning}" as what gets drunk`,
         pre: [
           { word: subj, surface: subj.kanji, kana: subj.kana, role: 'car', gloss: subj.meaning },
           { surface: 'が', kana: 'が', role: 'particle', gloss: 'subject' },
@@ -249,9 +248,9 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         english: `The ${subj.meaning} drinks ${drink.meaning}.`,
         explanation: `を links the liquid (${drink.kanji}) directly to the action engine ${verb.kanji}.`,
         cars: [
-          { kind: 'car', jp: `${subj.kanji} が`, gloss: `${subj.meaning} [subject]` },
-          { kind: 'car', jp: `${drink.kanji} を`, gloss: `${drink.meaning} [target]` },
-          { kind: 'engine', jp: verb.kanji, gloss: `${verb.meaning} [engine]` }
+          { kind: 'car', jp: `${subj.kanji} が`, kana: `${subj.kana}が`, gloss: `${subj.meaning} [subject]` },
+          { kind: 'car', jp: `${drink.kanji} を`, kana: `${drink.kana}を`, gloss: `${drink.meaning} [target]` },
+          { kind: 'engine', jp: verb.kanji, kana: verb.kana, gloss: `${verb.meaning} [engine]` }
         ]
       });
     }
@@ -276,9 +275,9 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         english: `The ${subj.meaning} goes to the ${place.meaning}.`,
         explanation: `に pinpoints ${place.kanji} (${place.meaning}) as the exact destination of ${verb.kanji}.`,
         cars: [
-          { kind: 'car', jp: `${subj.kanji} が`, gloss: `${subj.meaning} [subject]` },
-          { kind: 'car', jp: `${place.kanji} に`, gloss: `${place.meaning} [destination]` },
-          { kind: 'engine', jp: verb.kanji, gloss: `${verb.meaning} [engine]` }
+          { kind: 'car', jp: `${subj.kanji} が`, kana: `${subj.kana}が`, gloss: `${subj.meaning} [subject]` },
+          { kind: 'car', jp: `${place.kanji} に`, kana: `${place.kana}に`, gloss: `${place.meaning} [destination]` },
+          { kind: 'engine', jp: verb.kanji, kana: verb.kana, gloss: `${verb.meaning} [engine]` }
         ]
       });
     }
@@ -305,10 +304,10 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         english: `(Someone) reads a ${item.meaning} at the ${place.meaning}.`,
         explanation: `で marks ${place.kanji} as the arena where the active event (${verb.kanji}) takes place.`,
         cars: [
-          { kind: 'ghost', jp: '∅ が', gloss: 'implied subject' },
-          { kind: 'car', jp: `${place.kanji} で`, gloss: `at ${place.meaning} [arena]` },
-          { kind: 'car', jp: `${item.kanji} を`, gloss: `${item.meaning} [target]` },
-          { kind: 'engine', jp: verb.kanji, gloss: `${verb.meaning} [engine]` }
+          { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject' },
+          { kind: 'car', jp: `${place.kanji} で`, kana: `${place.kana}で`, gloss: `at ${place.meaning} [arena]` },
+          { kind: 'car', jp: `${item.kanji} を`, kana: `${item.kana}を`, gloss: `${item.meaning} [target]` },
+          { kind: 'engine', jp: verb.kanji, kana: verb.kana, gloss: `${verb.meaning} [engine]` }
         ]
       });
     }
@@ -328,14 +327,13 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         english: `The ${thing.meaning} is ${adj.meaning}.`,
         explanation: `が connects ${thing.kanji} directly to the self-powered い-adjective engine ${adj.kanji}.`,
         cars: [
-          { kind: 'car', jp: `${thing.kanji} が`, gloss: `${thing.meaning} [subject]` },
-          { kind: 'engine', jp: adj.kanji, gloss: `is ${adj.meaning} [い-adj]` }
+          { kind: 'car', jp: `${thing.kanji} が`, kana: `${thing.kana}が`, gloss: `${thing.meaning} [subject]` },
+          { kind: 'engine', jp: adj.kanji, kana: adj.kana, gloss: `is ${adj.meaning} [い-adj]` }
         ]
       });
     }
   }
 
-  // Fallback universal subject + verb clause
   if (!templates.length) {
     const subj = findByTag('animate', priorityWords) || universe[0];
     const obj = findByTag('object', priorityWords) || universe[1];
@@ -354,9 +352,9 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       english: `The ${subj.meaning} ${verb.meaning.split('/')[0].replace(/^to /,'')}s the ${obj.meaning}.`,
       explanation: `が identifies ${subj.kanji} (${subj.meaning}) as the logical doer powering the sentence engine.`,
       cars: [
-        { kind: 'car', jp: `${subj.kanji} が`, gloss: `${subj.meaning} [subject]` },
-        { kind: 'car', jp: `${obj.kanji} を`, gloss: `${obj.meaning} [target]` },
-        { kind: 'engine', jp: verb.kanji, gloss: `${verb.meaning} [engine]` }
+        { kind: 'car', jp: `${subj.kanji} が`, kana: `${subj.kana}が`, gloss: `${subj.meaning} [subject]` },
+        { kind: 'car', jp: `${obj.kanji} を`, kana: `${obj.kana}を`, gloss: `${obj.meaning} [target]` },
+        { kind: 'engine', jp: verb.kanji, kana: verb.kana, gloss: `${verb.meaning} [engine]` }
       ]
     });
   }
@@ -387,11 +385,9 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
 
 /**
  * Generates a tactile puzzle for Mode 2: Clause Weaver (Board Builder).
- * Gives a target English meaning, 6 word tiles from Active 12, and a particle dock.
  */
 export function buildWeaverPuzzle(pool, allDictionary) {
   const clause = buildClauseFromWords(shuffle(pool).slice(0, 4), pool, allDictionary);
-  // Ensure we always get a particle-type multi-word clause for tile weaving
   const targetClause = clause.kind === 'particle'
     ? clause
     : buildParticleOnlyClause(pool, allDictionary);
@@ -443,9 +439,9 @@ function buildParticleOnlyClause(pool, allDictionary) {
     fullKana: tokens.map(t => t.kana).join(' '),
     tokens,
     cars: [
-      { kind: 'car', jp: `${subj.kanji} が`, gloss: `${subj.meaning} [subject]` },
-      { kind: 'car', jp: `${edible.kanji} を`, gloss: `${edible.meaning} [target]` },
-      { kind: 'engine', jp: eat.kanji, gloss: `${eat.meaning} [engine]` }
+      { kind: 'car', jp: `${subj.kanji} が`, kana: `${subj.kana}が`, gloss: `${subj.meaning} [subject]` },
+      { kind: 'car', jp: `${edible.kanji} を`, kana: `${edible.kana}を`, gloss: `${edible.meaning} [target]` },
+      { kind: 'engine', jp: eat.kanji, kana: eat.kana, gloss: `${eat.meaning} [engine]` }
     ]
   };
 }

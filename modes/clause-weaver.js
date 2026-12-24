@@ -10,6 +10,7 @@ export function mountClauseWeaver(container, ctx) {
   let mistakes = 0;
   let startTs = 0;
   let solvedCount = 0;
+  let showGlosses = false;
 
   function nextPuzzle() {
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
@@ -25,7 +26,6 @@ export function mountClauseWeaver(container, ctx) {
     if (solved) return;
     audio.chime('tap');
     placed.push({ surface, kind, wordId });
-    // Auto-check as soon as length matches expected sequence
     if (placed.length === puzzle.expectedSequence.length) {
       checkAnswer(true);
     } else {
@@ -77,9 +77,28 @@ export function mountClauseWeaver(container, ctx) {
     }
   }
 
+  function onKeyDown(e) {
+    if (destroyed || ctx.isOverlayOpen()) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (solved) {
+        audio.stop();
+        nextPuzzle();
+      } else if (placed.length) {
+        checkAnswer(false);
+      }
+    } else if (e.key === 'Backspace' && !solved && placed.length) {
+      e.preventDefault();
+      removeAt(placed.length - 1);
+    }
+  }
+  window.addEventListener('keydown', onKeyDown);
+
   function render() {
     if (destroyed || !puzzle) return;
     const usedWordIds = new Set(placed.filter(p => p.wordId).map(p => p.wordId));
+    const totalSlots = puzzle.expectedSequence.length;
 
     container.innerHTML = `
       <div class="circuit-bar">
@@ -87,9 +106,9 @@ export function mountClauseWeaver(container, ctx) {
         <span class="circuit-badge">Built ${solvedCount}</span>
       </div>
 
-      <div class="stage-card">
+      <div class="stage-card fade-in">
         <div class="stage-meta">
-          <span class="meta-tag gold">Build This Clause</span>
+          <span class="meta-tag gold">Build This Clause (${totalSlots} pieces)</span>
           <button class="why-chip" id="cw-why">
             <span class="material-symbols-rounded">schema</span>
             <span>Why?</span>
@@ -98,9 +117,15 @@ export function mountClauseWeaver(container, ctx) {
 
         <div class="weaver-target">“${puzzle.english}”</div>
 
+        <div class="slot-progress" aria-label="${placed.length} of ${totalSlots} pieces placed">
+          ${Array.from({ length: totalSlots }, (_, i) => `
+            <span class="slot-dot ${i < placed.length ? (solved ? 'is-solved' : 'is-filled') : ''}"></span>
+          `).join('')}
+        </div>
+
         <div class="weaver-track ${solved ? 'is-solved' : ''}" id="cw-track">
           ${placed.length === 0
-            ? `<span class="track-placeholder">Tap words & particles below in Japanese order…</span>`
+            ? `<span class="track-placeholder">Tap words &amp; particles below in Japanese order…</span>`
             : placed.map((item, idx) => `
                 <button class="placed-chip is-${item.kind} jp-font" data-rm="${idx}" title="Tap to remove">
                   ${item.surface}
@@ -111,12 +136,15 @@ export function mountClauseWeaver(container, ctx) {
 
         ${solved ? `
           <div class="train-diagram">
-            ${puzzle.cars.map(car => `
-              <div class="train-car is-${car.kind}">
-                <div class="car-jp jp-font">${car.jp}</div>
-                <div class="car-gloss">${car.gloss}</div>
-              </div>
-            `).join('')}
+            ${puzzle.cars.map(car => {
+              const speakable = car.kind !== 'ghost' && (car.kana || car.jp);
+              return `
+                <button type="button" class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-speak="${car.kana || car.jp}" title="Tap to hear chunk"` : 'disabled'}>
+                  <div class="car-jp jp-font">${car.jp}</div>
+                  <div class="car-gloss">${car.gloss}</div>
+                </button>
+              `;
+            }).join('')}
           </div>
           <div class="read-note">${puzzle.explanation}</div>
           <div class="read-actions">
@@ -131,21 +159,28 @@ export function mountClauseWeaver(container, ctx) {
           </div>
         ` : `
           <div class="weaver-toolbar">
-            <button class="chip-toggle" id="cw-undo" ${placed.length ? '' : 'disabled'}>Undo</button>
-            <button class="chip-toggle" id="cw-clear" ${placed.length ? '' : 'disabled'}>Clear</button>
-            <button class="chip-toggle" id="cw-hint">Hint</button>
+            <div class="row-gap">
+              <button class="chip-toggle" id="cw-undo" ${placed.length ? '' : 'disabled'}>Undo</button>
+              <button class="chip-toggle" id="cw-clear" ${placed.length ? '' : 'disabled'}>Clear</button>
+              <button class="chip-toggle" id="cw-hint">Hint</button>
+            </div>
             <button class="btn-primary compact" id="cw-check" ${placed.length ? '' : 'disabled'}>Check Join</button>
           </div>
         `}
       </div>
 
       ${!solved ? `
-        <div class="dock-label">Word Tiles (Active 12)</div>
+        <div class="row-between">
+          <span class="dock-label">Word Tiles (Active 12)</span>
+          <button class="chip-toggle ${showGlosses ? 'is-active' : ''}" id="cw-gloss-toggle">
+            ${showGlosses ? 'Hide Glosses' : 'Peek Glosses'}
+          </button>
+        </div>
         <div class="weaver-words">
           ${puzzle.wordTiles.map(w => `
             <button class="board-word-btn ${usedWordIds.has(w.id) ? 'is-used' : ''}" data-wid="${w.id}" data-surf="${w.kanji}">
               <span class="bw-jp jp-font">${w.kanji}</span>
-              <span class="bw-kana">${w.kana !== w.kanji ? w.kana : w.emoji}</span>
+              <span class="bw-kana">${showGlosses ? w.meaning.split('/')[0] : (w.kana !== w.kanji ? w.kana : w.emoji)}</span>
             </button>
           `).join('')}
         </div>
@@ -162,6 +197,19 @@ export function mountClauseWeaver(container, ctx) {
     container.querySelector('#cw-why')?.addEventListener('click', () => ctx.openSchematic(puzzle.lesson));
     container.querySelector('#cw-hear')?.addEventListener('click', () => audio.speak(puzzle.fullKana, { apiKey: ctx.getApiKey() }));
     container.querySelector('#cw-next')?.addEventListener('click', () => { audio.stop(); nextPuzzle(); });
+
+    container.querySelectorAll('.train-car[data-speak]').forEach(car => {
+      car.addEventListener('click', () => {
+        car.classList.add('is-speaking');
+        setTimeout(() => car.classList.remove('is-speaking'), 700);
+        audio.speak(car.dataset.speak, { apiKey: ctx.getApiKey() });
+      });
+    });
+
+    container.querySelector('#cw-gloss-toggle')?.addEventListener('click', () => {
+      showGlosses = !showGlosses;
+      render();
+    });
 
     container.querySelector('#cw-undo')?.addEventListener('click', () => {
       if (placed.length) removeAt(placed.length - 1);
@@ -196,6 +244,7 @@ export function mountClauseWeaver(container, ctx) {
   return {
     destroy() {
       destroyed = true;
+      window.removeEventListener('keydown', onKeyDown);
       audio.stop();
     }
   };
