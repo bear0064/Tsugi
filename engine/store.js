@@ -164,7 +164,7 @@ export class Store {
       const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       rows.push([w.rank, w.kanji, w.kana, w.meaning, w.pos, w.bricks, w.pitch, status].map(esc));
     }
-  return '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+    return '\uFEFF' + rows.map(r => r.join(',')).join('\n');
   }
 }
 

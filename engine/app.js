@@ -663,7 +663,7 @@ class TsugiApp {
     assert('Storage backend active', store.backend === 'IndexedDB' || store.backend === 'localStorage', store.backend);
     assert('Cache key SemVer synced', CACHE_NAME.includes(APP_VERSION), CACHE_NAME);
 
-  return checks.join('\n');
+    return checks.join('\n');
   }
 
   downloadFile(filename, content, mime) {
