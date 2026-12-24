@@ -1,9 +1,9 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
-import { store, createDefaultState } from './store.js';
+import { store, createDefaultState, parseBulkWords } from './store.js';
 import { audio } from './audio.js';
 import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
-import { conjugateVerb } from './grammar.js';
+import { conjugateVerb, validateWeaverBuild } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
@@ -42,6 +42,7 @@ class TsugiApp {
     this.activeMount = null;
     this.drawerTab = 'active';
     this.toastTimer = null;
+    this.lastNudgeClear = 0;
   }
 
   async init() {
@@ -101,6 +102,18 @@ class TsugiApp {
     return store.getLocalApiKey();
   }
 
+  maybeBackupNudge() {
+    const clears = this.state.totalCleared || 0;
+    const weekMs = 7 * 86400000;
+    const stale = !this.state.lastBackupAt || (Date.now() - this.state.lastBackupAt > weekMs);
+    if (stale && clears >= 25 && clears - this.lastNudgeClear >= 25) {
+      this.lastNudgeClear = clears;
+      setTimeout(() => {
+        this.toast('Tip: Copy a Sync Code or Export Backup in Settings to protect your progress.');
+      }, 900);
+    }
+  }
+
   isOverlayOpen() {
     return Boolean(
       document.getElementById('drawer-modal')?.classList.contains('is-open') ||
@@ -115,7 +128,7 @@ class TsugiApp {
     el.textContent = msg;
     el.classList.add('is-visible');
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2800);
+    this.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 3100);
   }
 
   bindShellEvents() {
@@ -188,7 +201,8 @@ class TsugiApp {
       getApiKey: () => this.getApiKey(),
       openSchematic: (lessonNum) => this.openSchematic(lessonNum),
       openBrickSheet: (brickChar) => this.openBrickSheet(brickChar),
-      isOverlayOpen: () => this.isOverlayOpen()
+      isOverlayOpen: () => this.isOverlayOpen(),
+      maybeBackupNudge: () => this.maybeBackupNudge()
     };
 
     if (mode === 'home') {
@@ -251,7 +265,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">linear_scale</span></div>
           <div class="mode-copy">
             <strong>Snap &amp; Run</strong>
-            <span>Charge 3 words → snap particle/helper → read clean</span>
+            <span>Charge &amp; Output → Couple clause → Read Plain/Polite</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -260,7 +274,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">dashboard_customize</span></div>
           <div class="mode-copy">
             <strong>Clause Weaver</strong>
-            <span>Assemble real sentences from your Active 12 board</span>
+            <span>Flexible Japanese word-order &amp; は/が board builder</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -269,7 +283,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">radar</span></div>
           <div class="mode-copy">
             <strong>Focus Pulse</strong>
-            <span>Calm center ring reflex · zero falling clutter</span>
+            <span>Text or Ear-Only blind mode · Quiz or Zero-Choice Recall</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -281,7 +295,7 @@ class TsugiApp {
             <h2>Active 12 Bench</h2>
             <span class="panel-sub">Tap any word to hear &amp; inspect bricks</span>
           </div>
-          <button class="chip-toggle" id="home-manage-deck">500 Ladder</button>
+          <button class="chip-toggle" id="home-manage-deck">${this.dictionary.length} Ladder</button>
         </div>
         <div class="active-bench">
           ${activeWords.map(w => {
@@ -325,7 +339,6 @@ class TsugiApp {
     });
   }
 
-  // ---- Shared Kanji Brick Cross-Link Sheet (Zero-Bloat Radical Discovery) ----
   openBrickSheet(brickChar) {
     const sheet = document.getElementById('brick-sheet');
     const titleEl = document.getElementById('brick-sheet-title');
@@ -392,7 +405,6 @@ class TsugiApp {
     sheet.classList.add('is-open');
   }
 
-  // ---- Bench Word Inspector (Reuses the lightweight Brick Sheet) ----
   openWordInspectSheet(word) {
     const sheet = document.getElementById('brick-sheet');
     const titleEl = document.getElementById('brick-sheet-title');
@@ -468,7 +480,6 @@ class TsugiApp {
     }
   }
 
-  // ---- Just-In-Time "Why?" Structural Schematic Sheet ----
   openSchematic(lessonNum = 1) {
     const sheet = document.getElementById('schematic-sheet');
     const body = document.getElementById('schematic-body');
@@ -528,7 +539,6 @@ class TsugiApp {
     document.getElementById('schematic-sheet')?.classList.remove('is-open');
   }
 
-  // ---- 4-Tab Drawer (Active 12 | 500 Ladder | Mechanics | Settings) ----
   openDrawer(tab = 'active') {
     this.drawerTab = tab;
     document.getElementById('drawer-modal')?.classList.add('is-open');
@@ -604,31 +614,52 @@ class TsugiApp {
         <div class="ladder-controls">
           <div class="row-gap">
             <input type="search" id="ladder-search" class="text-input flex-1" placeholder="Search ${this.dictionary.length} words..." />
-            <button class="chip-toggle" id="btn-toggle-add">+ Add Word</button>
+            <button class="chip-toggle" id="btn-toggle-add">+ Add / Import</button>
           </div>
-          <form class="add-word-form" id="add-word-form" hidden>
-            <div class="setting-title">Add Custom Word (Saved Locally)</div>
-            <div class="add-grid">
-              <input type="text" id="cw-kana" class="text-input" placeholder="Kana (e.g. さくら) *" required />
-              <input type="text" id="cw-kanji" class="text-input" placeholder="Kanji (optional, e.g. 桜)" />
-              <input type="text" id="cw-meaning" class="text-input" placeholder="Meaning (e.g. cherry blossom) *" required />
-              <select id="cw-pos" class="text-input">
-                <option value="noun">Noun</option>
-                <option value="ichidan">Ichidan Verb (-eru/-iru)</option>
-                <option value="godan">Godan Verb</option>
-                <option value="i_adj">い-Adjective</option>
-                <option value="na_adj">な-Adjective</option>
-                <option value="adverb">Adverb</option>
-              </select>
-            </div>
-            <input type="text" id="cw-bricks" class="text-input" placeholder="Kanji bricks / mnemonic note (optional)" />
+
+          <div class="add-word-form" id="add-word-panel" hidden>
             <div class="row-between">
-              <label class="row-gap small-copy"><input type="checkbox" id="cw-pin-active" checked /> Pin straight into Active 12</label>
-              <button type="submit" class="btn-primary compact">Save Word</button>
+              <div class="setting-title">Expand Dictionary (IndexedDB)</div>
+              <div class="pace-group">
+                <button type="button" class="pace-btn is-active" id="tab-add-single">Single</button>
+                <button type="button" class="pace-btn" id="tab-add-bulk">Bulk CSV/Paste</button>
+              </div>
             </div>
-          </form>
+
+            <form id="add-single-form" class="add-subform">
+              <div class="add-grid">
+                <input type="text" id="cw-kana" class="text-input" placeholder="Kana (e.g. さくら) *" required />
+                <input type="text" id="cw-kanji" class="text-input" placeholder="Kanji (optional, e.g. 桜)" />
+                <input type="text" id="cw-meaning" class="text-input" placeholder="Meaning (e.g. cherry blossom) *" required />
+                <select id="cw-pos" class="text-input">
+                  <option value="noun">Noun</option>
+                  <option value="ichidan">Ichidan Verb (-eru/-iru)</option>
+                  <option value="godan">Godan Verb</option>
+                  <option value="i_adj">い-Adjective</option>
+                  <option value="na_adj">な-Adjective</option>
+                  <option value="adverb">Adverb</option>
+                </select>
+              </div>
+              <input type="text" id="cw-bricks" class="text-input" placeholder="Kanji bricks / mnemonic note (optional)" />
+              <div class="row-between">
+                <label class="row-gap small-copy"><input type="checkbox" id="cw-pin-active" checked /> Pin straight into Active 12</label>
+                <button type="submit" class="btn-primary compact">Save Word</button>
+              </div>
+            </form>
+
+            <div id="add-bulk-form" class="add-subform" hidden>
+              <p class="muted small-copy">Paste lines or upload a .csv/.tsv (N4, Core 2k, mined words). Format: <code>kana, kanji, meaning, pos, bricks</code></p>
+              <textarea id="bulk-textarea" class="text-area" rows="4" placeholder="さくら, 桜, cherry blossom, noun, 木 (tree) + 貝 + 女&#10;おぼえる, 覚える, to remember, ichidan"></textarea>
+              <div class="row-between">
+                <button type="button" class="chip-toggle" id="btn-bulk-file">Upload .CSV/.TSV</button>
+                <input type="file" id="bulk-file-input" accept=".csv,.tsv,.txt" hidden />
+                <button type="button" class="btn-primary compact" id="btn-bulk-import">Import Words</button>
+              </div>
+            </div>
+          </div>
+
           <div class="band-chips" id="band-chips">
-            <button class="chip-toggle is-active" data-band="all">All</button>
+            <button class="chip-toggle is-active" data-band="all">All (${this.dictionary.length})</button>
             <button class="chip-toggle" data-band="1">#1–100</button>
             <button class="chip-toggle" data-band="2">#101–200</button>
             <button class="chip-toggle" data-band="3">#201–300</button>
@@ -641,12 +672,25 @@ class TsugiApp {
         <div class="word-list" id="ladder-results"></div>
       `;
 
-      const addForm = body.querySelector('#add-word-form');
+      const addPanel = body.querySelector('#add-word-panel');
+      const singleForm = body.querySelector('#add-single-form');
+      const bulkBox = body.querySelector('#add-bulk-form');
+      const tSingle = body.querySelector('#tab-add-single');
+      const tBulk = body.querySelector('#tab-add-bulk');
+
       body.querySelector('#btn-toggle-add')?.addEventListener('click', () => {
-        addForm.hidden = !addForm.hidden;
+        addPanel.hidden = !addPanel.hidden;
+      });
+      tSingle?.addEventListener('click', () => {
+        tSingle.classList.add('is-active'); tBulk.classList.remove('is-active');
+        singleForm.hidden = false; bulkBox.hidden = true;
+      });
+      tBulk?.addEventListener('click', () => {
+        tBulk.classList.add('is-active'); tSingle.classList.remove('is-active');
+        bulkBox.hidden = false; singleForm.hidden = true;
       });
 
-      addForm?.addEventListener('submit', async (e) => {
+      singleForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const kana = (body.querySelector('#cw-kana')?.value || '').trim();
         const kanjiRaw = (body.querySelector('#cw-kanji')?.value || '').trim();
@@ -692,6 +736,34 @@ class TsugiApp {
         this.renderDrawer();
       });
 
+      const runBulkImport = async (rawText) => {
+        const { added, skipped } = parseBulkWords(rawText, this.dictionary.length + 1);
+        if (!added.length) {
+          this.toast(skipped[0] || 'No valid words found to import.');
+          return;
+        }
+        const existingKeys = new Set(this.dictionary.map(w => `${w.kana}|${w.kanji}`));
+        const unique = added.filter(w => !existingKeys.has(`${w.kana}|${w.kanji}`));
+        this.state.customWords.push(...unique);
+        this.rebuildDictionary();
+        await this.saveState();
+        this.toast(`Imported ${unique.length} words${skipped.length ? ` (${skipped.length} skipped)` : ''}.`);
+        this.renderDrawer();
+      };
+
+      body.querySelector('#btn-bulk-import')?.addEventListener('click', () => {
+        runBulkImport(body.querySelector('#bulk-textarea')?.value || '');
+      });
+      body.querySelector('#btn-bulk-file')?.addEventListener('click', () => {
+        body.querySelector('#bulk-file-input')?.click();
+      });
+      body.querySelector('#bulk-file-input')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        await runBulkImport(text);
+      });
+
       let bandFilter = 'all';
       const renderList = () => {
         const q = (body.querySelector('#ladder-search')?.value || '').trim().toLowerCase();
@@ -724,7 +796,10 @@ class TsugiApp {
                 ${homos.length ? `<div class="wr-homo">Sound-alike: ${homos.map(h => `${h.kanji} (${h.meaning})`).join(', ')}</div>` : ''}
               </div>
               <div class="wr-right">
-                <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear"><span class="material-symbols-rounded">volume_up</span></button>
+                <div class="row-gap">
+                  <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear"><span class="material-symbols-rounded">volume_up</span></button>
+                  ${w.custom ? `<button class="icon-btn" data-del="${w.id}" aria-label="Delete custom word"><span class="material-symbols-rounded">delete</span></button>` : ''}
+                </div>
                 <button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Bench' : '+ Active'}</button>
               </div>
             </div>
@@ -733,6 +808,19 @@ class TsugiApp {
 
         listEl.querySelectorAll('[data-hear]').forEach(b => {
           b.addEventListener('click', () => audio.speak(b.dataset.hear, { apiKey: this.getApiKey() }));
+        });
+        listEl.querySelectorAll('[data-del]').forEach(b => {
+          b.addEventListener('click', async () => {
+            const id = b.dataset.del;
+            this.state.customWords = this.state.customWords.filter(w => w.id !== id);
+            this.state.activeIds = this.state.activeIds.filter(x => x !== id);
+            delete this.state.progress[id];
+            this.rebuildDictionary();
+            refillActiveBucket(this.state, this.dictionary);
+            await this.saveState();
+            this.toast('Deleted custom word.');
+            this.renderDrawer();
+          });
         });
         listEl.querySelectorAll('.brick-chip').forEach(b => {
           b.addEventListener('click', () => {
@@ -818,7 +906,7 @@ class TsugiApp {
           </div>
 
           <div class="setting-block">
-            <div class="setting-title">Learning Mechanics</div>
+            <div class="setting-title">Learning &amp; Anti-Crutch Controls</div>
             <div class="row-between">
               <span>Script Escalation</span>
               <div class="pace-group">
@@ -828,11 +916,26 @@ class TsugiApp {
               </div>
             </div>
             <div class="row-between">
+              <span>Default Clause Register</span>
+              <div class="pace-group">
+                <button class="pace-btn ${s.register !== 'polite' ? 'is-active' : ''}" data-reg="plain">Plain</button>
+                <button class="pace-btn ${s.register === 'polite' ? 'is-active' : ''}" data-reg="polite">Polite</button>
+              </div>
+            </div>
+            <div class="row-between">
               <span>Default Speech Speed</span>
               <div class="pace-group">
                 <button class="pace-btn ${s.speechRate === 0.75 ? 'is-active' : ''}" data-rate="0.75">0.75×</button>
                 <button class="pace-btn ${(s.speechRate || 1.0) === 1.0 ? 'is-active' : ''}" data-rate="1.0">1.0×</button>
               </div>
+            </div>
+            <div class="row-between">
+              <span>Natural Unspaced Japanese (wakachigaki)</span>
+              <input type="checkbox" id="set-unspaced" ${s.unspacedReading ? 'checked' : ''} />
+            </div>
+            <div class="row-between">
+              <span>Show Emojis on Quiz Choices</span>
+              <input type="checkbox" id="set-choice-emojis" ${s.showChoiceEmojis ? 'checked' : ''} />
             </div>
             <div class="row-between">
               <span>Katakana Fast Lane (mix ~3 in Active 12)</span>
@@ -859,14 +962,22 @@ class TsugiApp {
           </div>
 
           <div class="setting-block">
-            <div class="setting-title">Data, Portability &amp; Diagnostics</div>
-            <div class="diag-line">Storage: <strong>${store.backend}</strong> · Version: <strong>v${APP_VERSION}</strong></div>
+            <div class="setting-title">Quick Phone ↔ PC Sync &amp; Backups</div>
+            <div class="diag-line">Storage: <strong>${store.backend}</strong> · <strong>${store.persistence}</strong> · <strong>v${APP_VERSION}</strong></div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-export-json">Export Backup JSON</button>
+              <button class="btn-tonal" id="btn-copy-sync">Copy Sync Code</button>
+              <button class="btn-tonal" id="btn-paste-sync">Paste Sync Code</button>
+              <button class="btn-tonal" id="btn-export-json">Export JSON</button>
               <button class="btn-tonal" id="btn-import-json">Import JSON</button>
               <input type="file" id="import-json-file" accept=".json" hidden />
               <button class="btn-tonal" id="btn-export-anki">Export Anki CSV</button>
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test</button>
+            </div>
+            <div id="sync-paste-box" class="add-subform" hidden>
+              <textarea id="sync-code-input" class="text-area" rows="3" placeholder="Paste TSUGI1:... code from your other device"></textarea>
+              <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
+            </div>
+            <div class="row-wrap">
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (10)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
             </div>
             <pre class="test-log" id="self-test-log" hidden></pre>
@@ -875,51 +986,83 @@ class TsugiApp {
       `;
 
       body.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => {
-        s.theme = b.dataset.theme;
-        this.applyTheme();
-        this.saveState();
-        this.renderDrawer();
+        s.theme = b.dataset.theme; this.applyTheme(); this.saveState(); this.renderDrawer();
       }));
       body.querySelectorAll('[data-cmode]').forEach(b => b.addEventListener('click', () => {
-        s.colorMode = b.dataset.cmode;
-        this.applyTheme();
-        this.saveState();
-        this.renderDrawer();
+        s.colorMode = b.dataset.cmode; this.applyTheme(); this.saveState(); this.renderDrawer();
       }));
       body.querySelectorAll('[data-script]').forEach(b => b.addEventListener('click', () => {
-        s.scriptMode = b.dataset.script;
-        this.saveState();
-        this.renderDrawer();
+        s.scriptMode = b.dataset.script; this.saveState(); this.renderDrawer();
+      }));
+      body.querySelectorAll('[data-reg]').forEach(b => b.addEventListener('click', () => {
+        s.register = b.dataset.reg; this.saveState(); this.renderDrawer();
       }));
       body.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
-        s.speechRate = Number(b.dataset.rate);
-        audio.rate = s.speechRate;
-        this.saveState();
-        this.renderDrawer();
+        s.speechRate = Number(b.dataset.rate); audio.rate = s.speechRate; this.saveState(); this.renderDrawer();
       }));
+      body.querySelector('#set-unspaced')?.addEventListener('change', (e) => {
+        s.unspacedReading = e.target.checked; this.saveState();
+      });
+      body.querySelector('#set-choice-emojis')?.addEventListener('change', (e) => {
+        s.showChoiceEmojis = e.target.checked; this.saveState();
+      });
       body.querySelector('#set-kata-lane')?.addEventListener('change', (e) => {
-        s.katakanaLane = e.target.checked;
-        this.saveState();
+        s.katakanaLane = e.target.checked; this.saveState();
       });
       body.querySelector('#set-sfx')?.addEventListener('change', (e) => {
-        s.sfxEnabled = e.target.checked;
-        audio.sfxEnabled = s.sfxEnabled;
-        this.saveState();
+        s.sfxEnabled = e.target.checked; audio.sfxEnabled = s.sfxEnabled; this.saveState();
       });
       body.querySelector('#btn-save-key')?.addEventListener('click', () => {
         store.setLocalApiKey(body.querySelector('#set-api-key')?.value || '');
         this.toast('Saved API key locally on this device.');
       });
-      body.querySelector('#btn-test-chime')?.addEventListener('click', () => {
-        audio.chime('join');
-      });
+      body.querySelector('#btn-test-chime')?.addEventListener('click', () => audio.chime('join'));
       body.querySelector('#btn-test-voice')?.addEventListener('click', async () => {
         await audio.speak('みず', { apiKey: this.getApiKey() });
         const d = body.querySelector('#audio-diag');
         if (d) d.textContent = `Engine: ${audio.lastEngine}${audio.lastError ? ' · ' + audio.lastError : ''}`;
       });
 
-      body.querySelector('#btn-export-json')?.addEventListener('click', () => {
+      body.querySelector('#btn-copy-sync')?.addEventListener('click', async () => {
+        const code = store.exportSyncCode(this.state);
+        this.state.lastBackupAt = Date.now();
+        await this.saveState();
+        try {
+          await navigator.clipboard.writeText(code);
+          this.toast('Sync Code copied! Paste it on your other device.');
+        } catch (_) {
+          const box = body.querySelector('#sync-paste-box');
+          const ta = body.querySelector('#sync-code-input');
+          box.hidden = false;
+          ta.value = code;
+          ta.select();
+          this.toast('Select & copy the Sync Code below.');
+        }
+      });
+
+      body.querySelector('#btn-paste-sync')?.addEventListener('click', () => {
+        const box = body.querySelector('#sync-paste-box');
+        box.hidden = !box.hidden;
+      });
+
+      body.querySelector('#btn-apply-sync')?.addEventListener('click', async () => {
+        try {
+          const code = body.querySelector('#sync-code-input')?.value || '';
+          this.state = store.importSyncCode(code);
+          this.rebuildDictionary();
+          refillActiveBucket(this.state, this.dictionary);
+          this.applyTheme();
+          await this.saveState();
+          this.toast('Progress synced cleanly!');
+          this.renderDrawer();
+        } catch (err) {
+          this.toast('Sync failed: ' + err.message);
+        }
+      });
+
+      body.querySelector('#btn-export-json')?.addEventListener('click', async () => {
+        this.state.lastBackupAt = Date.now();
+        await this.saveState();
         this.downloadFile(`tsugi-backup-${APP_VERSION}.json`, store.exportJSON(this.state), 'application/json');
       });
       body.querySelector('#btn-import-json')?.addEventListener('click', () => {
@@ -975,15 +1118,34 @@ class TsugiApp {
     assert('Structural schematics & verified links', (this.notesData?.notes?.length || 0) === 20 && this.notesData.externalResources?.youtubeChannel?.includes('UCkdmU8hGK4Fg3LghTVtKltQ'), '20 schematics');
     assert('Active 12 populated', this.state.activeIds.length === 12, `${this.state.activeIds.length} active`);
     assert('Mora parser (きゃ/っ/ー)', parseMorae('コーヒー').length === 4 && parseMorae('がっこう').length === 4);
-    const eatNeg = conjugateVerb(this.dictionary.find(w => w.kana === 'たべる'), 'negative');
-    const goPast = conjugateVerb(this.dictionary.find(w => w.kana === 'いく'), 'past');
-    const readTe = conjugateVerb(this.dictionary.find(w => w.kana === 'よむ'), 'te_iru');
-    assert('Verb engine (Ichidan/Godan/て-stem)', eatNeg?.jp === '食べない' && goPast?.jp === '行った' && readTe?.stem === '読んで', readTe?.stem);
-    const waterBrickHits = findWordsByBrick('氵', this.dictionary).length;
+
+    const eatW = this.dictionary.find(w => w.kana === 'たべる');
+    const goW = this.dictionary.find(w => w.kana === 'いく');
+    const readW = this.dictionary.find(w => w.kana === 'よむ');
+    const eatNeg = conjugateVerb(eatW, 'negative', false);
+    const eatPol = conjugateVerb(eatW, 'negative', true);
+    const goPastPol = conjugateVerb(goW, 'past', true);
+    const readTe = conjugateVerb(readW, 'te_iru', false);
+    assert('Plain & Polite verb engine', eatNeg?.jp === '食べない' && eatPol?.jp === '食べません' && goPastPol?.jp === '行きました' && readTe?.stem === '読んで', `${eatPol?.jp} / ${goPastPol?.jp}`);
+
+    const mockPuzzle = {
+      expectedSequence: ['カフェ', 'で', '本', 'を', '読む'],
+      tokens: [{ surface: 'カフェ' }, { surface: 'で' }, { surface: '本' }, { surface: 'を' }, { surface: '読む' }]
+    };
+    const reordered = validateWeaverBuild([{ surface: '本' }, { surface: 'を' }, { surface: 'カフェ' }, { surface: 'で' }, { surface: '読む' }], mockPuzzle);
+    const badOrder = validateWeaverBuild([{ surface: '読む' }, { surface: 'カフェ' }, { surface: 'で' }, { surface: '本' }, { surface: 'を' }], mockPuzzle);
+    assert('Flexible Clause Weaver validator', reordered.valid === true && badOrder.valid === false, 'Permutations OK');
+
+    const bulk = parseBulkWords('さくら, 桜, cherry blossom, noun\nテスト, test', 501);
+    assert('Bulk CSV/Paste importer', bulk.added.length === 2 && bulk.added[0].kanji === '桜', `${bulk.added.length} parsed`);
+
+    const roundTrip = store.importSyncCode(store.exportSyncCode(this.state));
+    assert('Sync Code round-trip', roundTrip.activeIds.length === this.state.activeIds.length, 'TSUGI1 OK');
+
+    const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
-    assert('Kanji brick & homophone index', waterBrickHits >= 5 && hanaHomos >= 1, `氵:${waterBrickHits}, はな:${hanaHomos + 1}`);
-    assert('Storage backend active', store.backend === 'IndexedDB' || store.backend === 'localStorage', store.backend);
-    assert('Cache key SemVer synced', CACHE_NAME.includes(APP_VERSION), CACHE_NAME);
+    assert('Kanji brick & homophone index', waterHits >= 5 && hanaHomos >= 1, `氵:${waterHits}, はな:${hanaHomos + 1}`);
+    assert('Storage & SemVer cache synced', (store.backend === 'IndexedDB' || store.backend === 'localStorage') && CACHE_NAME.includes(APP_VERSION), `${store.backend} · ${CACHE_NAME}`);
 
     return checks.join('\n');
   }

@@ -4,10 +4,22 @@ import { buildClauseFromWords } from '../engine/grammar.js';
 import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
+function pickSamePosDistractors(word, dictionary, count = 3) {
+  const posGroup = (p) => ['ichidan', 'godan', 'irregular'].includes(p) ? 'verb' : p;
+  const targetGroup = posGroup(word.pos);
+  const samePos = shuffle(dictionary.filter(d =>
+    d.id !== word.id && d.meaning !== word.meaning && posGroup(d.pos) === targetGroup
+  ));
+  const fallback = shuffle(dictionary.filter(d =>
+    d.id !== word.id && d.meaning !== word.meaning && posGroup(d.pos) !== targetGroup
+  ));
+  return [...samePos, ...fallback].slice(0, count);
+}
+
 export function mountSnapRun(container, ctx) {
   let destroyed = false;
   let circuitNum = 1;
-  let beat = 1; // 1: Charge, 2: Couple, 3: Read
+  let beat = 1;
   let chargeQueue = [];
   let chargeIdx = 0;
   let currentCard = null;
@@ -34,12 +46,17 @@ export function mountSnapRun(container, ctx) {
     const rec = ctx.state.progress[word.id];
     const showKanji = shouldShowKanji(word, rec, ctx.state.settings.scriptMode);
     const axis = weakestAxis(word, rec);
-    const taskType = axis === 'sound' ? 'sound' : 'meaning';
     const morae = parseMorae(word.kana);
     const soundTiles = buildSoundTiles(word.kana, 10);
 
-    const distractorPool = shuffle(ctx.dictionary.filter(d => d.id !== word.id && d.meaning !== word.meaning));
-    const meaningChoices = shuffle([word, ...distractorPool.slice(0, 3)]);
+    const readyForOutput = (rec?.axes?.sound?.reps || 0) >= 1 && (rec?.axes?.meaning?.reps || 0) >= 1 && morae.length <= 5;
+    let taskType = axis === 'sound' ? 'sound' : 'meaning';
+    if (readyForOutput && Math.random() < 0.35) {
+      taskType = 'output';
+    }
+
+    const distractors = pickSamePosDistractors(word, ctx.dictionary, 3);
+    const meaningChoices = shuffle([word, ...distractors]);
 
     return {
       word,
@@ -126,7 +143,7 @@ export function mountSnapRun(container, ctx) {
   function completeChargeCard(correct) {
     const c = currentCard;
     const elapsed = performance.now() - c.startTs;
-    const axis = c.taskType === 'sound' ? 'sound' : (c.showKanji ? 'kanji' : 'meaning');
+    const axis = c.taskType === 'sound' ? 'sound' : c.taskType === 'output' ? 'meaning' : (c.showKanji ? 'kanji' : 'meaning');
     const res = recordAttempt(ctx.state, ctx.dictionary, c.word.id, axis, {
       correct,
       responseMs: elapsed,
@@ -141,6 +158,7 @@ export function mountSnapRun(container, ctx) {
         ctx.toast(`Graduated ${c.word.kanji} → unlocked #${res.unlockedWord?.rank || ''} ${res.unlockedWord?.kanji || ''}`);
       }
       ctx.saveState();
+      ctx.maybeBackupNudge();
       advanceAfterCharge();
     } else {
       ctx.saveState();
@@ -166,7 +184,9 @@ export function mountSnapRun(container, ctx) {
       ctx.saveState();
       beat = 3;
       render();
-      audio.speak(currentClause.fullKana, { apiKey: ctx.getApiKey() });
+      const isPolite = ctx.state.settings.register === 'polite';
+      const spoken = isPolite ? (currentClause.politeKana || currentClause.fullKana) : currentClause.fullKana;
+      audio.speak(spoken, { apiKey: ctx.getApiKey() });
     } else {
       currentClause.mistakes += 1;
       audio.chime('miss');
@@ -219,7 +239,7 @@ export function mountSnapRun(container, ctx) {
         return;
       }
       if (!currentCard.failed && (e.key === 'p' || e.key === 'P')) {
-        if (currentCard.showKanji && currentCard.word.kanji !== currentCard.word.kana) {
+        if (currentCard.taskType === 'output' || (currentCard.showKanji && currentCard.word.kanji !== currentCard.word.kana)) {
           currentCard.peeked = true;
           audio.chime('tap');
           render();
@@ -249,6 +269,7 @@ export function mountSnapRun(container, ctx) {
   function render() {
     if (destroyed) return;
     const useRomaji = ctx.state.settings.inputMode === 'romaji';
+    const showEmojis = !!ctx.state.settings.showChoiceEmojis;
 
     const stepperHtml = `
       <div class="circuit-bar">
@@ -267,10 +288,11 @@ export function mountSnapRun(container, ctx) {
       <div class="charge-rail">
         ${chargeQueue.map((w, i) => {
           const st = beat > 1 || i < chargeIdx ? 'is-charged' : i === chargeIdx ? 'is-focus' : 'is-pending';
+          const hideRailWord = beat === 1 && i === chargeIdx && currentCard?.taskType === 'output' && !currentCard?.failed;
           return `
             <div class="rail-chip ${st}">
               <span class="rail-dot"></span>
-              <span class="jp-font">${w.kanji}</span>
+              <span class="jp-font">${hideRailWord ? '???' : w.kanji}</span>
               <span class="rail-rank">#${w.rank}</span>
             </div>
           `;
@@ -280,8 +302,9 @@ export function mountSnapRun(container, ctx) {
 
     if (beat === 1 && currentCard) {
       const c = currentCard;
+      const isOutput = c.taskType === 'output';
       const displayWord = c.showKanji ? c.word.kanji : c.word.kana;
-      const showPeekBar = c.showKanji && c.word.kanji !== c.word.kana;
+      const showPeekBar = !isOutput && c.showKanji && c.word.kanji !== c.word.kana;
       const homophones = findHomophones(c.word, ctx.dictionary);
 
       let controlsHtml = '';
@@ -301,7 +324,7 @@ export function mountSnapRun(container, ctx) {
                 <span>Hear</span>
               </button>
             </div>
-            <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong></div>
+            <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong>${c.word.kanji !== c.word.kana ? ` · <span class="jp-font">${c.word.kanji}</span>` : ''}</div>
             <div class="bricks-box">
               <span class="material-symbols-rounded">extension</span>
               <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
@@ -315,14 +338,14 @@ export function mountSnapRun(container, ctx) {
             <button class="btn-primary full-width" id="sr-continue-repair">Got it · Continue</button>
           </div>
         `;
-      } else if (c.taskType === 'sound') {
+      } else if (c.taskType === 'sound' || c.taskType === 'output') {
         controlsHtml = `
           <div class="task-prompt">
-            <span>Tap the sounds in order</span>
+            <span>${isOutput ? 'Build the Japanese word from memory' : 'Tap the sounds in order'}</span>
             <button class="chip-toggle" id="sr-toggle-input">${useRomaji ? 'Romaji' : 'Kana'}</button>
           </div>
           <div class="mora-slots" id="sr-mora-slots">
-            ${c.morae.map((m, idx) => `<span class="mora-slot ${idx === 0 ? 'is-current' : ''}">·</span>`).join('')}
+            ${c.morae.map((m, idx) => `<span class="mora-slot ${idx < c.moraProgress ? 'is-done' : idx === c.moraProgress ? 'is-current' : ''}">${idx < c.moraProgress ? (useRomaji ? m.romaji : m.kana) : '·'}</span>`).join('')}
           </div>
           <div class="sound-grid">
             ${c.soundTiles.map(t => `
@@ -335,14 +358,14 @@ export function mountSnapRun(container, ctx) {
       } else {
         controlsHtml = `
           <div class="task-prompt">
-            <span>Snap the meaning</span>
+            <span>Snap the meaning (same-POS distractors)</span>
             <span class="muted">${c.word.pos.replace('_', ' ')}</span>
           </div>
           <div class="choice-grid">
             ${c.meaningChoices.map((opt, idx) => `
               <button class="choice-btn" data-id="${opt.id}">
                 <span class="kbd-hint">${idx + 1}</span>
-                <span class="choice-emoji">${opt.emoji}</span>
+                ${showEmojis ? `<span class="choice-emoji">${opt.emoji}</span>` : ''}
                 <span class="choice-text">${opt.meaning}</span>
               </button>
             `).join('')}
@@ -355,27 +378,34 @@ export function mountSnapRun(container, ctx) {
         ${railHtml}
         <div class="stage-card fade-in">
           <div class="stage-meta">
-            <span class="meta-tag">${c.taskType === 'sound' ? 'Sound Decode' : 'Meaning Recall'}</span>
+            <span class="meta-tag ${isOutput ? 'gold' : ''}">${isOutput ? 'Active Output (EN → JP)' : c.taskType === 'sound' ? 'Sound Decode' : 'Meaning Recall'}</span>
             <span class="meta-tag">#${c.word.rank} · ${c.word.script}</span>
           </div>
-          <button class="hero-word-btn jp-font" id="sr-peek-word" title="Tap to peek reading & bricks">
-            ${c.peeked && showPeekBar ? `<span class="peek-furi">${c.word.kana}</span>` : ''}
-            <span class="hero-word-main">${displayWord}</span>
-            ${showPeekBar && !c.peeked ? `<span class="peek-hint">tap to peek reading &amp; bricks</span>` : ''}
-          </button>
+          ${isOutput ? `
+            <button class="hero-word-btn" id="sr-peek-word" title="Tap to peek first mora hint">
+              <span class="hero-output-main">${c.word.meaning}</span>
+              ${c.peeked ? `<span class="peek-furi jp-font">Starts with: ${c.morae[0]?.kana} (${c.morae[0]?.romaji}) · ${c.word.kanji}</span>` : `<span class="peek-hint">tap to peek first sound &amp; kanji</span>`}
+            </button>
+          ` : `
+            <button class="hero-word-btn jp-font" id="sr-peek-word" title="Tap to peek reading & bricks">
+              ${c.peeked && showPeekBar ? `<span class="peek-furi">${c.word.kana}</span>` : ''}
+              <span class="hero-word-main">${displayWord}</span>
+              ${showPeekBar && !c.peeked ? `<span class="peek-hint">tap to peek reading &amp; bricks</span>` : ''}
+            </button>
+          `}
           ${c.peeked && showPeekBar ? `
             <div class="peek-bricks-strip">
               <span class="material-symbols-rounded">extension</span>
               <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
             </div>
           ` : ''}
-          ${c.taskType === 'sound' ? `<div class="sub-meaning">${c.word.emoji} ${c.word.meaning}</div>` : ''}
+          ${c.taskType === 'sound' ? `<div class="sub-meaning">${c.word.meaning}</div>` : ''}
         </div>
         ${controlsHtml}
       `;
 
       container.querySelector('#sr-peek-word')?.addEventListener('click', () => {
-        if (!showPeekBar) return;
+        if (!showPeekBar && !isOutput) return;
         currentCard.peeked = true;
         audio.chime('tap');
         render();
@@ -467,19 +497,34 @@ export function mountSnapRun(container, ctx) {
 
     if (beat === 3 && currentClause) {
       const cl = currentClause;
+      const isPolite = ctx.state.settings.register === 'polite';
+      const isUnspaced = !!ctx.state.settings.unspacedReading;
+      const activeTokens = isPolite ? (cl.politeTokens || cl.tokens) : cl.tokens;
+      const activeCars = isPolite ? (cl.politeCars || cl.cars) : cl.cars;
+      const activeKana = isPolite ? (cl.politeKana || cl.fullKana) : cl.fullKana;
+      const ex = cl.exchange ? (isPolite ? cl.exchange.polite : cl.exchange.plain) : null;
+
       container.innerHTML = `
         ${stepperHtml}
         <div class="stage-card stage-read fade-in">
           <div class="stage-meta">
-            <span class="meta-tag success">Joined · Tap kanji or cars</span>
+            <div class="row-gap">
+              <div class="pace-group" role="group" aria-label="Speech register">
+                <button class="pace-btn ${!isPolite ? 'is-active' : ''}" data-reg="plain">Plain</button>
+                <button class="pace-btn ${isPolite ? 'is-active' : ''}" data-reg="polite">Polite</button>
+              </div>
+              <button class="chip-toggle ${isUnspaced ? 'is-active' : ''}" id="sr-toggle-spacing" title="Toggle natural unspaced Japanese">
+                ${isUnspaced ? 'Natural' : 'Spaced'}
+              </button>
+            </div>
             <button class="why-chip" id="sr-why-read">
               <span class="material-symbols-rounded">schema</span>
               <span>Why?</span>
             </button>
           </div>
 
-          <div class="read-sentence jp-font" id="sr-read-tokens">
-            ${cl.tokens.map((t, idx) => {
+          <div class="read-sentence jp-font ${isUnspaced ? 'is-unspaced' : ''}" id="sr-read-tokens">
+            ${activeTokens.map((t, idx) => {
               const hasKanji = t.surface !== t.kana;
               return `
                 <button class="read-tok ${t.role}" data-idx="${idx}">
@@ -493,7 +538,7 @@ export function mountSnapRun(container, ctx) {
           <div class="read-english">${cl.english}</div>
 
           <div class="train-diagram">
-            ${cl.cars.map(car => {
+            ${activeCars.map(car => {
               const speakable = car.kind !== 'ghost' && (car.kana || car.jp);
               return `
                 <button type="button" class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-speak="${car.kana || car.jp}" title="Tap to hear chunk"` : 'disabled'}>
@@ -503,6 +548,32 @@ export function mountSnapRun(container, ctx) {
               `;
             }).join('')}
           </div>
+
+          ${ex ? `
+            <div class="exchange-card">
+              <div class="exchange-head">
+                <span class="exchange-label">In Real Conversation (${isPolite ? 'Polite です/ます' : 'Casual'})</span>
+                <button class="chip-toggle" id="sr-hear-exchange">
+                  <span class="material-symbols-rounded">forum</span>
+                  <span>Hear A+B</span>
+                </button>
+              </div>
+              <div class="exchange-row">
+                <span class="ex-badge is-a">A</span>
+                <div>
+                  <div class="ex-jp jp-font">${isUnspaced ? ex.aJp.replace(/\s+/g, '') : ex.aJp}</div>
+                  <div class="ex-en">${ex.aEn}</div>
+                </div>
+              </div>
+              <div class="exchange-row">
+                <span class="ex-badge is-b">B</span>
+                <div>
+                  <div class="ex-jp jp-font">${isUnspaced ? ex.bJp.replace(/\s+/g, '') : ex.bJp}</div>
+                  <div class="ex-en">${ex.bEn}</div>
+                </div>
+              </div>
+            </div>
+          ` : ''}
 
           <div class="read-note">${cl.explanation}</div>
 
@@ -523,6 +594,22 @@ export function mountSnapRun(container, ctx) {
         </div>
       `;
 
+      container.querySelectorAll('[data-reg]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ctx.state.settings.register = btn.dataset.reg;
+          ctx.saveState();
+          render();
+          const spoken = btn.dataset.reg === 'polite' ? (cl.politeKana || cl.fullKana) : cl.fullKana;
+          audio.speak(spoken, { apiKey: ctx.getApiKey() });
+        });
+      });
+
+      container.querySelector('#sr-toggle-spacing')?.addEventListener('click', () => {
+        ctx.state.settings.unspacedReading = !ctx.state.settings.unspacedReading;
+        ctx.saveState();
+        render();
+      });
+
       container.querySelectorAll('.read-tok').forEach(btn => {
         btn.addEventListener('click', () => {
           btn.classList.toggle('is-peeked');
@@ -533,11 +620,15 @@ export function mountSnapRun(container, ctx) {
       container.querySelector('#sr-why-read')?.addEventListener('click', () => {
         ctx.openSchematic(cl.lesson);
       });
+      container.querySelector('#sr-hear-exchange')?.addEventListener('click', () => {
+        if (!ex) return;
+        audio.speakSequence([ex.aKana, ex.bKana], { apiKey: ctx.getApiKey() });
+      });
       container.querySelector('#sr-replay-clause')?.addEventListener('click', () => {
-        audio.speak(cl.fullKana, { apiKey: ctx.getApiKey() });
+        audio.speak(activeKana, { apiKey: ctx.getApiKey() });
       });
       container.querySelector('#sr-slow-clause')?.addEventListener('click', () => {
-        audio.speak(cl.fullKana, { slow: true, apiKey: ctx.getApiKey() });
+        audio.speak(activeKana, { slow: true, apiKey: ctx.getApiKey() });
       });
       container.querySelector('#sr-next-circuit')?.addEventListener('click', () => {
         audio.stop();

@@ -14,11 +14,17 @@ export function createDefaultState() {
     sessionsCompleted: 0,
     clausesBuilt: 0,
     totalCleared: 0,
+    lastBackupAt: 0,
     settings: {
       theme: 'kintsugi',
       colorMode: 'dark',
-      inputMode: 'romaji',     // 'romaji' | 'kana'
-      scriptMode: 'ladder',    // 'ladder' | 'kana' | 'kanji'
+      inputMode: 'romaji',
+      scriptMode: 'ladder',
+      register: 'plain',
+      unspacedReading: false,
+      showChoiceEmojis: false,
+      pulseInput: 'quiz',
+      pulseEarMode: false,
       katakanaLane: true,
       sfxEnabled: true,
       speechRate: 1.0,
@@ -57,11 +63,106 @@ function hydrate(raw) {
   };
 }
 
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToUtf8(b64) {
+  const bin = atob(b64.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export function parseBulkWords(rawText, startRank = 501) {
+  const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const KANA_RE = /^[ぁ-んァ-ヶー]+$/;
+  const KATA_RE = /^[ァ-ヶー]+$/;
+  const KANJI_RE = /[\u4e00-\u9faf々]/;
+  const VALID_POS = new Set(['noun', 'ichidan', 'godan', 'irregular', 'i_adj', 'na_adj', 'adverb']);
+
+  const added = [];
+  const skipped = [];
+  let rank = startRank;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^(rank|word|kana|reading|japanese)[,\t|]/i.test(line)) continue;
+
+    const delim = line.includes('\t') ? '\t' : line.includes('|') ? '|' : ',';
+    const cols = line.split(delim).map(c => c.trim().replace(/^["']|["']$/g, ''));
+    if (cols.length < 2) {
+      skipped.push(`Line ${i + 1}: need at least kana & meaning`);
+      continue;
+    }
+
+    let kana = '';
+    let kanji = '';
+    let meaning = '';
+    let pos = 'noun';
+    let bricks = '';
+
+    if (cols.length === 2) {
+      kana = cols[0];
+      kanji = cols[0];
+      meaning = cols[1];
+    } else {
+      if (KANA_RE.test(cols[0])) {
+        kana = cols[0];
+        kanji = cols[1] || cols[0];
+      } else if (KANA_RE.test(cols[1])) {
+        kanji = cols[0];
+        kana = cols[1];
+      } else {
+        skipped.push(`Line ${i + 1}: no valid kana column found`);
+        continue;
+      }
+      meaning = cols[2] || '';
+      const rawPos = (cols[3] || '').toLowerCase();
+      if (VALID_POS.has(rawPos)) pos = rawPos;
+      bricks = cols[4] || '';
+    }
+
+    if (!KANA_RE.test(kana) || !meaning) {
+      skipped.push(`Line ${i + 1}: invalid kana or empty meaning`);
+      continue;
+    }
+
+    const isKata = KATA_RE.test(kana);
+    const hasKanji = KANJI_RE.test(kanji);
+    const script = isKata ? 'katakana' : (hasKanji ? 'kanji' : 'hiragana');
+    const tags = pos === 'noun' ? (isKata ? ['object', 'katakana'] : ['object'])
+      : pos === 'i_adj' || pos === 'na_adj' ? ['adj']
+      : pos === 'adverb' ? ['adv'] : [];
+
+    added.push({
+      rank: rank++,
+      band: 6,
+      id: `custom_${Date.now()}_${i}_${Math.floor(Math.random() * 999)}`,
+      kana,
+      kanji: kanji || kana,
+      meaning,
+      script,
+      pos,
+      tags,
+      bricks: bricks || (isKata ? 'Imported katakana' : 'Imported custom word'),
+      pitch: 0,
+      emoji: '🔖',
+      custom: true
+    });
+  }
+
+  return { added, skipped };
+}
+
 export class Store {
   constructor() {
     this.db = null;
     this.backend = 'initializing';
-    // Plug-in hook for Phase 2 Firebase Firestore sync without touching app logic
+    this.persistence = 'Unknown';
     this.syncAdapter = null;
   }
 
@@ -73,7 +174,24 @@ export class Store {
       this.db = null;
       this.backend = 'localStorage';
     }
+    await this.requestPersistence();
     return this.load();
+  }
+
+  async requestPersistence() {
+    try {
+      if (navigator.storage && typeof navigator.storage.persisted === 'function') {
+        let ok = await navigator.storage.persisted();
+        if (!ok && typeof navigator.storage.persist === 'function') {
+          ok = await navigator.storage.persist();
+        }
+        this.persistence = ok ? 'Persistent (OS-Protected)' : 'Best-Effort (Backup Recommended)';
+      } else {
+        this.persistence = 'Standard Browser Storage';
+      }
+    } catch (_) {
+      this.persistence = 'Standard Browser Storage';
+    }
   }
 
   async load() {
@@ -152,6 +270,24 @@ export class Store {
       throw new Error('Invalid Tsugi backup file.');
     }
     return hydrate(rawState);
+  }
+
+  exportSyncCode(state) {
+    const payload = JSON.stringify({ v: 1, s: state });
+    return 'TSUGI1:' + utf8ToBase64(payload);
+  }
+
+  importSyncCode(code) {
+    const trimmed = String(code || '').trim();
+    if (!trimmed.startsWith('TSUGI1:')) {
+      throw new Error('Sync code must start with TSUGI1:');
+    }
+    const jsonStr = base64ToUtf8(trimmed.slice(7));
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed?.s || typeof parsed.s !== 'object' || !('progress' in parsed.s)) {
+      throw new Error('Corrupted Tsugi sync code.');
+    }
+    return hydrate(parsed.s);
   }
 
   exportAnkiCSV(state, dictionary) {

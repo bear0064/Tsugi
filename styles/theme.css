@@ -1305,3 +1305,116 @@ html, body {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* === v0.1.0-beta.3 additions === */
+.hero-output-main {
+  font-size: 1.55rem;
+  font-weight: 760;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.read-sentence.is-unspaced { gap: 0; }
+.read-sentence.is-unspaced .read-tok { padding: 4px 1px; }
+
+.exchange-card {
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exchange-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exchange-label {
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--pri);
+}
+
+.exchange-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.ex-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.ex-badge.is-a { background: var(--surf3); color: var(--sec); }
+.ex-badge.is-b { background: var(--pri); color: var(--priInk); }
+.ex-jp { font-size: 0.98rem; font-weight: 700; line-height: 1.35; }
+.ex-en { font-size: 0.75rem; color: var(--muted); }
+
+.nuance-banner {
+  background: rgba(89, 209, 155, 0.12);
+  border: 1px solid rgba(89, 209, 155, 0.35);
+  color: var(--ok);
+  border-radius: var(--radius-md);
+  padding: 8px 11px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.ear-pulse-icon { font-size: 46px !important; color: var(--pri); }
+.ear-sub { font-size: 0.72rem; color: var(--muted); font-weight: 650; }
+
+.inline-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--pri);
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.recall-prompt-box {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.btn-err-outline { border-color: rgba(255, 122, 133, 0.45); color: var(--err); }
+.add-subform { display: flex; flex-direction: column; gap: 8px; }
+
+.text-area {
+  width: 100%;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surf);
+  color: var(--ink);
+  font-family: monospace;
+  font-size: 0.8rem;
+  resize: vertical;
+}

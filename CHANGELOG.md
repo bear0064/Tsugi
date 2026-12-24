@@ -2,19 +2,21 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
-## [0.1.0-beta.2] - 2026-12-24
+## [0.1.0-beta.3] - 2026-12-24
 
 ### Added
-- **Interactive Kanji Joinery (`engine/bricks.js`):** Tapping a kanji to peek its reading in Snap & Run or Focus Pulse now reveals its component bricks in place. Every kanji/component piece inside any word's breakdown is tappable, opening a lightweight **Shared Brick Sheet** listing all words in your 500-word ladder sharing that exact piece.
-- **Bench Word Inspector:** Tapping any word on your Home **Active 12 Bench** opens a crisp Word Joinery sheet displaying pitch accent, interactive Kanji bricks, sound-alike alerts, and 4-axis FSRS progress bars.
-- **Homophone Disambiguation Callouts:** Automatically detects sound-alikes inside the dictionary (e.g., `はな` 花/鼻, `かえる` 帰る/変える, `ふく` 服/吹く, `はし` 箸/橋) on Repair cards and in the Library.
-- **"+ Add Word" Form:** Collapsible custom word entry inside the **500 Ladder** tab saved locally in IndexedDB/localStorage with 1-tap pinning into your Active 12.
-- **Tap-to-Hear Carriage Chunks:** Every non-ghost carriage pill (`猫 が`, `パン を`, `駅 に`) across Snap & Run, Clause Weaver, and "Why?" schematics is now tappable to speak just that chunk.
-- **UX & Polish:** Pause/Resume control in Focus Pulse, piece-count slot dots + optional **Peek Glosses** toggle in Clause Weaver, global `0.75× / 1.0×` speech speed toggle in Settings, desktop keyboard shortcuts (`1–4`, `P`, `Enter`, `Space`, `Backspace`, `Esc`), and glassmorphic M3 Expressive UI refinements.
+- **Semantic Clause Engine + Plain/Polite Toggle (`engine/grammar.js`):** Eliminated unnatural Mad-Libs pairings with strict human/animal/destination semantic guards, added time anchors, expanded patterns (`は` Topic Flag, `の` possessive & action nominalizer, `から` logical reason), added deterministic `Plain ↔ Polite` (`ます/ません/ました/ています/たいです/です`) conjugation, and added a **2-Line Conversational Micro-Exchange** with sequential A+B audio on Snap & Run Beat 3.
+- **Listening-First ("Ear") Mode & Zero-Choice Active Recall (`modes/focus-pulse.js`):** Added **`Text | Ear`** blind listening mode (with auto-play, tap-to-replay, and anti-softlock fallback) and **`Quiz | Recall`** zero-choice active recall directly in Focus Pulse.
+- **Active Output (EN → JP) & Anti-Crutch Distractors (`modes/snap-run.js`):** Mixed reverse EN → JP mora construction into Beat 1 for words past initial exposure, switched quiz distractors to **same Part of Speech**, and disabled emoji choice crutches by default (still toggleable in Settings).
+- **Flexible Set-Based Clause Weaver Grading (`modes/clause-weaver.js`):** Upgraded Clause Weaver validation to accept any valid pre-engine Japanese carriage ordering (`カフェで本を読む` === `本をカフェで読む`) and flexible `は`/`が` topic swaps with Cure Dolly nuance notes, plus live `Plain | Polite` and `Spaced | Natural` toggles.
+- **Natural Unspaced Reading (`wakachigaki`):** Added a 1-tap **`Spaced | Natural`** toggle on Beat 3, Clause Weaver, and Settings to practice authentic unspaced Japanese while keeping invisible tap-to-peek furigana hitboxes intact.
+- **Bulk CSV/TSV/Paste Importer + Custom Delete (`engine/store.js`, `engine/app.js`):** Added multi-line paste and `.csv/.tsv` file import inside **Library → Ladder → `+ Add / Import`** (breaking the 500-word ceiling via IndexedDB) plus delete controls for custom words.
+- **Storage Persistence & Clipboard Sync Codes:** Added `navigator.storage.persist()` protection, 1-tap **Copy / Paste Sync Code (`TSUGI1:...`)** for 5-second phone ↔ PC transfers, a gentle backup nudge, hardened Android Chrome Web Speech GC protection + RIFF/WAVE TTS fallback, and a 10-point automated Self-Test.
 
-### Fixed
-- **Verified Cure Dolly & `cure-script` Links:** Replaced the broken YouTube handle with the permanent channel ID (`UCkdmU8hGK4Fg3LghTVtKltQ`), wired every **"Why?"** schematic's **Read Matching Lesson ↗** button directly to its exact verified `kellenok.github.io/cure-script/` lesson page, and added full credits in `THIRD_PARTY_NOTICES.md`.
-- **Helper-Chain `〜ている` Stem Display:** Fixed Beat 2 in `engine/grammar.js` so ongoing-state prompts show the true shifted `て`-stem (e.g., `読んで + ?`) alongside a verb-group badge (`Ichidan` / `Godan` / `Irregular`).
+## [0.1.0-beta.2] - 2026-12-24
+
+### Added & Fixed
+- Added interactive Kanji Joinery (`engine/bricks.js`), Bench Word Inspector, homophone callouts, `+ Add Word`, tappable carriage audio, Focus Pulse pause, Clause Weaver slot dots & Peek Glosses, desktop keyboard shortcuts, verified Cure Dolly & `cure-script` links, and fixed `〜ている` `て`-stem display.
 
 ## [0.1.0-beta.1] - 2026-12-24
 

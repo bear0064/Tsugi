@@ -3,6 +3,18 @@ import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
+function pickSamePosDistractors(word, dictionary, count = 3) {
+  const posGroup = (p) => ['ichidan', 'godan', 'irregular'].includes(p) ? 'verb' : p;
+  const targetGroup = posGroup(word.pos);
+  const samePos = shuffle(dictionary.filter(d =>
+    d.id !== word.id && d.meaning !== word.meaning && posGroup(d.pos) === targetGroup
+  ));
+  const fallback = shuffle(dictionary.filter(d =>
+    d.id !== word.id && d.meaning !== word.meaning && posGroup(d.pos) !== targetGroup
+  ));
+  return [...samePos, ...fallback].slice(0, count);
+}
+
 export function mountFocusPulse(container, ctx) {
   let destroyed = false;
   let rafId = null;
@@ -30,12 +42,16 @@ export function mountFocusPulse(container, ctx) {
     const word = ranked[0] || ctx.dictionary[0];
     const rec = ctx.state.progress[word.id];
     const showKanji = shouldShowKanji(word, rec, ctx.state.settings.scriptMode);
-    const distractors = shuffle(ctx.dictionary.filter(d => d.id !== word.id && d.meaning !== word.meaning)).slice(0, 3);
+    const distractors = pickSamePosDistractors(word, ctx.dictionary, 3);
+    const earMode = !!ctx.state.settings.pulseEarMode;
 
     card = {
       word,
       showKanji,
+      earMode,
+      earRevealed: false,
       peeked: false,
+      recallRevealed: false,
       choices: shuffle([word, ...distractors]),
       startTs: performance.now(),
       elapsedSnapshot: 0,
@@ -46,6 +62,19 @@ export function mountFocusPulse(container, ctx) {
 
     render();
     startLoop();
+
+    if (earMode) {
+      fireEarAudio(word);
+    }
+  }
+
+  async function fireEarAudio(word) {
+    const ok = await audio.speak(word.kana, { apiKey: ctx.getApiKey() });
+    if (!ok && !destroyed && card && card.word.id === word.id && !card.resolved) {
+      card.earRevealed = true;
+      ctx.toast('Voice unavailable offline — showing text');
+      render();
+    }
   }
 
   function stopLoop() {
@@ -58,7 +87,7 @@ export function mountFocusPulse(container, ctx) {
   function startLoop() {
     stopLoop();
     const tick = (now) => {
-      if (destroyed || !card || card.resolved) return;
+      if (destroyed || !card || card.resolved || card.recallRevealed) return;
       if (paused || ctx.isOverlayOpen()) {
         card.startTs = now - (card.elapsedSnapshot || 0);
         rafId = requestAnimationFrame(tick);
@@ -93,7 +122,7 @@ export function mountFocusPulse(container, ctx) {
     card.resolved = true;
     card.outcome = outcome;
     const elapsed = performance.now() - card.startTs;
-    const axis = card.showKanji ? 'kanji' : 'meaning';
+    const axis = card.earMode ? 'sound' : (card.showKanji ? 'kanji' : 'meaning');
 
     const res = recordAttempt(ctx.state, ctx.dictionary, card.word.id, axis, {
       correct,
@@ -111,6 +140,7 @@ export function mountFocusPulse(container, ctx) {
         ctx.toast(`Graduated ${card.word.kanji} → unlocked #${res.unlockedWord?.rank || ''} ${res.unlockedWord?.kanji || ''}`);
       }
       ctx.saveState();
+      ctx.maybeBackupNudge();
       render();
       setTimeout(() => {
         if (!destroyed) nextCard();
@@ -127,6 +157,8 @@ export function mountFocusPulse(container, ctx) {
     if (destroyed || ctx.isOverlayOpen() || !card) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
+    const isRecall = ctx.state.settings.pulseInput === 'recall';
+
     if (card.resolved && card.outcome !== 'good') {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -135,13 +167,36 @@ export function mountFocusPulse(container, ctx) {
       }
       return;
     }
+
     if (!card.resolved) {
-      if (['1','2','3','4'].includes(e.key)) {
+      if (isRecall) {
+        if (!card.recallRevealed && (e.key === ' ' || e.key === 'Enter')) {
+          e.preventDefault();
+          card.recallRevealed = true;
+          stopLoop();
+          audio.chime('tap');
+          render();
+          return;
+        }
+        if (card.recallRevealed) {
+          if (e.key === '1' || e.key === 'ArrowLeft') resolveCard(false, 'miss');
+          if (e.key === '2' || e.key === 'Enter' || e.key === 'ArrowRight') resolveCard(true, 'good');
+          return;
+        }
+      } else if (['1','2','3','4'].includes(e.key)) {
         const btns = container.querySelectorAll('.choice-btn');
         const idx = Number(e.key) - 1;
         if (btns[idx]) btns[idx].click();
-      } else if (e.key === 'p' || e.key === 'P') {
-        if (card.showKanji && card.word.kanji !== card.word.kana) {
+        return;
+      }
+
+      if (e.key === 'p' || e.key === 'P') {
+        if (card.earMode && !card.earRevealed) {
+          card.earRevealed = true;
+          card.peeked = true;
+          audio.chime('tap');
+          render();
+        } else if (card.showKanji && card.word.kanji !== card.word.kana) {
           card.peeked = true;
           audio.chime('tap');
           render();
@@ -158,53 +213,18 @@ export function mountFocusPulse(container, ctx) {
   function render() {
     if (destroyed || !card) return;
     const w = card.word;
+    const isRecall = ctx.state.settings.pulseInput === 'recall';
+    const isEar = !!ctx.state.settings.pulseEarMode;
+    const showEmojis = !!ctx.state.settings.showChoiceEmojis;
     const displayWord = card.showKanji ? w.kanji : w.kana;
     const hasKanjiPeek = card.showKanji && w.kanji !== w.kana;
     const pace = ctx.state.settings.pulseSeconds || 9;
     const homophones = findHomophones(w, ctx.dictionary);
+    const hideTextInRing = card.earMode && !card.earRevealed && !card.resolved && !card.recallRevealed;
 
-    container.innerHTML = `
-      <div class="circuit-bar">
-        <div class="row-gap">
-          <div class="pace-group" role="group" aria-label="Pulse pace">
-            ${[12, 9, 6].map(sec => `
-              <button class="pace-btn ${pace === sec ? 'is-active' : ''}" data-sec="${sec}">
-                ${sec === 12 ? 'Calm' : sec === 9 ? 'Steady' : 'Brisk'}
-              </button>
-            `).join('')}
-          </div>
-          ${!card.resolved ? `
-            <button class="chip-toggle ${paused ? 'is-active' : ''}" id="fp-pause" aria-label="${paused ? 'Resume' : 'Pause'}">
-              <span class="material-symbols-rounded">${paused ? 'play_arrow' : 'pause'}</span>
-            </button>
-          ` : ''}
-        </div>
-        <span class="circuit-badge">Streak ${streak} · ${cleared}</span>
-      </div>
-
-      <div class="pulse-stage">
-        <div class="pulse-ring-wrap ${card.outcome === 'good' ? 'is-good' : card.outcome ? 'is-miss' : ''} ${paused ? 'is-paused' : ''}">
-          <svg class="pulse-svg" viewBox="0 0 200 200" aria-hidden="true">
-            <circle class="pulse-bg" cx="100" cy="100" r="${RADIUS}"></circle>
-            <circle class="pulse-fg" id="fp-ring-progress" cx="100" cy="100" r="${RADIUS}"
-              stroke-dasharray="${CIRCUMFERENCE}" stroke-dashoffset="${CIRCUMFERENCE * Math.min(1, (card.elapsedSnapshot || 0) / card.durationMs)}"></circle>
-          </svg>
-          <button class="pulse-core jp-font" id="fp-peek" title="Tap to peek reading & bricks">
-            ${card.peeked && hasKanjiPeek ? `<span class="peek-furi">${w.kana}</span>` : ''}
-            <span class="pulse-word">${displayWord}</span>
-            <span class="pulse-timer" id="fp-seconds">${paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
-          </button>
-        </div>
-        <div class="pulse-submeta">#${w.rank} · ${w.script}${hasKanjiPeek && !card.peeked ? ' · tap word to peek reading & bricks' : ''}</div>
-        ${card.peeked && hasKanjiPeek && !card.resolved ? `
-          <div class="peek-bricks-strip compact">
-            <span class="material-symbols-rounded">extension</span>
-            <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
-          </div>
-        ` : ''}
-      </div>
-
-      ${card.resolved && card.outcome !== 'good' ? `
+    let bottomHtml = '';
+    if (card.resolved && card.outcome !== 'good') {
+      bottomHtml = `
         <div class="repair-card fade-in">
           <div class="repair-top">
             <div>
@@ -219,7 +239,7 @@ export function mountFocusPulse(container, ctx) {
               <span>Hear</span>
             </button>
           </div>
-          <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong></div>
+          <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong>${w.kanji !== w.kana ? ` · <span class="jp-font">${w.kanji}</span>` : ''}</div>
           <div class="bricks-box">
             <span class="material-symbols-rounded">extension</span>
             <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
@@ -232,20 +252,150 @@ export function mountFocusPulse(container, ctx) {
           ` : ''}
           <button class="btn-primary full-width" id="fp-next">Next Word</button>
         </div>
-      ` : `
+      `;
+    } else if (isRecall) {
+      if (!card.recallRevealed) {
+        bottomHtml = `
+          <div class="recall-prompt-box">
+            <div class="muted small-copy">Think of the meaning &amp; reading before revealing (zero multiple-choice crutches).</div>
+            <button class="btn-primary full-width" id="fp-reveal">
+              <span class="material-symbols-rounded">visibility</span>
+              <span>Reveal Answer</span>
+            </button>
+          </div>
+        `;
+      } else {
+        bottomHtml = `
+          <div class="repair-card fade-in">
+            <div class="repair-top">
+              <div>
+                <div class="repair-label">Active Recall Check · #${w.rank}</div>
+                <div class="repair-reading">
+                  ${renderPitchHTML(w.kana, w.pitch)}
+                  <span class="muted">(${wordToRomaji(w.kana)})</span>
+                </div>
+              </div>
+              <button class="icon-pill" id="fp-hear">
+                <span class="material-symbols-rounded">volume_up</span>
+                <span>Hear</span>
+              </button>
+            </div>
+            <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong></div>
+            <div class="bricks-box">
+              <span class="material-symbols-rounded">extension</span>
+              <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
+            </div>
+            ${homophones.length ? `
+              <div class="homophone-box">
+                <span class="material-symbols-rounded">hearing</span>
+                <span>Sound-alike (${w.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+              </div>
+            ` : ''}
+            <div class="read-actions">
+              <button class="btn-tonal flex-1 btn-err-outline" id="fp-grade-miss">
+                <span class="material-symbols-rounded">close</span>
+                <span>Missed</span>
+              </button>
+              <button class="btn-primary flex-1" id="fp-grade-good">
+                <span class="material-symbols-rounded">check</span>
+                <span>Knew It</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      bottomHtml = `
         <div class="choice-grid">
           ${card.choices.map((opt, idx) => `
             <button class="choice-btn ${card.resolved && opt.id === w.id ? 'is-correct' : ''}" data-id="${opt.id}">
               <span class="kbd-hint">${idx + 1}</span>
-              <span class="choice-emoji">${opt.emoji}</span>
+              ${showEmojis ? `<span class="choice-emoji">${opt.emoji}</span>` : ''}
               <span class="choice-text">${opt.meaning}</span>
             </button>
           `).join('')}
         </div>
-      `}
+      `;
+    }
+
+    container.innerHTML = `
+      <div class="circuit-bar">
+        <div class="row-gap">
+          <div class="pace-group" role="group" aria-label="Pulse mode">
+            <button class="pace-btn ${!isRecall ? 'is-active' : ''}" data-pinput="quiz">Quiz</button>
+            <button class="pace-btn ${isRecall ? 'is-active' : ''}" data-pinput="recall">Recall</button>
+          </div>
+          <button class="chip-toggle ${isEar ? 'is-active' : ''}" id="fp-ear-toggle" title="Listening-First Blind Mode">
+            <span class="material-symbols-rounded">${isEar ? 'headphones' : 'visibility'}</span>
+            <span>${isEar ? 'Ear' : 'Text'}</span>
+          </button>
+        </div>
+        <div class="row-gap">
+          <div class="pace-group" role="group" aria-label="Pulse pace">
+            ${[12, 9, 6].map(sec => `
+              <button class="pace-btn ${pace === sec ? 'is-active' : ''}" data-sec="${sec}">
+                ${sec === 12 ? '12s' : sec === 9 ? '9s' : '6s'}
+              </button>
+            `).join('')}
+          </div>
+          ${!card.resolved && !card.recallRevealed ? `
+            <button class="chip-toggle ${paused ? 'is-active' : ''}" id="fp-pause" aria-label="${paused ? 'Resume' : 'Pause'}">
+              <span class="material-symbols-rounded">${paused ? 'play_arrow' : 'pause'}</span>
+            </button>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="pulse-stage">
+        <div class="pulse-ring-wrap ${card.outcome === 'good' ? 'is-good' : card.outcome ? 'is-miss' : ''} ${paused ? 'is-paused' : ''}">
+          <svg class="pulse-svg" viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="pulse-bg" cx="100" cy="100" r="${RADIUS}"></circle>
+            <circle class="pulse-fg" id="fp-ring-progress" cx="100" cy="100" r="${RADIUS}"
+              stroke-dasharray="${CIRCUMFERENCE}" stroke-dashoffset="${CIRCUMFERENCE * Math.min(1, (card.elapsedSnapshot || 0) / card.durationMs)}"></circle>
+          </svg>
+          <button class="pulse-core jp-font" id="fp-core-btn" title="${hideTextInRing ? 'Tap to replay audio' : 'Tap to peek reading & bricks'}">
+            ${hideTextInRing ? `
+              <span class="material-symbols-rounded ear-pulse-icon">graphic_eq</span>
+              <span class="ear-sub">Tap to replay</span>
+              <span class="pulse-timer" id="fp-seconds">${paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
+            ` : `
+              ${card.peeked && hasKanjiPeek ? `<span class="peek-furi">${w.kana}</span>` : ''}
+              <span class="pulse-word">${displayWord}</span>
+              <span class="pulse-timer" id="fp-seconds">${card.recallRevealed ? 'REVEALED' : paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
+            `}
+          </button>
+        </div>
+        <div class="pulse-submeta">
+          <span>#${w.rank} · Streak ${streak} · ${cleared} cleared</span>
+          ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek text</button>` : (hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
+        </div>
+        ${card.peeked && hasKanjiPeek && !card.resolved && !card.recallRevealed ? `
+          <div class="peek-bricks-strip compact">
+            <span class="material-symbols-rounded">extension</span>
+            <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
+          </div>
+        ` : ''}
+      </div>
+
+      ${bottomHtml}
     `;
 
-    container.querySelectorAll('.pace-btn').forEach(btn => {
+    container.querySelectorAll('[data-pinput]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ctx.state.settings.pulseInput = btn.dataset.pinput;
+        ctx.saveState();
+        nextCard();
+      });
+    });
+
+    container.querySelector('#fp-ear-toggle')?.addEventListener('click', () => {
+      audio.unlock();
+      ctx.state.settings.pulseEarMode = !ctx.state.settings.pulseEarMode;
+      ctx.saveState();
+      nextCard();
+    });
+
+    container.querySelectorAll('.pace-btn[data-sec]').forEach(btn => {
       btn.addEventListener('click', () => {
         ctx.state.settings.pulseSeconds = Number(btn.dataset.sec);
         ctx.saveState();
@@ -259,12 +409,34 @@ export function mountFocusPulse(container, ctx) {
       render();
     });
 
-    container.querySelector('#fp-peek')?.addEventListener('click', () => {
+    container.querySelector('#fp-core-btn')?.addEventListener('click', () => {
+      if (hideTextInRing) {
+        audio.speak(w.kana, { apiKey: ctx.getApiKey() });
+        return;
+      }
       if (!hasKanjiPeek || card.resolved) return;
       card.peeked = true;
       audio.chime('tap');
       render();
     });
+
+    container.querySelector('#fp-peek-text')?.addEventListener('click', () => {
+      card.earRevealed = true;
+      card.peeked = true;
+      audio.chime('tap');
+      render();
+    });
+
+    container.querySelector('#fp-reveal')?.addEventListener('click', () => {
+      card.recallRevealed = true;
+      stopLoop();
+      audio.chime('tap');
+      render();
+      if (!card.earMode) audio.speak(w.kana, { apiKey: ctx.getApiKey() });
+    });
+
+    container.querySelector('#fp-grade-miss')?.addEventListener('click', () => resolveCard(false, 'miss'));
+    container.querySelector('#fp-grade-good')?.addEventListener('click', () => resolveCard(true, 'good'));
 
     container.querySelectorAll('.brick-chip').forEach(btn => {
       btn.addEventListener('click', (e) => {

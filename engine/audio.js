@@ -1,3 +1,30 @@
+function buildWavDataUrl(pcmBytes, sampleRate = 24000) {
+  const len = pcmBytes.length;
+  const header = new ArrayBuffer(44);
+  const v = new DataView(header);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  v.setUint32(4, 36 + len, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  v.setUint32(40, len, true);
+
+  const combined = new Uint8Array(44 + len);
+  combined.set(new Uint8Array(header), 0);
+  combined.set(pcmBytes, 44);
+  let bin = '';
+  for (let i = 0; i < combined.length; i++) bin += String.fromCharCode(combined[i]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+
 class AudioEngine {
   constructor() {
     this.ctx = null;
@@ -5,6 +32,7 @@ class AudioEngine {
     this.rate = 1.0;
     this.speechSeq = 0;
     this.activeSource = null;
+    this.sharedEl = null;
     this.cache = new Map();
     this.lastEngine = 'ready';
     this.lastError = '';
@@ -79,6 +107,12 @@ class AudioEngine {
       }
     } catch (_) {}
     try {
+      if (this.sharedEl) {
+        this.sharedEl.pause();
+        this.sharedEl.currentTime = 0;
+      }
+    } catch (_) {}
+    try {
       if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     } catch (_) {}
   }
@@ -88,10 +122,31 @@ class AudioEngine {
     this.unlock();
     this.stop(true);
     const mySeq = this.speechSeq;
+    return this._speakAtSeq(text, { slow, apiKey }, mySeq);
+  }
+
+  async speakSequence(lines, { slow = false, apiKey = '', pauseMs = 360 } = {}) {
+    const cleanLines = (lines || []).filter(Boolean);
+    if (!cleanLines.length) return false;
+    this.unlock();
+    this.stop(true);
+    const mySeq = this.speechSeq;
+
+    for (let i = 0; i < cleanLines.length; i++) {
+      if (mySeq !== this.speechSeq) return false;
+      const ok = await this._speakAtSeq(cleanLines[i], { slow, apiKey }, mySeq);
+      if (!ok || mySeq !== this.speechSeq) return ok;
+      if (i < cleanLines.length - 1) {
+        await new Promise(r => setTimeout(r, pauseMs));
+      }
+    }
+    return true;
+  }
+
+  async _speakAtSeq(text, { slow = false, apiKey = '' }, mySeq) {
     const clean = text.replace(/\s+/g, '');
     const playRate = slow ? 0.75 : this.rate;
 
-    // 1. Optional user-provided Gemini Native TTS (stored only in localStorage, never in repo)
     if (apiKey && apiKey.trim().length > 10) {
       try {
         const ok = await this._speakGemini(clean, apiKey.trim(), playRate, mySeq);
@@ -102,18 +157,16 @@ class AudioEngine {
     }
 
     if (mySeq !== this.speechSeq) return false;
-
-    // 2. Hardened browser ja-JP Web Speech API (works cleanly on Chrome/Safari PWA)
     return this._speakWebSpeech(clean, playRate, mySeq);
   }
 
   async _speakGemini(text, apiKey, playRate, mySeq) {
     const cacheKey = `${text}`;
-    let pcmBuffer = this.cache.get(cacheKey);
+    let entry = this.cache.get(cacheKey);
 
-    if (!pcmBuffer) {
+    if (!entry) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
+      const timer = setTimeout(() => controller.abort(), 6500);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
       const resp = await fetch(url, {
         method: 'POST',
@@ -141,26 +194,67 @@ class AudioEngine {
       for (let i = 0; i < samples.length; i++) float32[i] = samples[i] / 32768;
 
       if (!this.ctx) this.unlock();
-      const audioBuf = this.ctx.createBuffer(1, float32.length, 24000);
-      audioBuf.copyToChannel(float32, 0);
-      if (this.cache.size >= 40) {
+      let audioBuf = null;
+      if (this.ctx) {
+        audioBuf = this.ctx.createBuffer(1, float32.length, 24000);
+        audioBuf.copyToChannel(float32, 0);
+      }
+      const wavUrl = buildWavDataUrl(bytes, 24000);
+
+      if (this.cache.size >= 50) {
         const oldest = this.cache.keys().next().value;
         this.cache.delete(oldest);
       }
-      this.cache.set(cacheKey, audioBuf);
-      pcmBuffer = audioBuf;
+      entry = { audioBuf, wavUrl };
+      this.cache.set(cacheKey, entry);
     }
 
     if (mySeq !== this.speechSeq) return false;
-    const src = this.ctx.createBufferSource();
-    src.buffer = pcmBuffer;
-    src.playbackRate.value = playRate;
-    src.connect(this.ctx.destination);
-    this.activeSource = src;
-    this.lastEngine = 'Gemini Native TTS';
-    this.lastError = '';
-    src.start(0);
-    return true;
+
+    if (entry.audioBuf && this.ctx) {
+      return new Promise(resolve => {
+        try {
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          const src = this.ctx.createBufferSource();
+          src.buffer = entry.audioBuf;
+          src.playbackRate.value = playRate;
+          src.connect(this.ctx.destination);
+          this.activeSource = src;
+          this.lastEngine = 'Gemini Native TTS';
+          this.lastError = '';
+          src.onended = () => {
+            if (this.activeSource === src) this.activeSource = null;
+            resolve(true);
+          };
+          src.start(0);
+        } catch (_) {
+          resolve(this._playWavFallback(entry.wavUrl, playRate, mySeq));
+        }
+      });
+    }
+
+    return this._playWavFallback(entry.wavUrl, playRate, mySeq);
+  }
+
+  _playWavFallback(wavUrl, playRate, mySeq) {
+    return new Promise(resolve => {
+      if (mySeq !== this.speechSeq) return resolve(false);
+      try {
+        if (!this.sharedEl) {
+          this.sharedEl = new Audio();
+          this.sharedEl.playsInline = true;
+        }
+        this.sharedEl.src = wavUrl;
+        this.sharedEl.playbackRate = playRate;
+        this.sharedEl.onended = () => resolve(true);
+        this.sharedEl.onerror = () => resolve(false);
+        this.lastEngine = 'Gemini Native TTS (WAV)';
+        this.lastError = '';
+        this.sharedEl.play().catch(() => resolve(false));
+      } catch (_) {
+        resolve(false);
+      }
+    });
   }
 
   _speakWebSpeech(text, playRate, mySeq) {
@@ -176,11 +270,12 @@ class AudioEngine {
           const voices = window.speechSynthesis.getVoices() || this.voices || [];
           const jpVoice = voices.find(v => /^ja[-_]?JP/i.test(v.lang)) || voices.find(v => /^ja/i.test(v.lang));
           if (!jpVoice && voices.length > 0) {
-            this.lastEngine = 'No ja-JP voice installed (Chimes active)';
+            this.lastEngine = 'No ja-JP voice installed';
             this.lastError = 'Install Japanese TTS voice in phone settings or add optional Gemini API key.';
             return resolve(false);
           }
           const utt = new SpeechSynthesisUtterance(text);
+          window.__tsugiActiveUtt = utt;
           utt.lang = 'ja-JP';
           if (jpVoice) utt.voice = jpVoice;
           utt.rate = playRate;
@@ -189,9 +284,10 @@ class AudioEngine {
             if (settled) return;
             settled = true;
             clearTimeout(watchdog);
+            if (window.__tsugiActiveUtt === utt) window.__tsugiActiveUtt = null;
             resolve(ok);
           };
-          const watchdog = setTimeout(() => finish(true), 3500);
+          const watchdog = setTimeout(() => finish(true), 4200);
           utt.onend = () => finish(true);
           utt.onerror = (e) => {
             this.lastError = e.error || 'Speech error';
@@ -204,7 +300,7 @@ class AudioEngine {
           this.lastError = err.message;
           resolve(false);
         }
-      }, 45);
+      }, 55);
     });
   }
 }
