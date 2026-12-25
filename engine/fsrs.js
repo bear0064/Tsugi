@@ -300,3 +300,20 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
 
   return { heatmap, counts, axisBalance, leeches };
 }
+
+export function recordLessonSolved(state, lessonNum, unassisted = true) {
+  const num = Number(lessonNum);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  if (!state.solvedLessons || typeof state.solvedLessons !== 'object') {
+    state.solvedLessons = {};
+  }
+  const key = String(num);
+  const prev = state.solvedLessons[key] || { count: 0, unassisted: 0, lastAt: 0 };
+  const next = {
+    count: (prev.count || 0) + 1,
+    unassisted: (prev.unassisted || 0) + (unassisted ? 1 : 0),
+    lastAt: Date.now()
+  };
+  state.solvedLessons[key] = next;
+  return next;
+}

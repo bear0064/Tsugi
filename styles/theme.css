@@ -1700,10 +1700,32 @@ html, body {
   z-index: 2;
 }
 
-.hm-cell.is-seen { background: var(--sec); opacity: 0.55; }
-.hm-cell.is-active, .hm-dot.is-active { background: var(--pri); opacity: 1; }
-.hm-cell.is-graduated, .hm-dot.is-graduated { background: var(--ok); opacity: 0.95; }
-.hm-cell.is-rusty, .hm-dot.is-rusty { background: var(--err); opacity: 0.95; }
+.hm-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hm-cell.is-seen, .hm-dot.is-seen {
+  background: var(--muted);
+  opacity: 0.65;
+}
+
+.hm-cell.is-active, .hm-dot.is-active {
+  background: var(--sec);
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.hm-cell.is-graduated, .hm-dot.is-graduated {
+  background: var(--ok);
+  opacity: 0.95;
+}
+
+.hm-cell.is-rusty, .hm-dot.is-rusty {
+  background: var(--err);
+  opacity: 0.95;
+}
 
 .axis-strip {
   display: grid;
@@ -1746,4 +1768,99 @@ html, body {
   min-height: 28px !important;
   padding: 0 9px !important;
   font-size: 0.72rem !important;
+}
+
+/* =========================================================
+   v0.1.0-beta.10 · Tactile Braun Hardware Style,
+   Mechanics Mastery Indicators, Balance Nudge & Reduced Motion
+   ========================================================= */
+
+.diag-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surf);
+  border: 1px solid var(--border);
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.diag-nudge strong { color: var(--ink); }
+
+.mech-row.is-solved {
+  border-left: 3px solid var(--ok);
+}
+
+/* Tactile Braun Hardware Style (Dieter Rams Instrument Aesthetic) */
+:root[data-ui-style="braun"] {
+  --radius-xl: 8px;
+  --radius-lg: 6px;
+  --radius-md: 5px;
+}
+
+:root[data-ui-style="braun"] .hero-card {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+:root[data-ui-style="braun"] .hero-kicker,
+:root[data-ui-style="braun"] .version-pill,
+:root[data-ui-style="braun"] .bench-rank,
+:root[data-ui-style="braun"] .band-lbl,
+:root[data-ui-style="braun"] .pulse-timer,
+:root[data-ui-style="braun"] .stat-cell strong,
+:root[data-ui-style="braun"] .coverage-ring strong {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+:root[data-ui-style="braun"] .stat-cell,
+:root[data-ui-style="braun"] .coverage-ring,
+:root[data-ui-style="braun"] .band-track,
+:root[data-ui-style="braun"] .pace-group,
+:root[data-ui-style="braun"] .diag-panel {
+  border-radius: 5px;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-ui-style="braun"] .btn-primary,
+:root[data-ui-style="braun"] .btn-tonal,
+:root[data-ui-style="braun"] .choice-btn,
+:root[data-ui-style="braun"] .mode-card,
+:root[data-ui-style="braun"] .bench-chip,
+:root[data-ui-style="braun"] .chip-toggle {
+  border-radius: 6px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+:root[data-ui-style="braun"] .btn-primary:active,
+:root[data-ui-style="braun"] .btn-tonal:active,
+:root[data-ui-style="braun"] .choice-btn:active,
+:root[data-ui-style="braun"] .mode-card:active,
+:root[data-ui-style="braun"] .bench-chip:active {
+  transform: translateY(1px);
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0.25), inset 0 2px 4px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-ui-style="braun"] .bottom-nav {
+  border-radius: 8px;
+  border-top: 1px solid var(--border);
+}
+
+:root[data-ui-style="braun"] .nav-btn,
+:root[data-ui-style="braun"] .pace-btn {
+  border-radius: 4px;
+}
+
+/* Reduced-Motion Accessibility Guardrail */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -2,6 +2,17 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.10] - 2026-12-25
+
+### Fixed
+- **Cross-Theme 500-Word Mosaic Contrast (`styles/theme.css`, `engine/app.js`):** Separated `Active 12` (secondary accent with crisp inset outline) from `Graduated` (emerald `--ok`) so Matcha Grove cells never collide, and added `Seen` (`--muted`) to the legend with tooltips so every color is accounted for.
+
+### Added
+- **Auto-Tracked Cure Dolly Pattern Log (`engine/store.js`, `engine/fsrs.js`, `modes/snap-run.js`, `modes/clause-weaver.js`, `engine/app.js`):** Quietly logs each of the 20 structural lessons solved in Snap & Run and Clause Weaver (distinguishing clean unassisted solves from hinted/retried rounds) and renders live mastery progress inside the **Mechanics** drawer tab.
+- **Tactile `Braun` Hardware UI Style (`styles/theme.css`, `engine/app.js`):** Added a Dieter Rams-inspired **Braun** visual mode (inset telemetry wells, monospaced numeric labels, crisp 6px tactile hardware keys) alongside **Editorial** and **Classic** in Settings → Appearance, plus `@media (prefers-reduced-motion: reduce)` support.
+- **Kanji-Zero Actionable Nudge (`engine/app.js`, `styles/theme.css`):** Surfaces a 1-tap `Text Pulse` shortcut inside the Progress Snapshot when `Kanji` sits at 0% alongside strong `Sound`/`Meaning` scores.
+- **20-Point Automated Self-Test (`engine/app.js`):** Adds checks #19 (Cure Dolly pattern log tracking) and #20 (heatmap `seen` accounting & UI style tokens).
+
 ## [0.1.0-beta.9] - 2026-12-25
 
 ### Added

@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens, getNextWeaverHint } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -138,7 +138,8 @@ class TsugiApp {
     const root = document.documentElement;
     Object.entries(pal).forEach(([k, v]) => root.style.setProperty(`--${k}`, v));
     root.dataset.colorMode = mode;
-    root.dataset.uiStyle = this.state.settings.uiStyle === 'classic' ? 'classic' : 'editorial';
+    const validStyles = ['editorial', 'braun', 'classic'];
+    root.dataset.uiStyle = validStyles.includes(this.state.settings.uiStyle) ? this.state.settings.uiStyle : 'editorial';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', pal.bg);
   }
@@ -635,9 +636,10 @@ class TsugiApp {
           <div class="diag-head">
             <span class="setting-title">500-Word Footprint</span>
             <span class="diag-legend">
-              <i class="hm-dot is-graduated"></i>${diag.counts.graduated}
-              ${diag.counts.rusty ? `<i class="hm-dot is-rusty"></i>${diag.counts.rusty}` : ''}
-              <i class="hm-dot is-active"></i>${diag.counts.active}
+              <span class="hm-key" title="Mastered"><i class="hm-dot is-graduated"></i>${diag.counts.graduated}</span>
+              <span class="hm-key" title="Active 12 Bench"><i class="hm-dot is-active"></i>${diag.counts.active}</span>
+              ${diag.counts.seen ? `<span class="hm-key" title="Seen (in progress)"><i class="hm-dot is-seen"></i>${diag.counts.seen}</span>` : ''}
+              ${diag.counts.rusty ? `<span class="hm-key" title="Rusty (due for refresh)"><i class="hm-dot is-rusty"></i>${diag.counts.rusty}</span>` : ''}
             </span>
           </div>
           <div class="heatmap-grid" aria-label="500-word mastery mosaic">
@@ -651,6 +653,12 @@ class TsugiApp {
               </div>
             `).join('')}
           </div>
+          ${this.state.settings.scriptMode !== 'kana' && diag.axisBalance.kanji === 0 && (diag.axisBalance.sound >= 40 || diag.axisBalance.meaning >= 40) ? `
+            <div class="diag-nudge">
+              <span>Kanji is at 0% — switch Pulse to <strong>Text</strong> or run <strong>Snap &amp; Run</strong> to graduate your 2-pip kanji words.</span>
+              <button type="button" class="chip-toggle compact-chip is-active" id="btn-nudge-text-pulse">Text Pulse</button>
+            </div>
+          ` : ''}
           ${diag.leeches.length ? `
             <div class="leech-row">
               <span class="leech-label">Friction:</span>
@@ -706,6 +714,13 @@ class TsugiApp {
           audio.chime('tap');
           this.openWordInspectSheet(w);
         });
+      });
+      body.querySelector('#btn-nudge-text-pulse')?.addEventListener('click', () => {
+        this.state.settings.pulseEarMode = false;
+        this.saveState();
+        this.closeDrawer();
+        this.setMode('pulse');
+        this.toast('Focus Pulse set to Text mode for Kanji reps.');
       });
       return;
     }
@@ -978,21 +993,41 @@ class TsugiApp {
 
     if (this.drawerTab === 'mechanics') {
       const notes = this.notesData?.notes || [];
+      const solvedMap = this.state.solvedLessons || {};
+      const practicedCount = notes.filter(n => (solvedMap[String(n.lesson)]?.count || 0) > 0).length;
+      const unassistedCount = notes.filter(n => (solvedMap[String(n.lesson)]?.unassisted || 0) > 0).length;
+      const pct = notes.length ? Math.round((unassistedCount / notes.length) * 100) : 0;
+
       body.innerHTML = `
-        <div class="drawer-intro">
-          Original 15-second structural schematics inspired by Organic Japanese with Cure Dolly. Tap any card for its full diagram and matching lesson link.
+        <div class="diag-panel">
+          <div class="diag-head">
+            <span class="setting-title">Cure Dolly Pattern Log</span>
+            <span class="diag-legend"><strong>${unassistedCount}</strong> / ${notes.length} unassisted${practicedCount > unassistedCount ? ` · ${practicedCount} seen` : ''}</span>
+          </div>
+          <div class="band-track"><div class="band-fill" style="width:${unassistedCount === 0 ? 0 : Math.max(5, pct)}%"></div></div>
+          <div class="muted small-copy">Patterns automatically check off as you couple clauses cleanly in Snap &amp; Run or Clause Weaver.</div>
         </div>
         <div class="word-list">
-          ${notes.map(n => `
-            <button class="mech-row" data-lesson="${n.lesson}">
-              <div class="mech-top">
-                <span class="meta-tag gold">${n.tag}</span>
-                <span class="muted">Stage ${n.stage}</span>
-              </div>
-              <strong>${n.title}</strong>
-              <span class="mech-formula">${n.formula}</span>
-            </button>
-          `).join('')}
+          ${notes.map(n => {
+            const rec = solvedMap[String(n.lesson)];
+            const isMastered = (rec?.unassisted || 0) > 0;
+            const isPracticed = (rec?.count || 0) > 0;
+            const badge = isMastered
+              ? `<span class="status-pill ok">✓ ${rec.unassisted}× clean</span>`
+              : isPracticed
+                ? `<span class="status-pill gold">${rec.count}× practiced</span>`
+                : `<span class="muted">Stage ${n.stage}</span>`;
+            return `
+              <button class="mech-row ${isMastered ? 'is-solved' : ''}" data-lesson="${n.lesson}">
+                <div class="mech-top">
+                  <span class="meta-tag gold">${n.tag}</span>
+                  ${badge}
+                </div>
+                <strong>${n.title}</strong>
+                <span class="mech-formula">${n.formula}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
       `;
       body.querySelectorAll('.mech-row').forEach(btn => {
@@ -1022,7 +1057,8 @@ class TsugiApp {
             <div class="row-between">
               <span>Visual Style</span>
               <div class="pace-group">
-                <button class="pace-btn ${s.uiStyle !== 'classic' ? 'is-active' : ''}" data-uistyle="editorial">Editorial</button>
+                <button class="pace-btn ${(!s.uiStyle || s.uiStyle === 'editorial') ? 'is-active' : ''}" data-uistyle="editorial">Editorial</button>
+                <button class="pace-btn ${s.uiStyle === 'braun' ? 'is-active' : ''}" data-uistyle="braun">Braun</button>
                 <button class="pace-btn ${s.uiStyle === 'classic' ? 'is-active' : ''}" data-uistyle="classic">Classic</button>
               </div>
             </div>
@@ -1104,7 +1140,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (18)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (20)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1354,6 +1390,22 @@ class TsugiApp {
     const bandsCheck = getBandCoverage(this.state, this.dictionary);
     const diagCheck = getProgressDiagnostics(this.state, this.dictionary);
     assert('5-Band & 500-word diagnostics', bandsCheck.length === 5 && diagCheck.heatmap.length === 500 && typeof diagCheck.axisBalance.sound === 'number', `5 bands · ${diagCheck.heatmap.length} cells`);
+
+    // Check #19: Auto-tracked Cure Dolly Pattern Log (solvedLessons)
+    const mechState = createDefaultState();
+    recordLessonSolved(mechState, 3, false);
+    const l3 = recordLessonSolved(mechState, 3, true);
+    assert('Cure Dolly Pattern Log tracker', l3.count === 2 && l3.unassisted === 1 && mechState.solvedLessons['3'].unassisted === 1, 'L3: 2× seen, 1× clean');
+
+    // Check #20: Visual style & Seen-count heatmap accounting
+    const seenState = createDefaultState();
+    seenState.activeIds = this.dictionary.slice(0, 12).map(w => w.id);
+    const extraW = this.dictionary[20];
+    const extraRec = createWordRecord(extraW.id);
+    extraRec.axes.sound.reps = 1;
+    seenState.progress[extraW.id] = extraRec;
+    const seenDiag = getProgressDiagnostics(seenState, this.dictionary);
+    assert('Heatmap Seen accounting & UI styles', seenDiag.counts.seen === 1 && seenDiag.counts.active === 12 && ['editorial', 'braun', 'classic'].includes(document.documentElement.dataset.uiStyle), `seen:1 · style:${document.documentElement.dataset.uiStyle}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

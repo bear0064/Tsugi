@@ -1,4 +1,4 @@
-import { buildSessionPool, recordAttempt } from '../engine/fsrs.js';
+import { buildSessionPool, recordAttempt, recordLessonSolved } from '../engine/fsrs.js';
 import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
 import { audio } from '../engine/audio.js';
 
@@ -9,6 +9,7 @@ export function mountClauseWeaver(container, ctx) {
   let solved = false;
   let nuanceNote = '';
   let mistakes = 0;
+  let usedHint = false;
   let startTs = 0;
   let solvedCount = 0;
   let showGlosses = false;
@@ -20,6 +21,7 @@ export function mountClauseWeaver(container, ctx) {
     solved = false;
     nuanceNote = '';
     mistakes = 0;
+    usedHint = false;
     startTs = performance.now();
     render();
   }
@@ -61,6 +63,7 @@ export function mountClauseWeaver(container, ctx) {
         });
       }
       ctx.state.clausesBuilt += 1;
+      recordLessonSolved(ctx.state, puzzle.lesson, mistakes === 0 && !usedHint);
       ctx.saveState();
       render();
       const isPolite = ctx.state.settings.register === 'polite';
@@ -281,6 +284,7 @@ export function mountClauseWeaver(container, ctx) {
         return;
       }
       if (hint.token) {
+        usedHint = true;
         addTile(hint.token.surface, hint.token.word ? 'word' : 'particle', hint.token.word ? hint.token.word.id : null);
       }
     });

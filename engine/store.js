@@ -70,6 +70,7 @@ export function createDefaultState() {
     appVersion: APP_VERSION,
     activeIds: [],
     progress: {},
+    solvedLessons: {},
     recentMisses: [],
     customWords: [],
     sessionsCompleted: 0,
@@ -122,6 +123,7 @@ function hydrate(raw) {
     settings: { ...def.settings, ...(raw.settings || {}) },
     activeIds: Array.isArray(raw.activeIds) ? raw.activeIds : [],
     progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
+    solvedLessons: raw.solvedLessons && typeof raw.solvedLessons === 'object' ? raw.solvedLessons : {},
     recentMisses: Array.isArray(raw.recentMisses) ? raw.recentMisses : [],
     customWords: Array.isArray(raw.customWords) ? raw.customWords : []
   };
