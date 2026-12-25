@@ -2,21 +2,27 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.4] - 2026-12-24
+
+### Fixed
+- **Unsolvable Clause Weaver Puzzle (`好きだ` Trap — `engine/grammar.js`):** Split `好き` and `だ` into separate tokens, added dynamic 6-slot particle/copula dock generation (always including `だ` whenever a copula clause loads), upgraded `validateWeaverBuild()` to anchor 2-token `な-Adj + だ` engines cleanly, and added a strict solvability invariant guaranteeing 100% of generated Weaver puzzles are solvable.
+- **FSRS Axis Starvation & 1-Rep Instant Graduation (`engine/fsrs.js`, `modes/focus-pulse.js`):** Capped rep #1 stability so a single fast tap never graduates a word prematurely, enforced `>= 2` reps and `>= 1.5d` stability on core axes (plus Kanji stability for Kanji words), and cross-credited `meaning` whenever you correctly identify a Kanji word or answer in Focus Pulse `Ear` mode so unlocking Kanji never starves `meaning`.
+- **Untappable Kanji in Beat 3 Micro-Exchanges (`engine/grammar.js`, `modes/snap-run.js`):** Replaced static text in A/B conversational exchanges with ruby-parsed interactive tokens (`parseRubyTokens()`) so every kanji in both the A-line and B-line supports tap-to-peek furigana and `Spaced | Natural` toggling.
+
+### Added
+- **Stage 4 Grammar Expansion (`engine/grammar.js`):** Added **Potential Form** (`え-stem + る` / `られる`, polite `ます` / `られます`, with doable `が` object — Core #19) to Beat 2 Helper Chains, added **Direct Noun-Modifying Clauses** (`[昨日 買った] 本 が 面白い`, `[今日 作った] 料理 が おいしい` — Core #17), and expanded every template to **3 randomized A-line conversation openers** to eliminate repetition across a week of play.
+- **Semantic Category Tags on `+ Add / Import` (`engine/store.js`, `engine/app.js`):** Added a 1-tap Category selector (`Auto-Detect`, `Food`, `Drink`, `Place`, `Person`, `Readable`, `Time`, `Taste Adj`) in Single Add Word and optional 6th CSV column support in Bulk Import with automatic English keyword inference so mined custom words slot directly into Beat 2’s natural clauses.
+- **12-Point Automated Self-Test (`engine/app.js`):** Expanded Settings Self-Test to verify Potential conjugation, ruby exchange tokens, a 30-puzzle Clause Weaver solvability stress test, and FSRS cross-crediting + anti-instant-graduation math live on device.
+
 ## [0.1.0-beta.3] - 2026-12-24
 
 ### Added
-- **Semantic Clause Engine + Plain/Polite Toggle (`engine/grammar.js`):** Eliminated unnatural Mad-Libs pairings with strict human/animal/destination semantic guards, added time anchors, expanded patterns (`は` Topic Flag, `の` possessive & action nominalizer, `から` logical reason), added deterministic `Plain ↔ Polite` (`ます/ません/ました/ています/たいです/です`) conjugation, and added a **2-Line Conversational Micro-Exchange** with sequential A+B audio on Snap & Run Beat 3.
-- **Listening-First ("Ear") Mode & Zero-Choice Active Recall (`modes/focus-pulse.js`):** Added **`Text | Ear`** blind listening mode (with auto-play, tap-to-replay, and anti-softlock fallback) and **`Quiz | Recall`** zero-choice active recall directly in Focus Pulse.
-- **Active Output (EN → JP) & Anti-Crutch Distractors (`modes/snap-run.js`):** Mixed reverse EN → JP mora construction into Beat 1 for words past initial exposure, switched quiz distractors to **same Part of Speech**, and disabled emoji choice crutches by default (still toggleable in Settings).
-- **Flexible Set-Based Clause Weaver Grading (`modes/clause-weaver.js`):** Upgraded Clause Weaver validation to accept any valid pre-engine Japanese carriage ordering (`カフェで本を読む` === `本をカフェで読む`) and flexible `は`/`が` topic swaps with Cure Dolly nuance notes, plus live `Plain | Polite` and `Spaced | Natural` toggles.
-- **Natural Unspaced Reading (`wakachigaki`):** Added a 1-tap **`Spaced | Natural`** toggle on Beat 3, Clause Weaver, and Settings to practice authentic unspaced Japanese while keeping invisible tap-to-peek furigana hitboxes intact.
-- **Bulk CSV/TSV/Paste Importer + Custom Delete (`engine/store.js`, `engine/app.js`):** Added multi-line paste and `.csv/.tsv` file import inside **Library → Ladder → `+ Add / Import`** (breaking the 500-word ceiling via IndexedDB) plus delete controls for custom words.
-- **Storage Persistence & Clipboard Sync Codes:** Added `navigator.storage.persist()` protection, 1-tap **Copy / Paste Sync Code (`TSUGI1:...`)** for 5-second phone ↔ PC transfers, a gentle backup nudge, hardened Android Chrome Web Speech GC protection + RIFF/WAVE TTS fallback, and a 10-point automated Self-Test.
+- Semantic Clause Engine with `Plain ↔ Polite` toggle and 2-line conversational micro-exchanges, Focus Pulse `Text | Ear` blind listening & `Quiz | Recall` zero-choice modes, Snap & Run `EN → JP` Active Output & same-POS distractors (emoji crutches off by default), flexible set-based Clause Weaver grading, `Spaced | Natural` unspaced reading, Bulk CSV/TSV/Paste importer, OS storage persistence, `TSUGI1:` Clipboard Sync Codes, and hardened mobile audio.
 
 ## [0.1.0-beta.2] - 2026-12-24
 
 ### Added & Fixed
-- Added interactive Kanji Joinery (`engine/bricks.js`), Bench Word Inspector, homophone callouts, `+ Add Word`, tappable carriage audio, Focus Pulse pause, Clause Weaver slot dots & Peek Glosses, desktop keyboard shortcuts, verified Cure Dolly & `cure-script` links, and fixed `〜ている` `て`-stem display.
+- Interactive Kanji Joinery (`engine/bricks.js`), Bench Word Inspector, homophone callouts, `+ Add Word`, tappable carriage audio, Focus Pulse pause, Clause Weaver slot dots & Peek Glosses, desktop keyboard shortcuts, verified Cure Dolly & `cure-script` links, and `〜ている` `て`-stem fix.
 
 ## [0.1.0-beta.1] - 2026-12-24
 

@@ -4,14 +4,7 @@ const DAY_MS = 86400000;
 const AXES = ['sound', 'meaning', 'kanji', 'grammar'];
 
 export function createEmptyAxis() {
-  return {
-    s: 0.45,       // Stability (days until R drops to 90%)
-    d: 5.0,        // Difficulty (1..10)
-    reps: 0,
-    lapses: 0,
-    last: 0,       // epoch ms
-    avgMs: 0
-  };
+  return { s: 0.45, d: 5.0, reps: 0, lapses: 0, last: 0, avgMs: 0 };
 }
 
 export function createWordRecord(wordId) {
@@ -28,9 +21,6 @@ export function createWordRecord(wordId) {
   };
 }
 
-/**
- * FSRS-inspired forgetting curve: R(t, S) = (1 + (19/81) * t / S)^(-0.5)
- */
 export function retrievability(axis, now = Date.now()) {
   if (!axis || !axis.last || axis.reps === 0) return 0;
   const elapsedDays = Math.max(0, (now - axis.last) / DAY_MS);
@@ -38,10 +28,6 @@ export function retrievability(axis, now = Date.now()) {
   return Math.pow(1 + (19 / 81) * (elapsedDays / s), -0.5);
 }
 
-/**
- * Computes grade (1=Again, 2=Hard, 3=Good, 4=Easy) automatically from
- * hesitation speed, mistakes, and furigana peeks.
- */
 export function inferGrade({ correct, responseMs = 2600, mistakes = 0, peeked = false }) {
   if (!correct) return 1;
   if (peeked || mistakes >= 2 || responseMs > 6500) return 2;
@@ -49,9 +35,6 @@ export function inferGrade({ correct, responseMs = 2600, mistakes = 0, peeked = 
   return 3;
 }
 
-/**
- * Updates a single axis silently with mild interval fuzzing so cohorts never avalanche.
- */
 export function updateAxis(axis, grade, responseMs = 2500, now = Date.now()) {
   const a = axis ? { ...axis } : createEmptyAxis();
   const r = a.reps > 0 ? retrievability(a, now) : 0.85;
@@ -59,13 +42,15 @@ export function updateAxis(axis, grade, responseMs = 2500, now = Date.now()) {
 
   if (grade === 1) {
     a.lapses += 1;
-    a.s = Math.max(0.25, Math.min(a.s * 0.4, 0.8)) * fuzz;
+    a.s = Math.max(0.25, Math.min(a.s * 0.4, 0.75)) * fuzz;
     a.d = Math.min(9.8, a.d + 0.85);
   } else {
     a.reps += 1;
-    const mult = grade === 4 ? 2.45 : grade === 3 ? 1.82 : 1.25;
-    const recallBonus = 1 + (1 - r) * 0.6;
-    const base = a.reps === 1 ? (grade === 4 ? 2.2 : grade === 3 ? 1.1 : 0.6) : a.s * mult * recallBonus;
+    const mult = grade === 4 ? 2.25 : grade === 3 ? 1.72 : 1.22;
+    const recallBonus = 1 + (1 - r) * 0.55;
+    const base = a.reps === 1
+      ? (grade === 4 ? 1.2 : grade === 3 ? 0.9 : 0.55)
+      : a.s * mult * recallBonus;
     a.s = Math.min(180, Math.max(0.4, base * fuzz));
     const dShift = grade === 4 ? -0.45 : grade === 3 ? -0.1 : 0.35;
     a.d = Math.max(1.2, Math.min(9.5, a.d + dShift));
@@ -88,23 +73,15 @@ export function getWordMasteryPips(record, word) {
   return (soundOk ? 1 : 0) + (meaningOk ? 1 : 0) + (grammarOrKanjiOk ? 1 : 0);
 }
 
-/**
- * Determines whether a Kanji word should display in Kanji (with tap-to-peek furigana)
- * or Kana first based on script mode and quiet mastery.
- */
 export function shouldShowKanji(word, record, scriptMode = 'ladder') {
   if (word.script !== 'kanji') return false;
   if (scriptMode === 'kana') return false;
   if (scriptMode === 'kanji') return true;
-  // Ladder: upgrade smoothly once Sound or Meaning has stabilized once
   const s = record?.axes?.sound?.reps || 0;
   const m = record?.axes?.meaning?.reps || 0;
   return (s + m) >= 2;
 }
 
-/**
- * Picks weakest axis for a word so practice automatically fills real blind spots.
- */
 export function weakestAxis(word, record) {
   if (!record) return 'sound';
   const candidates = word.script === 'kanji' ? ['sound', 'meaning', 'kanji'] : ['sound', 'meaning'];
@@ -121,11 +98,6 @@ export function weakestAxis(word, record) {
   return best;
 }
 
-/**
- * Records a practice event, silently updates FSRS, and manages the Active 12 bucket.
- * Graduates a word when all 3 pips stabilize (stability >= 1.5 days on core axes)
- * and pulls the next highest-frequency word cleanly into the Active 12.
- */
 export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
   const now = Date.now();
   const word = dictionary.find(w => w.id === wordId);
@@ -138,7 +110,13 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
   const grade = inferGrade(telemetry);
   rec.axes[axis] = updateAxis(rec.axes[axis], grade, telemetry.responseMs || 2500, now);
 
-  // Track weak queue for short-term reinforcement (without ever nagging the user)
+  // Prevent axis starvation: identifying meaning from Kanji or Ear-Only audio
+  // proves meaning recall too, so reinforce `meaning` alongside the primary axis.
+  if (grade >= 2 && (axis === 'kanji' || (axis === 'sound' && telemetry.earMode))) {
+    const crossGrade = Math.min(grade, 3);
+    rec.axes.meaning = updateAxis(rec.axes.meaning, crossGrade, telemetry.responseMs || 2500, now);
+  }
+
   if (grade === 1) {
     if (!state.recentMisses.includes(wordId)) {
       state.recentMisses.unshift(wordId);
@@ -152,11 +130,13 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
   let unlockedWord = null;
 
   const pips = getWordMasteryPips(rec, word);
-  const stableEnough = rec.axes.sound.s >= 1.4 && rec.axes.meaning.s >= 1.4;
-  if (!rec.graduated && pips >= 3 && stableEnough) {
+  const kanjiMet = word.script !== 'kanji' || (rec.axes.kanji.reps >= 1 && rec.axes.kanji.s >= 1.1);
+  const minRepsMet = rec.axes.sound.reps >= 2 && rec.axes.meaning.reps >= 2 && kanjiMet;
+  const stableEnough = rec.axes.sound.s >= 1.5 && rec.axes.meaning.s >= 1.5;
+
+  if (!rec.graduated && pips >= 3 && minRepsMet && stableEnough) {
     rec.graduated = true;
     graduated = true;
-    // Remove from active12 and pull next highest-frequency word
     state.activeIds = state.activeIds.filter(id => id !== wordId);
     unlockedWord = refillActiveBucket(state, dictionary);
   }
@@ -164,10 +144,6 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
   return { graduated, unlockedWord, grade };
 }
 
-/**
- * Keeps Active 12 full by pulling the lowest-rank unseen words,
- * honoring the optional Katakana Fast Lane toggle (keeps ~3 Katakana words mixed in).
- */
 export function refillActiveBucket(state, dictionary) {
   const activeSet = new Set(state.activeIds);
   const graduatedSet = new Set(
@@ -202,16 +178,10 @@ export function refillActiveBucket(state, dictionary) {
   return lastUnlocked;
 }
 
-/**
- * Quietly selects the next practice pool for any game mode:
- * blends Active 12 + recent misses + up to 2 silently rusty graduated words
- * so you NEVER face a stressful "100 Due Reviews" wall.
- */
 export function buildSessionPool(state, dictionary, desiredCount = 12) {
   const now = Date.now();
   const byId = new Map(dictionary.map(w => [w.id, w]));
 
-  // Find up to 2 silently rusty graduated words (R < 0.88)
   const rustyGraduated = Object.values(state.progress)
     .filter(r => r.graduated && byId.has(r.id))
     .map(r => {

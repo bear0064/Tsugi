@@ -3,6 +3,67 @@ import { DB_NAME, DB_VERSION, APP_VERSION } from './version.js';
 const LS_STATE_KEY = 'tsugi_state_v1';
 const LS_APIKEY_KEY = 'tsugi_gemini_key_local';
 
+export const CATEGORY_PRESETS = {
+  auto:     { label: 'Auto-Detect Category', tags: null },
+  general:  { label: 'General Object / Concept', tags: ['object'] },
+  food:     { label: 'Food (edible)', tags: ['edible', 'object'] },
+  drink:    { label: 'Drink (drinkable)', tags: ['drinkable', 'object'] },
+  place:    { label: 'Place / Destination', tags: ['place'] },
+  person:   { label: 'Person / Animate', tags: ['animate'] },
+  readable: { label: 'Book / Readable Media', tags: ['readable', 'object'] },
+  time:     { label: 'Time Word', tags: ['time'] },
+  food_adj: { label: 'Taste / Food Adjective', tags: ['food_adj', 'adj'] }
+};
+
+export function resolveSemanticTags({ category = 'auto', pos = 'noun', meaning = '', isKata = false }) {
+  const catKey = String(category || 'auto').trim().toLowerCase();
+  const aliasMap = {
+    edible: 'food', meal: 'food', snack: 'food',
+    drinkable: 'drink', beverage: 'drink',
+    location: 'place', destination: 'place', building: 'place',
+    animate: 'person', human: 'person', people: 'person',
+    book: 'readable', media: 'readable', read: 'readable',
+    taste: 'food_adj'
+  };
+  const normalized = aliasMap[catKey] || catKey;
+
+  let tags = [];
+  if (normalized !== 'auto' && CATEGORY_PRESETS[normalized]?.tags) {
+    tags = [...CATEGORY_PRESETS[normalized].tags];
+  } else {
+    const m = String(meaning || '').toLowerCase();
+    if (pos === 'i_adj' || pos === 'na_adj') {
+      tags = /\b(delicious|tasty|sweet|spicy|salty|sour|bitter|hot|cold|yummy)\b/.test(m)
+        ? ['food_adj', 'adj'] : ['adj'];
+    } else if (pos === 'adverb') {
+      tags = ['adv'];
+    } else if (pos === 'ichidan' || pos === 'godan' || pos === 'irregular') {
+      if (/\b(eat|bite|chew|cook|bake)\b/.test(m)) tags = ['takes_wo_edible'];
+      else if (/\b(drink|sip|pour)\b/.test(m)) tags = ['takes_wo_drinkable'];
+      else if (/\b(read|write|study)\b/.test(m)) tags = ['takes_wo_readable'];
+      else if (/\b(go|come|return|arrive|visit|walk)\b/.test(m)) tags = ['takes_ni_place'];
+    } else {
+      if (/\b(tea|coffee|juice|water|milk|beer|wine|sake|soda|soup|drink|latte|matcha)\b/.test(m)) {
+        tags = ['drinkable', 'object'];
+      } else if (/\b(bread|rice|ramen|sushi|cake|meat|fish|apple|fruit|vegetable|egg|pizza|curry|noodle|food|meal|lunch|dinner|breakfast|snack|bento|udon|soba)\b/.test(m)) {
+        tags = ['edible', 'object'];
+      } else if (/\b(station|cafe|café|school|park|shop|store|room|house|home|office|library|hospital|bank|hotel|restaurant|museum|gym|airport|temple|shrine|cinema|mall|city|town)\b/.test(m)) {
+        tags = ['place'];
+      } else if (/\b(book|manga|magazine|newspaper|letter|novel|article|menu|diary|essay)\b/.test(m)) {
+        tags = ['readable', 'object'];
+      } else if (/\b(friend|teacher|student|mother|father|brother|sister|family|doctor|clerk|chef|person|child|boy|girl|partner|boss|coworker)\b/.test(m)) {
+        tags = ['animate'];
+      } else if (/\b(today|tomorrow|yesterday|morning|night|evening|now|daily|week|month|weekend)\b/.test(m)) {
+        tags = ['time'];
+      } else {
+        tags = ['object'];
+      }
+    }
+  }
+  if (isKata && !tags.includes('katakana')) tags.push('katakana');
+  return [...new Set(tags)];
+}
+
 export function createDefaultState() {
   return {
     schemaVersion: 1,
@@ -104,6 +165,7 @@ export function parseBulkWords(rawText, startRank = 501) {
     let meaning = '';
     let pos = 'noun';
     let bricks = '';
+    let category = 'auto';
 
     if (cols.length === 2) {
       kana = cols[0];
@@ -124,6 +186,7 @@ export function parseBulkWords(rawText, startRank = 501) {
       const rawPos = (cols[3] || '').toLowerCase();
       if (VALID_POS.has(rawPos)) pos = rawPos;
       bricks = cols[4] || '';
+      category = cols[5] || 'auto';
     }
 
     if (!KANA_RE.test(kana) || !meaning) {
@@ -134,9 +197,7 @@ export function parseBulkWords(rawText, startRank = 501) {
     const isKata = KATA_RE.test(kana);
     const hasKanji = KANJI_RE.test(kanji);
     const script = isKata ? 'katakana' : (hasKanji ? 'kanji' : 'hiragana');
-    const tags = pos === 'noun' ? (isKata ? ['object', 'katakana'] : ['object'])
-      : pos === 'i_adj' || pos === 'na_adj' ? ['adj']
-      : pos === 'adverb' ? ['adv'] : [];
+    const tags = resolveSemanticTags({ category, pos, meaning, isKata });
 
     added.push({
       rank: rank++,

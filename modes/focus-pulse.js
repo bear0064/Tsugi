@@ -128,7 +128,8 @@ export function mountFocusPulse(container, ctx) {
       correct,
       responseMs: elapsed,
       mistakes: correct ? 0 : 1,
-      peeked: card.peeked
+      peeked: card.peeked,
+      earMode: card.earMode
     });
 
     if (correct) {

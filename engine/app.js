@@ -1,9 +1,9 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
-import { store, createDefaultState, parseBulkWords } from './store.js';
+import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord, recordAttempt } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
-import { conjugateVerb, validateWeaverBuild } from './grammar.js';
+import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
@@ -640,7 +640,12 @@ class TsugiApp {
                   <option value="adverb">Adverb</option>
                 </select>
               </div>
-              <input type="text" id="cw-bricks" class="text-input" placeholder="Kanji bricks / mnemonic note (optional)" />
+              <div class="add-grid">
+                <select id="cw-category" class="text-input">
+                  ${Object.entries(CATEGORY_PRESETS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('')}
+                </select>
+                <input type="text" id="cw-bricks" class="text-input" placeholder="Kanji bricks (optional)" />
+              </div>
               <div class="row-between">
                 <label class="row-gap small-copy"><input type="checkbox" id="cw-pin-active" checked /> Pin straight into Active 12</label>
                 <button type="submit" class="btn-primary compact">Save Word</button>
@@ -648,7 +653,7 @@ class TsugiApp {
             </form>
 
             <div id="add-bulk-form" class="add-subform" hidden>
-              <p class="muted small-copy">Paste lines or upload a .csv/.tsv (N4, Core 2k, mined words). Format: <code>kana, kanji, meaning, pos, bricks</code></p>
+              <p class="muted small-copy">Paste lines or upload .csv/.tsv. Format: <code>kana, kanji, meaning, pos, bricks, category</code> (auto-detects or accepts food/drink/place/person/readable)</p>
               <textarea id="bulk-textarea" class="text-area" rows="4" placeholder="さくら, 桜, cherry blossom, noun, 木 (tree) + 貝 + 女&#10;おぼえる, 覚える, to remember, ichidan"></textarea>
               <div class="row-between">
                 <button type="button" class="chip-toggle" id="btn-bulk-file">Upload .CSV/.TSV</button>
@@ -696,6 +701,7 @@ class TsugiApp {
         const kanjiRaw = (body.querySelector('#cw-kanji')?.value || '').trim();
         const meaning = (body.querySelector('#cw-meaning')?.value || '').trim();
         const pos = body.querySelector('#cw-pos')?.value || 'noun';
+        const category = body.querySelector('#cw-category')?.value || 'auto';
         const bricks = (body.querySelector('#cw-bricks')?.value || '').trim();
         const pin = !!body.querySelector('#cw-pin-active')?.checked;
 
@@ -708,6 +714,7 @@ class TsugiApp {
         const hasKanji = /[\u4e00-\u9faf々]/.test(kanji);
         const script = isKata ? 'katakana' : (hasKanji ? 'kanji' : 'hiragana');
         const nextRank = this.dictionary.length + 1;
+        const tags = resolveSemanticTags({ category, pos, meaning, isKata });
         const newWord = {
           rank: nextRank,
           band: 6,
@@ -717,7 +724,7 @@ class TsugiApp {
           meaning,
           script,
           pos,
-          tags: pos === 'noun' ? ['object'] : pos === 'i_adj' ? ['adj'] : [],
+          tags,
           bricks: bricks || (isKata ? `${wordToRomaji(kana)} · loanword` : 'Custom mined word'),
           pitch: 0,
           emoji: '🔖',
@@ -977,7 +984,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (10)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (12)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
             </div>
             <pre class="test-log" id="self-test-log" hidden></pre>
@@ -1141,6 +1148,27 @@ class TsugiApp {
 
     const roundTrip = store.importSyncCode(store.exportSyncCode(this.state));
     assert('Sync Code round-trip', roundTrip.activeIds.length === this.state.activeIds.length, 'TSUGI1 OK');
+
+    const eatPot = conjugateVerb(eatW, 'potential', false);
+    const readPot = conjugateVerb(readW, 'potential', true);
+    const rubyToks = parseRubyTokens('今[いま] から 行く[いく] よ');
+    assert('Stage 4 Potential & Ruby Exchange tokens', eatPot?.jp === '食べられる' && readPot?.jp === '読めます' && rubyToks[0]?.kana === 'いま', `${eatPot?.jp} / ${readPot?.jp}`);
+
+    const samplePool = this.dictionary.slice(0, 45);
+    let weaverSolvable = true;
+    for (let i = 0; i < 30; i++) {
+      const puz = buildWeaverPuzzle(samplePool, this.dictionary);
+      const avail = new Set([...puz.wordTiles.map(w => w.kanji), ...puz.particles]);
+      if (!puz.expectedSequence.every(s => avail.has(s))) { weaverSolvable = false; break; }
+      const v = validateWeaverBuild(puz.expectedSequence.map(s => ({ surface: s })), puz);
+      if (!v.valid) { weaverSolvable = false; break; }
+    }
+    const simState = createDefaultState();
+    simState.activeIds = [eatW.id];
+    const r1 = recordAttempt(simState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1200 });
+    recordAttempt(simState, this.dictionary, eatW.id, 'kanji', { correct: true, responseMs: 1500 });
+    const simRec = simState.progress[eatW.id];
+    assert('Weaver 30x solvability & FSRS cross-credit', weaverSolvable && !r1.graduated && simRec.axes.meaning.reps >= 1, '30/30 solvable · no 1-rep grad');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

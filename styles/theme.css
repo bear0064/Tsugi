@@ -1418,3 +1418,23 @@ html, body {
   font-size: 0.8rem;
   resize: vertical;
 }
+
+
+/* === v0.1.0-beta.4 additions === */
+.ex-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 5px;
+  line-height: 1.25;
+}
+.ex-line.is-unspaced { gap: 0; }
+.read-tok.ex-tok {
+  font-size: 0.98rem;
+  padding: 1px 2px;
+}
+.ex-line.is-unspaced .read-tok.ex-tok { padding: 1px 0; }
+.read-tok.ex-tok .tok-furi {
+  font-size: 0.62rem;
+  height: 12px;
+}

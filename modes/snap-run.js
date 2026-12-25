@@ -560,15 +560,25 @@ export function mountSnapRun(container, ctx) {
               </div>
               <div class="exchange-row">
                 <span class="ex-badge is-a">A</span>
-                <div>
-                  <div class="ex-jp jp-font">${isUnspaced ? ex.aJp.replace(/\s+/g, '') : ex.aJp}</div>
+                <div class="flex-1">
+                  <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
+                    ${(ex.aTokens || []).map(t => {
+                      const hasK = t.surface !== t.kana;
+                      return `<button type="button" class="read-tok ex-tok">${hasK ? `<span class="tok-furi">${t.kana}</span>` : ''}<span>${t.surface}</span></button>`;
+                    }).join('')}
+                  </div>
                   <div class="ex-en">${ex.aEn}</div>
                 </div>
               </div>
               <div class="exchange-row">
                 <span class="ex-badge is-b">B</span>
-                <div>
-                  <div class="ex-jp jp-font">${isUnspaced ? ex.bJp.replace(/\s+/g, '') : ex.bJp}</div>
+                <div class="flex-1">
+                  <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
+                    ${(ex.bTokens || []).map(t => {
+                      const hasK = t.surface !== t.kana;
+                      return `<button type="button" class="read-tok ex-tok ${t.role || ''}">${hasK ? `<span class="tok-furi">${t.kana}</span>` : ''}<span>${t.surface}</span></button>`;
+                    }).join('')}
+                  </div>
                   <div class="ex-en">${ex.bEn}</div>
                 </div>
               </div>
