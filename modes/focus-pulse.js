@@ -42,7 +42,10 @@ export function mountFocusPulse(container, ctx) {
         const r = ctx.state.progress[w.id];
         return r && (r.graduated || Object.values(r.axes || {}).some(a => (a?.reps || 0) > 0));
       });
-      if (seen.length >= 4) {
+      if (seen.length < 4) {
+        poolScope = 'bench';
+        ctx.toast('Sweep needs 4+ seen words — staying on Bench.');
+      } else {
         const weighted = seen.map(w => {
           const r = ctx.state.progress[w.id];
           const minR = Math.min(
@@ -100,7 +103,8 @@ export function mountFocusPulse(container, ctx) {
     const ok = await audio.speak(word.kana, { apiKey: ctx.getApiKey() });
     if (!ok && !destroyed && card && card.word.id === word.id && !card.resolved) {
       card.earRevealed = true;
-      ctx.toast('Voice unavailable offline — showing text');
+      card.peeked = true;
+      ctx.toast('Voice unavailable offline — showing script');
       render();
     }
   }

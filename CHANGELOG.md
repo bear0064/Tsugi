@@ -2,6 +2,12 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.7] - 2026-12-25
+
+### Fixed
+- **Focus Pulse Sweep Guard & Offline Ear Fallback (`modes/focus-pulse.js`):** Automatically falls back to `Bench` if fewer than 4 words have been seen yet, and marks `peeked = true` when offline TTS fallback reveals the script.
+- **README & Version Sync:** Removed the bottom GitHub Pages blurb from `README.md` and synced version/cache identifiers to `0.1.0-beta.7`.
+
 ## [0.1.0-beta.6] - 2026-12-25
 
 ### Changed
