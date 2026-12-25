@@ -45,7 +45,7 @@ export function mountSnapRun(container, ctx) {
   function prepareChargeCard(word) {
     const rec = ctx.state.progress[word.id];
     const showKanji = shouldShowKanji(word, rec, ctx.state.settings.scriptMode);
-    const axis = weakestAxis(word, rec);
+    const axis = weakestAxis(word, rec, ctx.state.settings.scriptMode);
     const morae = parseMorae(word.kana);
     const soundTiles = buildSoundTiles(word.kana, 10);
 
@@ -437,20 +437,25 @@ export function mountSnapRun(container, ctx) {
 
     if (beat === 2 && currentClause) {
       const cl = currentClause;
+      const renderBeat2Tok = (t) => {
+        const hasKanji = t.kana && t.surface !== t.kana;
+        return `<button type="button" class="read-tok clause-tok ${t.role}" title="${hasKanji ? 'Tap to peek reading' : ''}">${hasKanji ? `<span class="tok-furi">${t.kana}</span>` : ''}<span>${t.surface}</span></button>`;
+      };
       let clauseVisual = '';
       if (cl.kind === 'particle') {
         clauseVisual = `
           <div class="clause-line jp-font">
-            ${cl.pre.map(t => `<span class="clause-tok ${t.role}">${t.surface}</span>`).join('')}
+            ${cl.pre.map(renderBeat2Tok).join('')}
             <span class="clause-blank">?</span>
-            ${cl.post.map(t => `<span class="clause-tok ${t.role}">${t.surface}</span>`).join('')}
+            ${cl.post.map(renderBeat2Tok).join('')}
           </div>
         `;
       } else {
+        const stemHasK = cl.stemKana && cl.stemDisplay !== cl.stemKana && /[\u4e00-\u9faf々]/.test(cl.stemDisplay);
         clauseVisual = `
           <div class="clause-line jp-font">
-            ${cl.prefixTokens.map(t => `<span class="clause-tok ${t.role}">${t.surface}</span>`).join('')}
-            <span class="clause-tok engine">${cl.stemDisplay}</span>
+            ${cl.prefixTokens.map(renderBeat2Tok).join('')}
+            <button type="button" class="read-tok clause-tok engine">${stemHasK ? `<span class="tok-furi">${cl.stemKana}</span>` : ''}<span>${cl.stemDisplay}</span></button>
             <span class="clause-plus">+</span>
             <span class="clause-blank">?</span>
           </div>
@@ -486,6 +491,12 @@ export function mountSnapRun(container, ctx) {
         </div>
       `;
 
+      container.querySelectorAll('.clause-tok').forEach(btn => {
+        btn.addEventListener('click', () => {
+          btn.classList.toggle('is-peeked');
+          audio.chime('tap');
+        });
+      });
       container.querySelector('#sr-why-couple')?.addEventListener('click', () => {
         ctx.openSchematic(cl.lesson);
       });

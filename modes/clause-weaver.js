@@ -1,5 +1,5 @@
 import { buildSessionPool, recordAttempt } from '../engine/fsrs.js';
-import { buildWeaverPuzzle, validateWeaverBuild } from '../engine/grammar.js';
+import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
 import { audio } from '../engine/audio.js';
 
 export function mountClauseWeaver(container, ctx) {
@@ -274,11 +274,14 @@ export function mountClauseWeaver(container, ctx) {
       render();
     });
     container.querySelector('#cw-hint')?.addEventListener('click', () => {
-      const nextIdx = placed.length;
-      if (nextIdx < puzzle.expectedSequence.length) {
-        const expectedSurf = puzzle.expectedSequence[nextIdx];
-        const tok = puzzle.tokens[nextIdx];
-        addTile(expectedSurf, tok.word ? 'word' : 'particle', tok.word ? tok.word.id : null);
+      const hint = getNextWeaverHint(placed, puzzle);
+      if (hint.mismatch) {
+        audio.chime('miss');
+        ctx.toast('One of your placed chips is off — tap it to remove it, or tap Undo.');
+        return;
+      }
+      if (hint.token) {
+        addTile(hint.token.surface, hint.token.word ? 'word' : 'particle', hint.token.word ? hint.token.word.id : null);
       }
     });
     container.querySelector('#cw-check')?.addEventListener('click', () => checkAnswer(false));

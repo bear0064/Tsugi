@@ -414,6 +414,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         prefixTokens,
         verb,
         stemDisplay: conj.stem,
+        stemKana: conj.kana ? conj.kana.slice(0, Math.max(1, conj.kana.length - (conj.helper ? conj.helper.length : 0))) : verb.kana,
         answer: formMeta.correct,
         choices: shuffle([...choiceSet]),
         fullJp: plainTokens.map(t => t.surface).join(' '),
@@ -1110,4 +1111,106 @@ function buildFallbackWeaverClause(pool, allDictionary) {
     cars,
     politeCars
   };
+}
+
+/**
+ * Splits a token list into structured carriage token-arrays + engine token-array
+ * so Clause Weaver Hint can suggest the exact next missing piece even after
+ * valid Japanese carriage reordering or は/が topic swaps (zero duplicates!).
+ */
+function splitTokenGroups(tokens) {
+  let bodyEnd = tokens.length - 1;
+  let engineGroup = [tokens[tokens.length - 1]];
+
+  if (engineGroup[0]?.surface === 'だ' && tokens.length >= 2 && !ALL_PARTICLES.has(tokens[tokens.length - 2].surface)) {
+    engineGroup = [tokens[tokens.length - 2], tokens[tokens.length - 1]];
+    bodyEnd = tokens.length - 2;
+  }
+
+  const body = tokens.slice(0, bodyEnd);
+  const carriages = [];
+  let cur = [];
+
+  for (let i = 0; i < body.length; i++) {
+    const tok = body[i];
+    cur.push(tok);
+    if (ALL_PARTICLES.has(tok.surface)) {
+      if (tok.surface === 'の' && i + 1 < body.length) continue;
+      if (tok.surface === 'を' && i + 2 < body.length && body[i + 2].surface === 'の') continue;
+      carriages.push(cur);
+      cur = [];
+    } else {
+      const next = body[i + 1];
+      if (!next || !ALL_PARTICLES.has(next.surface)) {
+        carriages.push(cur);
+        cur = [];
+      }
+    }
+  }
+  if (cur.length) carriages.push(cur);
+  return { carriages, engineGroup };
+}
+
+/**
+ * Returns the next missing token for Clause Weaver Hint without ever duplicating
+ * an already-placed carriage (even when the user reordered carriages validly!).
+ */
+export function getNextWeaverHint(placedItems, puzzle) {
+  if (!puzzle || !Array.isArray(puzzle.tokens) || !puzzle.tokens.length) {
+    return { token: null, mismatch: false };
+  }
+  const { carriages, engineGroup } = splitTokenGroups(puzzle.tokens);
+  const remaining = [...carriages];
+  const placedSurfs = (placedItems || []).map(p => p.surface);
+
+  const carKey = (arr) => arr.join('|');
+  const normKey = (arr) => arr.join('|').replace(/\|は$/, '|が');
+
+  let i = 0;
+  while (i < placedSurfs.length) {
+    // Try matching a complete remaining carriage starting at index i
+    let matchedIdx = -1;
+    let matchedLen = 0;
+    for (let c = 0; c < remaining.length; c++) {
+      const targetSurfs = remaining[c].map(t => t.surface);
+      if (i + targetSurfs.length <= placedSurfs.length) {
+        const slice = placedSurfs.slice(i, i + targetSurfs.length);
+        if (carKey(slice) === carKey(targetSurfs) || normKey(slice) === normKey(targetSurfs)) {
+          matchedIdx = c;
+          matchedLen = targetSurfs.length;
+          break;
+        }
+      }
+    }
+    if (matchedIdx !== -1) {
+      remaining.splice(matchedIdx, 1);
+      i += matchedLen;
+      continue;
+    }
+
+    // If we're at the tail of placedSurfs, check if the tail is a valid prefix
+    // of any remaining carriage (or of engineGroup when all carriages are placed)
+    const tail = placedSurfs.slice(i);
+    for (let c = 0; c < remaining.length; c++) {
+      const targetSurfs = remaining[c].map(t => t.surface);
+      if (tail.length < targetSurfs.length && tail.every((s, idx) => s === targetSurfs[idx])) {
+        return { token: remaining[c][tail.length], mismatch: false };
+      }
+    }
+    if (remaining.length === 0) {
+      const engSurfs = engineGroup.map(t => t.surface);
+      if (tail.length < engSurfs.length && tail.every((s, idx) => s === engSurfs[idx])) {
+        return { token: engineGroup[tail.length], mismatch: false };
+      }
+    }
+
+    // User placed an invalid or out-of-place chip
+    return { token: null, mismatch: true };
+  }
+
+  // All placed chips so far form complete valid carriages
+  if (remaining.length > 0) {
+    return { token: remaining[0][0], mismatch: false };
+  }
+  return { token: engineGroup[0] || null, mismatch: false };
 }

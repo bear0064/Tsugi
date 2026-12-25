@@ -1438,3 +1438,35 @@ html, body {
   font-size: 0.62rem;
   height: 12px;
 }
+
+
+/* === v0.1.0-beta.5 additions === */
+.read-tok.clause-tok {
+  font-size: 1.38rem;
+  padding: 2px 4px;
+}
+.read-tok.clause-tok .tok-furi {
+  font-size: 0.68rem;
+  height: 15px;
+}
+
+.update-banner {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 24px));
+  background: var(--surf2);
+  border: 1.5px solid var(--pri);
+  border-radius: var(--radius-pill);
+  padding: 8px 10px 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  z-index: 98;
+}

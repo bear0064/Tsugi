@@ -1,9 +1,9 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord, recordAttempt } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord, recordAttempt, weakestAxis } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
-import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens } from './grammar.js';
+import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens, getNextWeaverHint } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
@@ -78,9 +78,52 @@ class TsugiApp {
   }
 
   registerSW() {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if (!('serviceWorker' in navigator)) return;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded) return;
+      reloaded = true;
+      this.showUpdateBanner();
+    });
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            this.showUpdateBanner();
+          }
+        });
+      });
+    }).catch(() => {});
+  }
+
+  showUpdateBanner() {
+    if (document.getElementById('tsugi-update-banner')) return;
+    const bar = document.createElement('div');
+    bar.id = 'tsugi-update-banner';
+    bar.className = 'update-banner fade-in';
+    bar.innerHTML = `
+      <span>New Tsugi version ready</span>
+      <button type="button" class="btn-primary compact" id="btn-reload-sw">Reload</button>
+    `;
+    document.body.appendChild(bar);
+    bar.querySelector('#btn-reload-sw')?.addEventListener('click', () => location.reload());
+  }
+
+  async repracticeWord(wordId) {
+    const rec = this.state.progress[wordId] || createWordRecord(wordId);
+    rec.graduated = false;
+    rec.axes.sound.s = Math.min(rec.axes.sound.s, 0.85);
+    rec.axes.meaning.s = Math.min(rec.axes.meaning.s, 0.85);
+    this.state.progress[wordId] = rec;
+    if (!this.state.activeIds.includes(wordId)) {
+      if (this.state.activeIds.length >= 12) this.state.activeIds.pop();
+      this.state.activeIds.unshift(wordId);
     }
+    await this.saveState();
+    const w = this.dictionary.find(d => d.id === wordId);
+    this.toast(`Returned ${w?.kanji || 'word'} to Active 12 for fresh practice.`);
   }
 
   applyTheme() {
@@ -299,7 +342,7 @@ class TsugiApp {
         </div>
         <div class="active-bench">
           ${activeWords.map(w => {
-            const pips = getWordMasteryPips(this.state.progress[w.id], w);
+            const pips = getWordMasteryPips(this.state.progress[w.id], w, this.state.settings.scriptMode);
             return `
               <button class="bench-chip" data-wid="${w.id}" title="Inspect ${w.kanji}">
                 <span class="bench-rank">#${w.rank}</span>
@@ -377,7 +420,9 @@ class TsugiApp {
                 <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear">
                   <span class="material-symbols-rounded">volume_up</span>
                 </button>
-                <button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Active' : '+ Active'}</button>
+                ${isGrad
+                  ? `<button class="chip-toggle" data-ungrad="${w.id}">Re-Practice</button>`
+                  : `<button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Active' : '+ Active'}</button>`}
               </div>
             </div>
           `;
@@ -387,6 +432,12 @@ class TsugiApp {
 
     body.querySelectorAll('[data-hear]').forEach(b => {
       b.addEventListener('click', () => audio.speak(b.dataset.hear, { apiKey: this.getApiKey() }));
+    });
+    body.querySelectorAll('[data-ungrad]').forEach(b => {
+      b.addEventListener('click', async () => {
+        await this.repracticeWord(b.dataset.ungrad);
+        this.openBrickSheet(brickChar);
+      });
     });
     body.querySelectorAll('[data-pin]').forEach(b => {
       b.addEventListener('click', () => {
@@ -571,7 +622,7 @@ class TsugiApp {
         <div class="word-list">
           ${activeWords.map(w => {
             const r = this.state.progress[w.id];
-            const pips = getWordMasteryPips(r, w);
+            const pips = getWordMasteryPips(r, w, this.state.settings.scriptMode);
             const homos = findHomophones(w, this.dictionary);
             return `
               <div class="word-row">
@@ -807,7 +858,9 @@ class TsugiApp {
                   <button class="icon-btn" data-hear="${w.kana}" aria-label="Hear"><span class="material-symbols-rounded">volume_up</span></button>
                   ${w.custom ? `<button class="icon-btn" data-del="${w.id}" aria-label="Delete custom word"><span class="material-symbols-rounded">delete</span></button>` : ''}
                 </div>
-                <button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Bench' : '+ Active'}</button>
+                ${isGrad
+                  ? `<button class="chip-toggle" data-ungrad="${w.id}">Re-Practice</button>`
+                  : `<button class="chip-toggle" data-pin="${w.id}">${isAct ? 'Bench' : '+ Active'}</button>`}
               </div>
             </div>
           `;
@@ -833,6 +886,12 @@ class TsugiApp {
           b.addEventListener('click', () => {
             audio.chime('tap');
             this.openBrickSheet(b.dataset.brick);
+          });
+        });
+        listEl.querySelectorAll('[data-ungrad]').forEach(b => {
+          b.addEventListener('click', async () => {
+            await this.repracticeWord(b.dataset.ungrad);
+            renderList();
           });
         });
         listEl.querySelectorAll('[data-pin]').forEach(b => {
@@ -984,8 +1043,9 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (12)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (14)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
+              <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
             <pre class="test-log" id="self-test-log" hidden></pre>
           </div>
@@ -1114,6 +1174,18 @@ class TsugiApp {
           location.reload();
         }
       });
+      body.querySelector('#btn-reset-progress')?.addEventListener('click', async () => {
+        const ok = window.confirm('Reset all Tsugi progress and Active 12 back to Rank #1?\n\nTip: Tap Cancel and Export JSON first if you want a backup. Your optional Gemini API key will be kept.');
+        if (!ok) return;
+        const keepSettings = { ...this.state.settings };
+        this.state = createDefaultState();
+        this.state.settings = keepSettings;
+        this.rebuildDictionary();
+        refillActiveBucket(this.state, this.dictionary);
+        await this.saveState();
+        this.toast('Progress reset cleanly to Rank #1–#12.');
+        this.renderDrawer();
+      });
     }
   }
 
@@ -1169,6 +1241,21 @@ class TsugiApp {
     recordAttempt(simState, this.dictionary, eatW.id, 'kanji', { correct: true, responseMs: 1500 });
     const simRec = simState.progress[eatW.id];
     assert('Weaver 30x solvability & FSRS cross-credit', weaverSolvable && !r1.graduated && simRec.axes.meaning.reps >= 1, '30/30 solvable · no 1-rep grad');
+
+    // Check #13: Kana-mode graduation non-deadlock & weakestAxis guard
+    const kanaState = createDefaultState();
+    kanaState.settings.scriptMode = 'kana';
+    kanaState.activeIds = [eatW.id];
+    recordAttempt(kanaState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1400 });
+    recordAttempt(kanaState, this.dictionary, eatW.id, 'meaning', { correct: true, responseMs: 1400 });
+    const kAxis = weakestAxis(eatW, kanaState.progress[eatW.id], 'kana');
+    recordAttempt(kanaState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1400 });
+    const kanaGrad = recordAttempt(kanaState, this.dictionary, eatW.id, 'meaning', { correct: true, responseMs: 1400 });
+    assert('Kana-mode graduation (zero deadlock)', kAxis !== 'kanji' && kanaGrad.graduated === true, 'Graduates cleanly');
+
+    // Check #14: Smart Clause Weaver Hint after valid carriage reordering (zero duplicates!)
+    const hintAfterReorder = getNextWeaverHint([{ surface: '本' }, { surface: 'を' }], mockPuzzle);
+    assert('Smart Weaver Hint (post-reorder)', hintAfterReorder.token?.surface === 'カフェ' && !hintAfterReorder.mismatch, `Next → ${hintAfterReorder.token?.surface}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

@@ -63,11 +63,12 @@ export function updateAxis(axis, grade, responseMs = 2500, now = Date.now()) {
   return a;
 }
 
-export function getWordMasteryPips(record, word) {
+export function getWordMasteryPips(record, word, scriptMode = 'ladder') {
   if (!record) return 0;
   const soundOk = record.axes.sound.reps >= 1 && record.axes.sound.s >= 0.9;
   const meaningOk = record.axes.meaning.reps >= 1 && record.axes.meaning.s >= 0.9;
-  const grammarOrKanjiOk = word.script === 'kanji'
+  const needsKanji = word.script === 'kanji' && scriptMode !== 'kana';
+  const grammarOrKanjiOk = needsKanji
     ? (record.axes.kanji.reps >= 1 && record.axes.kanji.s >= 0.9) || (record.axes.grammar.reps >= 1 && record.axes.grammar.s >= 0.9)
     : (record.axes.grammar.reps >= 1 && record.axes.grammar.s >= 0.9) || (record.axes.meaning.reps >= 2);
   return (soundOk ? 1 : 0) + (meaningOk ? 1 : 0) + (grammarOrKanjiOk ? 1 : 0);
@@ -82,9 +83,10 @@ export function shouldShowKanji(word, record, scriptMode = 'ladder') {
   return (s + m) >= 2;
 }
 
-export function weakestAxis(word, record) {
+export function weakestAxis(word, record, scriptMode = 'ladder') {
   if (!record) return 'sound';
-  const candidates = word.script === 'kanji' ? ['sound', 'meaning', 'kanji'] : ['sound', 'meaning'];
+  const includeKanji = word.script === 'kanji' && scriptMode !== 'kana';
+  const candidates = includeKanji ? ['sound', 'meaning', 'kanji'] : ['sound', 'meaning'];
   let best = candidates[0];
   let bestScore = Infinity;
   for (const ax of candidates) {
@@ -129,8 +131,9 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
   let graduated = false;
   let unlockedWord = null;
 
-  const pips = getWordMasteryPips(rec, word);
-  const kanjiMet = word.script !== 'kanji' || (rec.axes.kanji.reps >= 1 && rec.axes.kanji.s >= 1.1);
+  const scriptMode = state.settings?.scriptMode || 'ladder';
+  const pips = getWordMasteryPips(rec, word, scriptMode);
+  const kanjiMet = scriptMode === 'kana' || word.script !== 'kanji' || (rec.axes.kanji.reps >= 1 && rec.axes.kanji.s >= 1.1);
   const minRepsMet = rec.axes.sound.reps >= 2 && rec.axes.meaning.reps >= 2 && kanjiMet;
   const stableEnough = rec.axes.sound.s >= 1.5 && rec.axes.meaning.s >= 1.5;
 

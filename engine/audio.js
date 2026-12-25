@@ -1,3 +1,14 @@
+const GEMINI_TTS_MODELS = [
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts'
+];
+
+function isRiffWav(bytes) {
+  return bytes && bytes.length > 44 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 &&
+    bytes[2] === 0x46 && bytes[3] === 0x46; // 'RIFF'
+}
+
 function buildWavDataUrl(pcmBytes, sampleRate = 24000) {
   const len = pcmBytes.length;
   const header = new ArrayBuffer(44);
@@ -23,6 +34,17 @@ function buildWavDataUrl(pcmBytes, sampleRate = 24000) {
   let bin = '';
   for (let i = 0; i < combined.length; i++) bin += String.fromCharCode(combined[i]);
   return 'data:audio/wav;base64,' + btoa(bin);
+}
+
+function pcm16ToAudioBuffer(ctx, pcmBytes, sampleRate = 24000) {
+  const evenLen = pcmBytes.byteLength - (pcmBytes.byteLength % 2);
+  const slice = pcmBytes.buffer.slice(pcmBytes.byteOffset, pcmBytes.byteOffset + evenLen);
+  const samples = new Int16Array(slice);
+  const float32 = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) float32[i] = samples[i] / 32768;
+  const audioBuf = ctx.createBuffer(1, float32.length, sampleRate);
+  audioBuf.copyToChannel(float32, 0);
+  return audioBuf;
 }
 
 class AudioEngine {
@@ -160,52 +182,84 @@ class AudioEngine {
     return this._speakWebSpeech(clean, playRate, mySeq);
   }
 
+  async _fetchGeminiAudioPayload(text, apiKey) {
+    let lastErr = new Error('No TTS model responded');
+    for (const model of GEMINI_TTS_MODELS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        // Gemini 3.8 TTS expects the verbatim Japanese transcript only (no English prefix!)
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                languageCode: 'ja-JP',
+                voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } }
+              }
+            }
+          })
+        });
+        clearTimeout(timer);
+        if (!resp.ok) {
+          lastErr = new Error(`${model} HTTP ${resp.status}`);
+          continue;
+        }
+        const json = await resp.json();
+        const inline = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+        const b64 = inline?.data;
+        if (!b64) {
+          lastErr = new Error(`${model} empty audio payload`);
+          continue;
+        }
+        return { b64, mimeType: inline?.mimeType || '', model };
+      } catch (err) {
+        clearTimeout(timer);
+        lastErr = err;
+      }
+    }
+    throw lastErr;
+  }
+
   async _speakGemini(text, apiKey, playRate, mySeq) {
     const cacheKey = `${text}`;
     let entry = this.cache.get(cacheKey);
 
     if (!entry) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6500);
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `Read naturally in Japanese: ${text}` }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } } }
-          }
-        })
-      });
-      clearTimeout(timer);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      const b64 = json?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-      if (!b64) throw new Error('No audio payload');
-
+      const { b64, mimeType, model } = await this._fetchGeminiAudioPayload(text, apiKey);
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const samples = new Int16Array(bytes.buffer);
-      const float32 = new Float32Array(samples.length);
-      for (let i = 0; i < samples.length; i++) float32[i] = samples[i] / 32768;
+
+      // Detect whether unary response already carries a complete 44-byte RIFF/WAV header
+      // (default for Gemini 3.8 TTS) so we NEVER double-wrap WAV headers or pop on byte 0.
+      const alreadyWav = isRiffWav(bytes) || /audio\/wav/i.test(mimeType);
+      const wavUrl = alreadyWav ? `data:audio/wav;base64,${b64}` : buildWavDataUrl(bytes, 24000);
 
       if (!this.ctx) this.unlock();
       let audioBuf = null;
       if (this.ctx) {
-        audioBuf = this.ctx.createBuffer(1, float32.length, 24000);
-        audioBuf.copyToChannel(float32, 0);
+        if (alreadyWav) {
+          try {
+            audioBuf = await this.ctx.decodeAudioData(bytes.buffer.slice(0));
+          } catch (_) {
+            audioBuf = pcm16ToAudioBuffer(this.ctx, bytes.subarray(44), 24000);
+          }
+        } else {
+          audioBuf = pcm16ToAudioBuffer(this.ctx, bytes, 24000);
+        }
       }
-      const wavUrl = buildWavDataUrl(bytes, 24000);
 
       if (this.cache.size >= 50) {
         const oldest = this.cache.keys().next().value;
         this.cache.delete(oldest);
       }
-      entry = { audioBuf, wavUrl };
+      entry = { audioBuf, wavUrl, model };
       this.cache.set(cacheKey, entry);
     }
 
@@ -220,7 +274,7 @@ class AudioEngine {
           src.playbackRate.value = playRate;
           src.connect(this.ctx.destination);
           this.activeSource = src;
-          this.lastEngine = 'Gemini Native TTS';
+          this.lastEngine = `Gemini TTS (${entry.model})`;
           this.lastError = '';
           src.onended = () => {
             if (this.activeSource === src) this.activeSource = null;
@@ -228,15 +282,15 @@ class AudioEngine {
           };
           src.start(0);
         } catch (_) {
-          resolve(this._playWavFallback(entry.wavUrl, playRate, mySeq));
+          resolve(this._playWavFallback(entry.wavUrl, playRate, mySeq, entry.model));
         }
       });
     }
 
-    return this._playWavFallback(entry.wavUrl, playRate, mySeq);
+    return this._playWavFallback(entry.wavUrl, playRate, mySeq, entry.model);
   }
 
-  _playWavFallback(wavUrl, playRate, mySeq) {
+  _playWavFallback(wavUrl, playRate, mySeq, model = '3.8') {
     return new Promise(resolve => {
       if (mySeq !== this.speechSeq) return resolve(false);
       try {
@@ -248,7 +302,7 @@ class AudioEngine {
         this.sharedEl.playbackRate = playRate;
         this.sharedEl.onended = () => resolve(true);
         this.sharedEl.onerror = () => resolve(false);
-        this.lastEngine = 'Gemini Native TTS (WAV)';
+        this.lastEngine = `Gemini TTS WAV (${model})`;
         this.lastError = '';
         this.sharedEl.play().catch(() => resolve(false));
       } catch (_) {
