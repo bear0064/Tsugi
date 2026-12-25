@@ -1496,3 +1496,254 @@ html, body {
   padding: 0 10px;
   font-size: 0.74rem;
 }
+
+/* =========================================================
+   v0.1.0-beta.9 · Editorial Craft, Tabular Telemetry,
+   SVG Pitch Contours, 5-Band Coverage & 500-Word Mosaic
+   ========================================================= */
+
+/* Tabular numerals across timers, ranks & telemetry */
+.pulse-timer, .stat-cell strong, .coverage-ring strong,
+.bench-rank, .wr-rank, .band-lbl, .axis-mini-top strong {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Editorial Washi & Ink / Precision Obsidian Layer */
+:root[data-ui-style="editorial"] {
+  --radius-xl: 12px;
+  --radius-lg: 10px;
+  --radius-md: 8px;
+}
+
+:root[data-ui-style="editorial"] .hero-card {
+  background: var(--surf);
+  border-top: 2px solid var(--pri);
+}
+
+:root[data-ui-style="editorial"] .hero-card,
+:root[data-ui-style="editorial"] .stage-card,
+:root[data-ui-style="editorial"] .panel-card,
+:root[data-ui-style="editorial"] .repair-card,
+:root[data-ui-style="editorial"] .mode-card,
+:root[data-ui-style="editorial"] .bench-chip,
+:root[data-ui-style="editorial"] .stat-cell {
+  box-shadow: none;
+}
+
+:root[data-ui-style="editorial"] .coverage-ring {
+  border-radius: 10px;
+  border-width: 1px;
+}
+
+:root[data-ui-style="editorial"] .stat-cell {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: transparent;
+}
+
+:root[data-ui-style="editorial"] .hero-cta,
+:root[data-ui-style="editorial"] .btn-primary,
+:root[data-ui-style="editorial"] .btn-tonal {
+  border-radius: 10px;
+}
+
+:root[data-ui-style="editorial"] .mode-card:active,
+:root[data-ui-style="editorial"] .bench-chip:active,
+:root[data-ui-style="editorial"] .btn-primary:active {
+  transform: translateY(1px);
+}
+
+:root[data-ui-style="editorial"] .bottom-nav {
+  border-radius: 12px;
+  backdrop-filter: blur(14px);
+}
+
+:root[data-ui-style="editorial"] .nav-btn {
+  border-radius: 8px;
+}
+
+/* Segmented 5-Band Coverage Bar */
+.band-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.band-seg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.band-track {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--surf2);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.band-fill {
+  height: 100%;
+  background: var(--pri);
+  border-radius: 3px;
+  transition: width 0.35s ease;
+}
+
+.band-lbl {
+  font-size: 0.63rem;
+  color: var(--muted);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* True SVG Pitch Accent Contour */
+.pitch-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  vertical-align: middle;
+  line-height: 1.1;
+}
+
+.pitch-svg {
+  display: block;
+  overflow: visible;
+  margin-bottom: 1px;
+}
+
+.pitch-line {
+  fill: none;
+  stroke: var(--pri);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pitch-dot { fill: var(--pri); }
+.pitch-dot.is-low { fill: var(--muted); }
+.pitch-dot.is-drop { fill: var(--pri); stroke: var(--bg); stroke-width: 1; }
+.pitch-dot.is-tail { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+
+.pitch-morae {
+  display: grid;
+  grid-template-columns: repeat(var(--mora-count, 1), 20px);
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.pitch-cell { display: inline-block; }
+.pitch-cell.has-drop { color: var(--pri); }
+.pitch-cell.is-tail { color: var(--muted); opacity: 0.55; }
+
+/* Drawer Progress Snapshot (500-Word Mosaic + 4-Axis + Leeches) */
+.diag-panel {
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diag-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hm-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(25, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.hm-cell {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: var(--surf3);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.hm-cell:hover, .hm-cell:focus-visible {
+  transform: scale(1.45);
+  opacity: 1;
+  z-index: 2;
+}
+
+.hm-cell.is-seen { background: var(--sec); opacity: 0.55; }
+.hm-cell.is-active, .hm-dot.is-active { background: var(--pri); opacity: 1; }
+.hm-cell.is-graduated, .hm-dot.is-graduated { background: var(--ok); opacity: 0.95; }
+.hm-cell.is-rusty, .hm-dot.is-rusty { background: var(--err); opacity: 0.95; }
+
+.axis-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.axis-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.axis-mini-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.axis-mini-top strong { color: var(--ink); }
+
+.leech-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.leech-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--err);
+}
+
+.compact-chip {
+  min-height: 28px !important;
+  padding: 0 9px !important;
+  font-size: 0.72rem !important;
+}

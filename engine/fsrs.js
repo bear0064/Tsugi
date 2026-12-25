@@ -219,3 +219,84 @@ export function getFrequencyCoverage(state, dictionary) {
 
   return { total, graduated, active, touched, maxRank, pct: Math.round((graduated / total) * 100) };
 }
+
+export function getBandCoverage(state, dictionary) {
+  const activeSet = new Set(state.activeIds || []);
+  const bands = [1, 2, 3, 4, 5].map(b => {
+    const words = dictionary.filter(w => w.band === b);
+    const total = words.length || 1;
+    const graduated = words.filter(w => state.progress[w.id]?.graduated).length;
+    const active = words.filter(w => activeSet.has(w.id)).length;
+    return {
+      band: b,
+      label: `B${b}`,
+      range: `#${(b - 1) * 100 + 1}–${b * 100}`,
+      total: words.length,
+      graduated,
+      active,
+      pct: Math.round((graduated / total) * 100)
+    };
+  });
+  return bands;
+}
+
+export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
+  const activeSet = new Set(state.activeIds || []);
+  const core500 = dictionary.filter(w => w.rank >= 1 && w.rank <= 500).sort((a, b) => a.rank - b.rank);
+  const counts = { graduated: 0, rusty: 0, active: 0, seen: 0, unseen: 0 };
+
+  const heatmap = core500.map(w => {
+    const r = state.progress[w.id];
+    let status = 'unseen';
+    if (r?.graduated) {
+      const rM = retrievability(r.axes?.meaning, now);
+      const rS = retrievability(r.axes?.sound, now);
+      const minR = Math.min(rM || 1, rS || 1);
+      status = minR < 0.88 ? 'rusty' : 'graduated';
+    } else if (activeSet.has(w.id)) {
+      status = 'active';
+    } else if (r && AXES.some(ax => (r.axes?.[ax]?.reps || 0) > 0)) {
+      status = 'seen';
+    }
+    counts[status] += 1;
+    return { id: w.id, rank: w.rank, kanji: w.kanji, meaning: w.meaning, status };
+  });
+
+  // 4-Axis balance across Active 12
+  const activeWords = (state.activeIds || []).map(id => dictionary.find(w => w.id === id)).filter(Boolean);
+  const axisBalance = {};
+  for (const ax of AXES) {
+    if (!activeWords.length) {
+      axisBalance[ax] = 0;
+      continue;
+    }
+    const eligible = ax === 'kanji' ? activeWords.filter(w => w.script === 'kanji') : activeWords;
+    if (!eligible.length) {
+      axisBalance[ax] = 100;
+      continue;
+    }
+    const sum = eligible.reduce((acc, w) => {
+      const a = state.progress[w.id]?.axes?.[ax];
+      const pct = a && a.reps > 0 ? Math.min(100, Math.round((a.s / 1.8) * 100)) : 0;
+      return acc + pct;
+    }, 0);
+    axisBalance[ax] = Math.round(sum / eligible.length);
+  }
+
+  // Friction / Leech detection (highest lapses or slowest response in Active 12 / recentMisses)
+  const missSet = new Set(state.recentMisses || []);
+  const leeches = activeWords
+    .map(w => {
+      const r = state.progress[w.id];
+      const totalLapses = AXES.reduce((acc, ax) => acc + (r?.axes?.[ax]?.lapses || 0), 0);
+      const avgMsList = AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      const meanMs = avgMsList.length ? Math.round(avgMsList.reduce((a, b) => a + b, 0) / avgMsList.length) : 0;
+      const score = totalLapses * 3 + (missSet.has(w.id) ? 2 : 0) + (meanMs > 4200 ? 1.5 : 0);
+      return { word: w, lapses: totalLapses, meanMs, score };
+    })
+    .filter(item => item.score >= 2)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  return { heatmap, counts, axisBalance, leeches };
+}

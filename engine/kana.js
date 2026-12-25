@@ -202,19 +202,41 @@ export function buildSoundTiles(rawKana, tileCount = 10) {
 export function renderPitchHTML(rawKana, pitch = 0) {
   const morae = parseMorae(rawKana);
   if (!morae.length) return '';
-  return `<span class="pitch-track" aria-label="Pitch accent ${pitch}">${morae.map((m, idx) => {
-    const pos = idx + 1;
+  const step = 20;
+  const n = morae.length;
+  const hasParticleTail = pitch === 0 || pitch === n;
+  const totalSlots = n + (hasParticleTail ? 1 : 0);
+  const w = totalSlots * step;
+  const yHigh = 4;
+  const yLow = 14;
+
+  const points = [];
+  let dropIdx = -1;
+  for (let i = 0; i < n; i++) {
+    const pos = i + 1;
     let high = false;
-    let drop = false;
-    if (pitch === 0) {
-      high = pos >= 2;
-    } else if (pitch === 1) {
-      high = pos === 1;
-      drop = pos === 1;
-    } else {
-      high = pos >= 2 && pos <= pitch;
-      drop = pos === pitch;
-    }
-    return `<span class="pitch-mora ${high ? 'is-high' : 'is-low'} ${drop ? 'has-drop' : ''}">${m.kana}</span>`;
-  }).join('')}</span>`;
+    if (pitch === 0) high = pos >= 2;
+    else if (pitch === 1) high = pos === 1;
+    else high = pos >= 2 && pos <= pitch;
+    if (pitch > 0 && pos === pitch) dropIdx = i;
+    points.push({ x: i * step + step / 2, y: high ? yHigh : yLow, high, drop: pos === pitch && pitch > 0 });
+  }
+  if (hasParticleTail) {
+    const tailHigh = pitch === 0;
+    points.push({ x: n * step + step / 2, y: tailHigh ? yHigh : yLow, high: tailHigh, tail: true });
+  }
+
+  const d = points.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+  const dots = points.map(p =>
+    p.tail
+      ? `<circle class="pitch-dot is-tail" cx="${p.x}" cy="${p.y}" r="2.2"></circle>`
+      : `<circle class="pitch-dot ${p.drop ? 'is-drop' : p.high ? 'is-high' : 'is-low'}" cx="${p.x}" cy="${p.y}" r="${p.drop ? 3 : 2.3}"></circle>`
+  ).join('');
+
+  return `<span class="pitch-wrap" aria-label="Pitch accent ${pitch}" style="--mora-count:${totalSlots}">` +
+    `<svg class="pitch-svg" viewBox="0 0 ${w} 18" width="${w}" height="18" aria-hidden="true">` +
+    `<path class="pitch-line" d="${d}"></path>${dots}` +
+    `</svg>` +
+    `<span class="pitch-morae">${morae.map((m, idx) => `<span class="pitch-cell ${idx === dropIdx ? 'has-drop' : ''}">${m.kana}</span>`).join('')}${hasParticleTail ? '<span class="pitch-cell is-tail">·</span>' : ''}</span>` +
+    `</span>`;
 }

@@ -79,6 +79,7 @@ export function createDefaultState() {
     settings: {
       theme: 'kintsugi',
       colorMode: 'dark',
+      uiStyle: 'editorial',
       inputMode: 'romaji',
       scriptMode: 'ladder',
       register: 'plain',
@@ -89,6 +90,7 @@ export function createDefaultState() {
       pulsePoolScope: 'bench',
       katakanaLane: true,
       sfxEnabled: true,
+      hapticsEnabled: true,
       speechRate: 1.0,
       pulseSeconds: 9
     },

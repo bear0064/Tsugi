@@ -2,6 +2,16 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.9] - 2026-12-25
+
+### Added
+- **Editorial Visual Style & Switcher (`styles/theme.css`, `engine/store.js`, `engine/app.js`):** Introduces an architectural **Editorial** default style (1px hairlines, crisp radii, flat studio surfaces, tabular numerals on timers/ranks/stats) with a 1-tap `Editorial | Classic` toggle in Settings → Appearance.
+- **Segmented 5-Band Coverage Bar (`engine/fsrs.js`, `engine/app.js`, `styles/theme.css`):** Replaces the single flat coverage sliver on Home with 5 independent Band segments (`B1`–`B5`) so early Band 1 mastery fills visibly.
+- **True SVG Pitch-Accent Contours (`engine/kana.js`, `styles/theme.css`):** Replaces CSS border pitch lines with scaled inline SVG contour curves, mora dots, and downstep highlights.
+- **Drawer Progress Snapshot (`engine/fsrs.js`, `engine/app.js`, `styles/theme.css`):** Adds a tappable **500-Word Micro-Heatmap** (25×20 mosaic), **4-Axis Balance Strip** (`Sound`, `Meaning`, `Kanji`, `Grammar`), and **Friction / Leech Callout** inside the Active 12 drawer tab without cluttering the Home screen.
+- **Tactile Web Haptics (`engine/audio.js`, `engine/store.js`, `engine/app.js`):** Fires subtle Android vibration patterns on snaps, joins, misses, and graduations (toggleable in Settings, safe no-op on unsupported devices).
+- **18-Point Automated Self-Test (`engine/app.js`):** Adds checks #17 (SVG pitch contour rendering) and #18 (5-band coverage & 500-word diagnostics).
+
 ## [0.1.0-beta.8] - 2026-12-25
 
 ### Changed

@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, createWordRecord, recordAttempt, weakestAxis } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens, getNextWeaverHint } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -66,6 +66,7 @@ class TsugiApp {
     refillActiveBucket(this.state, this.dictionary);
     this.applyTheme();
     audio.sfxEnabled = !!this.state.settings.sfxEnabled;
+    audio.hapticsEnabled = this.state.settings.hapticsEnabled !== false;
     audio.rate = this.state.settings.speechRate || 1.0;
 
     document.getElementById('version-badge').textContent = `v${APP_VERSION}`;
@@ -133,6 +134,7 @@ class TsugiApp {
     const root = document.documentElement;
     Object.entries(pal).forEach(([k, v]) => root.style.setProperty(`--${k}`, v));
     root.dataset.colorMode = mode;
+    root.dataset.uiStyle = this.state.settings.uiStyle === 'classic' ? 'classic' : 'editorial';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', pal.bg);
   }
@@ -261,6 +263,7 @@ class TsugiApp {
 
   renderHome(stage) {
     const cov = getFrequencyCoverage(this.state, this.dictionary);
+    const bands = getBandCoverage(this.state, this.dictionary);
     const activeWords = this.state.activeIds
       .map(id => this.dictionary.find(w => w.id === id))
       .filter(Boolean);
@@ -278,8 +281,15 @@ class TsugiApp {
           </div>
         </div>
 
-        <div class="cov-bar-wrap" title="${cov.graduated} of ${cov.total} graduated (${cov.pct}%)">
-          <div class="cov-bar-fill" style="width:${cov.graduated === 0 ? 0 : Math.max(5, cov.pct)}%"></div>
+        <div class="band-bar" aria-label="5-Band frequency coverage">
+          ${bands.map(b => `
+            <div class="band-seg" title="Band ${b.band} (${b.range}): ${b.graduated}/${b.total} mastered (${b.pct}%)">
+              <div class="band-track">
+                <div class="band-fill" style="width:${b.graduated === 0 ? 0 : Math.max(6, b.pct)}%"></div>
+              </div>
+              <span class="band-lbl">${b.label}${b.graduated > 0 ? ` · ${b.pct}%` : ''}</span>
+            </div>
+          `).join('')}
         </div>
 
         <div class="stat-strip">
@@ -614,10 +624,38 @@ class TsugiApp {
       const activeWords = this.state.activeIds
         .map(id => this.dictionary.find(w => w.id === id))
         .filter(Boolean);
+      const diag = getProgressDiagnostics(this.state, this.dictionary);
 
       body.innerHTML = `
+        <div class="diag-panel">
+          <div class="diag-head">
+            <span class="setting-title">500-Word Footprint</span>
+            <span class="diag-legend">
+              <i class="hm-dot is-graduated"></i>${diag.counts.graduated}
+              ${diag.counts.rusty ? `<i class="hm-dot is-rusty"></i>${diag.counts.rusty}` : ''}
+              <i class="hm-dot is-active"></i>${diag.counts.active}
+            </span>
+          </div>
+          <div class="heatmap-grid" aria-label="500-word mastery mosaic">
+            ${diag.heatmap.map(c => `<button type="button" class="hm-cell is-${c.status}" data-hm-id="${c.id}" title="#${c.rank} ${c.kanji} (${c.meaning}) · ${c.status}" aria-label="#${c.rank} ${c.kanji}"></button>`).join('')}
+          </div>
+          <div class="axis-strip">
+            ${['sound', 'meaning', 'kanji', 'grammar'].map(ax => `
+              <div class="axis-mini">
+                <div class="axis-mini-top"><span>${ax}</span><strong>${diag.axisBalance[ax]}%</strong></div>
+                <div class="axis-bar"><div class="axis-fill" style="width:${diag.axisBalance[ax]}%"></div></div>
+              </div>
+            `).join('')}
+          </div>
+          ${diag.leeches.length ? `
+            <div class="leech-row">
+              <span class="leech-label">Friction:</span>
+              ${diag.leeches.map(l => `<button type="button" class="chip-toggle compact-chip" data-hm-id="${l.word.id}"><span class="jp-font">${l.word.kanji}</span> · ${l.lapses ? `${l.lapses}× miss` : `${(l.meanMs/1000).toFixed(1)}s`}</button>`).join('')}
+            </div>
+          ` : ''}
+        </div>
         <div class="drawer-intro">
-          Quietly tracked across Sound, Meaning, Kanji &amp; Grammar—tap any glowing kanji brick to see every word sharing that component.
+          Tap any mosaic dot to inspect a word, or tap any glowing kanji brick to cross-link shared components.
         </div>
         <div class="word-list">
           ${activeWords.map(w => {
@@ -655,6 +693,14 @@ class TsugiApp {
         btn.addEventListener('click', () => {
           audio.chime('tap');
           this.openBrickSheet(btn.dataset.brick);
+        });
+      });
+      body.querySelectorAll('[data-hm-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const w = this.dictionary.find(d => d.id === btn.dataset.hmId);
+          if (!w) return;
+          audio.chime('tap');
+          this.openWordInspectSheet(w);
         });
       });
       return;
@@ -969,6 +1015,13 @@ class TsugiApp {
                 <button class="pace-btn ${s.colorMode === 'light' ? 'is-active' : ''}" data-cmode="light">Light</button>
               </div>
             </div>
+            <div class="row-between">
+              <span>Visual Style</span>
+              <div class="pace-group">
+                <button class="pace-btn ${s.uiStyle !== 'classic' ? 'is-active' : ''}" data-uistyle="editorial">Editorial</button>
+                <button class="pace-btn ${s.uiStyle === 'classic' ? 'is-active' : ''}" data-uistyle="classic">Classic</button>
+              </div>
+            </div>
           </div>
 
           <div class="setting-block">
@@ -1011,6 +1064,10 @@ class TsugiApp {
               <span>Chime Sound Effects</span>
               <input type="checkbox" id="set-sfx" ${s.sfxEnabled ? 'checked' : ''} />
             </div>
+            <div class="row-between">
+              <span>Tactile Haptics (Android vibration)</span>
+              <input type="checkbox" id="set-haptics" ${s.hapticsEnabled !== false ? 'checked' : ''} />
+            </div>
           </div>
 
           <div class="setting-block">
@@ -1043,7 +1100,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (16)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (18)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1057,6 +1114,9 @@ class TsugiApp {
       }));
       body.querySelectorAll('[data-cmode]').forEach(b => b.addEventListener('click', () => {
         s.colorMode = b.dataset.cmode; this.applyTheme(); this.saveState(); this.renderDrawer();
+      }));
+      body.querySelectorAll('[data-uistyle]').forEach(b => b.addEventListener('click', () => {
+        s.uiStyle = b.dataset.uistyle; this.applyTheme(); this.saveState(); this.renderDrawer();
       }));
       body.querySelectorAll('[data-script]').forEach(b => b.addEventListener('click', () => {
         s.scriptMode = b.dataset.script; this.saveState(); this.renderDrawer();
@@ -1078,6 +1138,9 @@ class TsugiApp {
       });
       body.querySelector('#set-sfx')?.addEventListener('change', (e) => {
         s.sfxEnabled = e.target.checked; audio.sfxEnabled = s.sfxEnabled; this.saveState();
+      });
+      body.querySelector('#set-haptics')?.addEventListener('change', (e) => {
+        s.hapticsEnabled = e.target.checked; audio.hapticsEnabled = s.hapticsEnabled; this.saveState();
       });
       body.querySelector('#btn-save-key')?.addEventListener('click', () => {
         store.setLocalApiKey(body.querySelector('#set-api-key')?.value || '');
@@ -1276,6 +1339,16 @@ class TsugiApp {
     }
     const sweepPick = selectPulseWord(sweepState, this.dictionary, 'sweep', Date.now(), () => 0.42);
     assert('Pulse Sweep weighted pool (>=4 seen)', !sweepPick.fellBack && sweepPick.effectiveScope === 'sweep' && seenSlice.some(w => w.id === sweepPick.word.id), `Picked #${sweepPick.word.rank} ${sweepPick.word.kanji}`);
+
+    // Check #17: SVG Pitch Accent Contour renderer
+    const pSvg0 = renderPitchHTML('にほんご', 0);
+    const pSvg2 = renderPitchHTML('たべる', 2);
+    assert('SVG Pitch Accent contour', pSvg0.includes('<svg') && pSvg0.includes('<path') && pSvg2.includes('is-drop'), 'Heiban + Nakadaka SVG OK');
+
+    // Check #18: 5-Band coverage & 500-word Progress Diagnostics
+    const bandsCheck = getBandCoverage(this.state, this.dictionary);
+    const diagCheck = getProgressDiagnostics(this.state, this.dictionary);
+    assert('5-Band & 500-word diagnostics', bandsCheck.length === 5 && diagCheck.heatmap.length === 500 && typeof diagCheck.axisBalance.sound === 'number', `5 bands · ${diagCheck.heatmap.length} cells`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

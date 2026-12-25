@@ -51,6 +51,7 @@ class AudioEngine {
   constructor() {
     this.ctx = null;
     this.sfxEnabled = true;
+    this.hapticsEnabled = true;
     this.rate = 1.0;
     this.speechSeq = 0;
     this.activeSource = null;
@@ -87,7 +88,23 @@ class AudioEngine {
     } catch (_) {}
   }
 
+  haptic(kind = 'tap') {
+    if (!this.hapticsEnabled) return;
+    try {
+      if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+      const patterns = {
+        tap: 7,
+        good: 11,
+        join: [10, 22, 14],
+        miss: [22, 28, 22],
+        levelup: [12, 24, 12, 24, 22]
+      };
+      navigator.vibrate(patterns[kind] || 7);
+    } catch (_) {}
+  }
+
   chime(kind = 'tap') {
+    this.haptic(kind);
     if (!this.sfxEnabled) return;
     this.unlock();
     if (!this.ctx) return;
