@@ -2,6 +2,16 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.11] - 2026-12-25
+
+### Added
+- **Joinery Lab Mode (`modes/joinery-lab.js`, `engine/grammar.js`, `index.html`, `sw.js`):** Adds a 5th bottom-nav tab (`Lab`) housing two deterministic micro-drills on your Active 12 pool:
+  - **Engine Shift:** 4-step Cure Dolly verb-stem mutator (`Negative` → `Past` → `Ongoing` → `Potential`, Plain/Polite, Quiz with morphological stem-trap distractors or zero-choice Recall) with live Stem-Shift X-Ray and automatic Mechanics log tracking.
+  - **Unspaced Slicer (`wakachigaki`):** Tap between characters of natural unspaced Japanese clauses to slice logical carriages (`カフェで | 本を | 読む`), revealing color-coded tappable audio carriages on solve.
+- **Quiet Tokyo Transit Board UI Style (`styles/theme.css`, `engine/app.js`):** Adds **`Transit`** (`Editorial | Braun | Transit | Classic`) in Settings → Appearance with JR East/Tokyo Metro signage geometry, left station-line accent bars, and 5 Tokyo-line colors across the Band 1–5 coverage bar.
+- **Word Inspector Verb Engine X-Ray (`engine/app.js`, `styles/theme.css`):** Tapping any verb in Active 12 or the 500 Ladder now unfolds an interactive Plain/Polite stem-shift table (`Neg`, `Past`, `Doing`, `Want`, `Can`) with 1-tap audio.
+- **22-Point Automated Self-Test (`engine/app.js`):** Adds checks #21 (Engine Shift 4-choice morphological distractors) and #22 (15x Unspaced Slicer cut-index boundary verification).
+
 ## [0.1.0-beta.10] - 2026-12-25
 
 ### Fixed

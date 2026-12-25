@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.1.0-beta.10` (Early Beta — Active Development)
+> **Status:** `v0.1.0-beta.11` (Early Beta — Active Development)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
@@ -45,7 +45,8 @@ tsugi-jp/
 └── modes/                      # Interchangeable practice modes
     ├── snap-run.js             # Mode 1: Snap & Run (3-Beat Circuit)
     ├── clause-weaver.js        # Mode 2: Clause Weaver (Board Builder)
-    └── focus-pulse.js          # Mode 3: Focus Pulse (Calm Radar)
+    ├── focus-pulse.js          # Mode 3: Focus Pulse (Calm Radar)
+    └── joinery-lab.js          # Mode 4: Joinery Lab (Engine Shift + Unspaced Slicer)
 ```
 
 ---

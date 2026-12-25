@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tsugi-jp-0.1.0-beta.10';
+const CACHE_NAME = 'tsugi-jp-0.1.0-beta.11';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -19,7 +19,8 @@ const CORE_ASSETS = [
   './engine/app.js',
   './modes/snap-run.js',
   './modes/clause-weaver.js',
-  './modes/focus-pulse.js'
+  './modes/focus-pulse.js',
+  './modes/joinery-lab.js'
 ];
 
 self.addEventListener('install', (event) => {

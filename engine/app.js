@@ -3,11 +3,12 @@ import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGOR
 import { audio } from './audio.js';
 import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
-import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens, getNextWeaverHint } from './grammar.js';
+import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
 import { mountFocusPulse, selectPulseWord } from '../modes/focus-pulse.js';
+import { mountJoineryLab } from '../modes/joinery-lab.js';
 
 const THEMES = {
   kintsugi: {
@@ -138,7 +139,7 @@ class TsugiApp {
     const root = document.documentElement;
     Object.entries(pal).forEach(([k, v]) => root.style.setProperty(`--${k}`, v));
     root.dataset.colorMode = mode;
-    const validStyles = ['editorial', 'braun', 'classic'];
+    const validStyles = ['editorial', 'braun', 'transit', 'classic'];
     root.dataset.uiStyle = validStyles.includes(this.state.settings.uiStyle) ? this.state.settings.uiStyle : 'editorial';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', pal.bg);
@@ -263,6 +264,8 @@ class TsugiApp {
       this.activeMount = mountClauseWeaver(stage, ctx);
     } else if (mode === 'pulse') {
       this.activeMount = mountFocusPulse(stage, ctx);
+    } else if (mode === 'lab') {
+      this.activeMount = mountJoineryLab(stage, ctx);
     }
   }
 
@@ -288,7 +291,7 @@ class TsugiApp {
 
         <div class="band-bar" aria-label="5-Band frequency coverage">
           ${bands.map(b => `
-            <div class="band-seg" title="Band ${b.band} (${b.range}): ${b.graduated}/${b.total} mastered (${b.pct}%)">
+            <div class="band-seg is-b${b.band}" title="Band ${b.band} (${b.range}): ${b.graduated}/${b.total} mastered (${b.pct}%)">
               <div class="band-track">
                 <div class="band-fill" style="width:${b.graduated === 0 ? 0 : Math.max(6, b.pct)}%"></div>
               </div>
@@ -342,6 +345,15 @@ class TsugiApp {
           <div class="mode-copy">
             <strong>Focus Pulse</strong>
             <span>Text or Ear-Only blind mode · Quiz or Zero-Choice Recall</span>
+          </div>
+          <span class="material-symbols-rounded mode-arrow">chevron_right</span>
+        </button>
+
+        <button class="mode-card" data-go="lab">
+          <div class="mode-icon"><span class="material-symbols-rounded">science</span></div>
+          <div class="mode-copy">
+            <strong>Joinery Lab</strong>
+            <span>Engine Shift verb-stem mutator · Unspaced Slicer drill</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -513,6 +525,34 @@ class TsugiApp {
         </div>
       ` : ''}
 
+      ${['ichidan', 'godan', 'irregular'].includes(word.pos) ? (() => {
+        const polite = this.state.settings.register === 'polite';
+        const rows = [
+          ['Neg', conjugateVerb(word, 'negative', polite)],
+          ['Past', conjugateVerb(word, 'past', polite)],
+          ['Doing', conjugateVerb(word, 'te_iru', polite)],
+          ['Want', conjugateVerb(word, 'tai', polite)],
+          ['Can', conjugateVerb(word, 'potential', polite)]
+        ].filter(([, r]) => !!r);
+        return `
+          <div class="verb-xray-card">
+            <div class="diag-head">
+              <span class="setting-title">Verb Engine X-Ray (${word.pos})</span>
+              <span class="muted small-copy">${polite ? 'Polite' : 'Plain'} · tap to hear</span>
+            </div>
+            <div class="verb-xray-list">
+              ${rows.map(([lbl, r]) => `
+                <button type="button" class="verb-xray-row" data-hear-form="${r.kana || r.jp}">
+                  <span class="vx-lbl">${lbl}</span>
+                  <strong class="jp-font vx-jp">${r.jp}</strong>
+                  <span class="vx-rule">${r.shift}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      })() : ''}
+
       <div class="axis-grid">
         ${['sound', 'meaning', 'kanji', 'grammar'].map(ax => `
           <div class="axis-card">
@@ -533,6 +573,11 @@ class TsugiApp {
       btn.addEventListener('click', () => {
         audio.chime('tap');
         this.openBrickSheet(btn.dataset.brick);
+      });
+    });
+    body.querySelectorAll('[data-hear-form]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        audio.speak(btn.dataset.hearForm, { apiKey: this.getApiKey() });
       });
     });
 
@@ -1059,6 +1104,7 @@ class TsugiApp {
               <div class="pace-group">
                 <button class="pace-btn ${(!s.uiStyle || s.uiStyle === 'editorial') ? 'is-active' : ''}" data-uistyle="editorial">Editorial</button>
                 <button class="pace-btn ${s.uiStyle === 'braun' ? 'is-active' : ''}" data-uistyle="braun">Braun</button>
+                <button class="pace-btn ${s.uiStyle === 'transit' ? 'is-active' : ''}" data-uistyle="transit">Transit</button>
                 <button class="pace-btn ${s.uiStyle === 'classic' ? 'is-active' : ''}" data-uistyle="classic">Classic</button>
               </div>
             </div>
@@ -1140,7 +1186,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (20)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (22)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1405,7 +1451,31 @@ class TsugiApp {
     extraRec.axes.sound.reps = 1;
     seenState.progress[extraW.id] = extraRec;
     const seenDiag = getProgressDiagnostics(seenState, this.dictionary);
-    assert('Heatmap Seen accounting & UI styles', seenDiag.counts.seen === 1 && seenDiag.counts.active === 12 && ['editorial', 'braun', 'classic'].includes(document.documentElement.dataset.uiStyle), `seen:1 · style:${document.documentElement.dataset.uiStyle}`);
+    assert('Heatmap Seen accounting & UI styles', seenDiag.counts.seen === 1 && seenDiag.counts.active === 12 && ['editorial', 'braun', 'transit', 'classic'].includes(document.documentElement.dataset.uiStyle), `seen:1 · style:${document.documentElement.dataset.uiStyle}`);
+
+    // Check #21: Engine Shift morphological distractors (4 unique choices containing exact target)
+    const shiftPack = buildVerbShiftChoices(readW, 'past', false);
+    const shiftSet = new Set(shiftPack?.choices || []);
+    assert('Engine Shift morphological choices', shiftPack?.correct?.jp === '読んだ' && shiftSet.size === 4 && shiftSet.has('読んだ'), `${shiftPack?.choices?.join(' / ')}`);
+
+    // Check #22: Unspaced Slicer 15x cut-index & re-join accuracy
+    let slicerOk = true;
+    for (let i = 0; i < 15; i++) {
+      const sp = buildSlicerPuzzle(samplePool, this.dictionary, { polite: i % 2 === 1 });
+      if (sp.chunks.length < 2 || sp.cutIndices.length !== sp.chunks.length - 1) { slicerOk = false; break; }
+      let prev = 0;
+      const rebuilt = [];
+      for (const cut of sp.cutIndices) {
+        rebuilt.push(sp.chars.slice(prev, cut).join(''));
+        prev = cut;
+      }
+      rebuilt.push(sp.chars.slice(prev).join(''));
+      if (rebuilt.join('') !== sp.unspaced || rebuilt.some((c, idx) => c !== sp.chunks[idx].surface)) {
+        slicerOk = false;
+        break;
+      }
+    }
+    assert('Unspaced Slicer 15x boundary math', slicerOk, '15/15 exact cuts');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

@@ -1214,3 +1214,155 @@ export function getNextWeaverHint(placedItems, puzzle) {
   }
   return { token: engineGroup[0] || null, mismatch: false };
 }
+
+/**
+ * Builds 4 deterministic morphological choices (1 correct + 3 realistic stem traps)
+ * for Engine Shift verb-mutation drills.
+ */
+export function buildVerbShiftChoices(word, targetForm, polite = false) {
+  const correct = conjugateVerb(word, targetForm, polite);
+  if (!correct) return null;
+
+  const surface = word.kanji || word.kana;
+  const kana = word.kana || '';
+  const base = surface.slice(0, -1);
+  const kLast = kana.slice(-1);
+  const distractors = new Set();
+
+  const addCand = (str) => {
+    if (str && str !== correct.jp && !distractors.has(str)) {
+      distractors.add(str);
+    }
+  };
+
+  // Cross-form confusables from the same verb
+  for (const f of ['negative', 'past', 'te_iru', 'potential', 'tai', 'plain']) {
+    if (f === targetForm) continue;
+    const alt = conjugateVerb(word, f, polite);
+    if (alt) addCand(alt.jp);
+  }
+
+  // Targeted Ichidan-vs-Godan stem traps
+  if (word.pos === 'godan') {
+    const aChar = GODAN_A[kLast] || '';
+    const iChar = GODAN_I[kLast] || '';
+    const eChar = GODAN_E[kLast] || '';
+    if (targetForm === 'negative') {
+      addCand(polite ? base + aChar + 'ません' : base + 'ない');
+      addCand(polite ? base + 'ません' : base + iChar + 'ない');
+      addCand(polite ? base + eChar + 'ません' : base + eChar + 'ない');
+    } else if (targetForm === 'past') {
+      addCand(polite ? base + aChar + 'ました' : base + 'た');
+      addCand(polite ? base + 'ました' : base + iChar + 'た');
+      addCand(base + 'いた');
+      addCand(base + 'んだ');
+      addCand(base + 'った');
+    } else if (targetForm === 'te_iru') {
+      addCand(base + (polite ? 'ています' : 'ている'));
+      addCand(base + (polite ? 'んでいます' : 'んでいる'));
+      addCand(base + (polite ? 'いています' : 'いている'));
+      addCand(base + (polite ? 'っています' : 'っている'));
+    } else if (targetForm === 'potential') {
+      addCand(base + (polite ? 'られます' : 'られる'));
+      addCand(base + aChar + (polite ? 'ます' : 'る'));
+      addCand(base + iChar + (polite ? 'ます' : 'る'));
+    }
+  } else if (word.pos === 'ichidan') {
+    if (targetForm === 'negative') {
+      addCand(polite ? base + 'りません' : base + 'らない');
+      addCand(base + 'れない');
+    } else if (targetForm === 'past') {
+      addCand(polite ? base + 'りました' : base + 'った');
+      addCand(base + 'んだ');
+    } else if (targetForm === 'te_iru') {
+      addCand(base + (polite ? 'っています' : 'っている'));
+      addCand(base + (polite ? 'んでいます' : 'んでいる'));
+    } else if (targetForm === 'potential') {
+      addCand(base + (polite ? 'れます' : 'える'));
+      addCand(base + (polite ? 'ります' : 'る'));
+    }
+  } else if (word.pos === 'irregular') {
+    if (kana === 'する') {
+      ['すない', 'すた', 'すている', 'すれる', 'します', 'しません', 'しました'].forEach(addCand);
+    } else if (kana === 'くる') {
+      ['来ない', '来った', '来ている', '来れる', '来ます', '来ません', '来ました'].forEach(addCand);
+    }
+  }
+
+  // Prioritize stem-trap distractors first, then cross-forms
+  const traps = [...distractors].slice(0, 3);
+  while (traps.length < 3) {
+    const pad = base + ['ない', 'た', 'ている', 'れる'][traps.length];
+    if (pad !== correct.jp && !traps.includes(pad)) traps.push(pad);
+    else traps.push(surface + '・');
+  }
+
+  return {
+    correct,
+    choices: shuffle([correct.jp, ...traps.slice(0, 3)])
+  };
+}
+
+/**
+ * Builds an Unspaced Slicer (wakachigaki) puzzle from the active pool:
+ * joins logical carriages into one unspaced Japanese string and computes
+ * exact target cut indices between characters.
+ */
+export function buildSlicerPuzzle(pool, allDictionary, { polite = false, kanaOnly = false } = {}) {
+  let puzzle = null;
+  let groups = null;
+
+  for (let tries = 0; tries < 8; tries++) {
+    const cand = buildWeaverPuzzle(pool, allDictionary);
+    const tokList = polite && cand.politeTokens?.length ? cand.politeTokens : cand.tokens;
+    const { carriages, engineGroup } = splitTokenGroups(tokList);
+    const allGroups = [...carriages, engineGroup].filter(g => g && g.length > 0);
+    if (allGroups.length >= 2) {
+      puzzle = cand;
+      groups = allGroups;
+      break;
+    }
+  }
+
+  if (!puzzle || !groups) {
+    puzzle = buildFallbackWeaverClause(pool, allDictionary);
+    const tokList = polite && puzzle.politeTokens?.length ? puzzle.politeTokens : puzzle.tokens;
+    const { carriages, engineGroup } = splitTokenGroups(tokList);
+    groups = [...carriages, engineGroup].filter(g => g && g.length > 0);
+  }
+
+  const chunks = groups.map((grp, idx) => {
+    const isEngine = idx === groups.length - 1;
+    const hasTopic = grp.some(t => t.surface === 'は');
+    const surface = grp.map(t => (kanaOnly ? (t.kana || t.surface) : t.surface)).join('');
+    const kana = grp.map(t => t.kana || t.surface).join('');
+    const gloss = grp.map(t => t.gloss || t.word?.meaning || '').filter(Boolean).join(' · ');
+    const kind = isEngine ? 'engine' : (hasTopic ? 'flag' : 'car');
+    return { surface, kana, gloss, kind };
+  });
+
+  const unspaced = chunks.map(c => c.surface).join('');
+  const chars = [...unspaced];
+  const cutIndices = [];
+  let cursor = 0;
+  for (let i = 0; i < chunks.length - 1; i++) {
+    cursor += [...chunks[i].surface].length;
+    cutIndices.push(cursor);
+  }
+
+  const tokList = polite && puzzle.politeTokens?.length ? puzzle.politeTokens : puzzle.tokens;
+  const words = tokList.filter(t => t.word).map(t => t.word);
+
+  return {
+    english: puzzle.english,
+    lesson: puzzle.lesson,
+    explanation: puzzle.explanation,
+    spokenKana: polite ? (puzzle.politeKana || puzzle.fullKana) : puzzle.fullKana,
+    unspaced,
+    chars,
+    cutIndices,
+    chunks,
+    words,
+    polite
+  };
+}

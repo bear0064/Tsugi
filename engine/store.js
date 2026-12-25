@@ -89,6 +89,8 @@ export function createDefaultState() {
       pulseInput: 'quiz',
       pulseEarMode: false,
       pulsePoolScope: 'bench',
+      labSubmode: 'shift',
+      labShiftInput: 'quiz',
       katakanaLane: true,
       sfxEnabled: true,
       hapticsEnabled: true,
