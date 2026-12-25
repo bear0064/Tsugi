@@ -46,6 +46,9 @@ class TsugiApp {
   }
 
   async init() {
+    if (location.search.includes('u=')) {
+      try { history.replaceState(null, '', location.pathname); } catch (_) {}
+    }
     this.bindShellEvents();
     this.registerSW();
 
@@ -86,7 +89,8 @@ class TsugiApp {
       reloaded = true;
       this.showUpdateBanner();
     });
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
       reg.addEventListener('updatefound', () => {
         const nw = reg.installing;
         if (!nw) return;
@@ -1223,6 +1227,7 @@ class TsugiApp {
         log.textContent = this.runSelfTest();
       });
       body.querySelector('#btn-force-update')?.addEventListener('click', async () => {
+        const bustUrl = `${location.origin}${location.pathname}?u=${Date.now()}`;
         try {
           if ('caches' in window) {
             const keys = await caches.keys();
@@ -1232,9 +1237,9 @@ class TsugiApp {
             const regs = await navigator.serviceWorker.getRegistrations();
             await Promise.all(regs.map(r => r.unregister()));
           }
-          location.reload();
+          location.replace(bustUrl);
         } catch (_) {
-          location.reload();
+          location.replace(bustUrl);
         }
       });
       body.querySelector('#btn-reset-progress')?.addEventListener('click', async () => {
