@@ -7,7 +7,7 @@ import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens,
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
-import { mountFocusPulse } from '../modes/focus-pulse.js';
+import { mountFocusPulse, selectPulseWord } from '../modes/focus-pulse.js';
 
 const THEMES = {
   kintsugi: {
@@ -1043,7 +1043,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (14)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (16)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1256,6 +1256,26 @@ class TsugiApp {
     // Check #14: Smart Clause Weaver Hint after valid carriage reordering (zero duplicates!)
     const hintAfterReorder = getNextWeaverHint([{ surface: '本' }, { surface: 'を' }], mockPuzzle);
     assert('Smart Weaver Hint (post-reorder)', hintAfterReorder.token?.surface === 'カフェ' && !hintAfterReorder.mismatch, `Next → ${hintAfterReorder.token?.surface}`);
+
+    // Check #15: Pulse Sweep fallback when < 4 seen words + persisted default scope
+    const freshPulse = createDefaultState();
+    freshPulse.activeIds = this.dictionary.slice(0, 12).map(w => w.id);
+    const sweepFallback = selectPulseWord(freshPulse, this.dictionary, 'sweep');
+    assert('Pulse Sweep fallback (<4 seen)', freshPulse.settings.pulsePoolScope === 'bench' && sweepFallback.fellBack === true && sweepFallback.effectiveScope === 'bench', 'Falls back to Bench');
+
+    // Check #16: Pulse Sweep weighted selection with >= 4 seen/graduated words
+    const sweepState = createDefaultState();
+    sweepState.activeIds = this.dictionary.slice(0, 12).map(w => w.id);
+    const seenSlice = this.dictionary.slice(0, 5);
+    for (const sw of seenSlice) {
+      const rec = createWordRecord(sw.id);
+      rec.graduated = true;
+      rec.axes.meaning.reps = 2;
+      rec.axes.meaning.s = 1.5;
+      sweepState.progress[sw.id] = rec;
+    }
+    const sweepPick = selectPulseWord(sweepState, this.dictionary, 'sweep', Date.now(), () => 0.42);
+    assert('Pulse Sweep weighted pool (>=4 seen)', !sweepPick.fellBack && sweepPick.effectiveScope === 'sweep' && seenSlice.some(w => w.id === sweepPick.word.id), `Picked #${sweepPick.word.rank} ${sweepPick.word.kanji}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

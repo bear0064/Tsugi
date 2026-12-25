@@ -86,6 +86,7 @@ export function createDefaultState() {
       showChoiceEmojis: false,
       pulseInput: 'quiz',
       pulseEarMode: false,
+      pulsePoolScope: 'bench',
       katakanaLane: true,
       sfxEnabled: true,
       speechRate: 1.0,

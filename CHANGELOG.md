@@ -2,6 +2,14 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.8] - 2026-12-25
+
+### Changed
+- **Persisted `Bench | Sweep` Pool Scope (`engine/store.js`, `modes/focus-pulse.js`):** Saved `pulsePoolScope` in `state.settings` so your Bench/Sweep preference survives tab switches and reloads.
+- **Strict-by-Default `Ear` Mode (`modes/focus-pulse.js`):** Turning `Ear` ON automatically switches Focus Pulse to `Recall` (zero multiple-choice elimination crutches), while still allowing manual `Quiz` mode with a 1-tap `try Recall` shortcut.
+- **Cleaner 2-Row Mobile Pulse Bar (`modes/focus-pulse.js`, `styles/theme.css`):** Split Pulse controls into two balanced compact rows (`.pulse-controls` / `.pulse-ctrl-row`) so toggles never crowd narrow phone screens.
+- **16-Point Automated Self-Test (`engine/app.js`, `modes/focus-pulse.js`):** Exported `selectPulseWord()` and added checks #15 and #16 verifying `Sweep` `<4`-word Bench fallback and `>=4`-word weighted selection.
+
 ## [0.1.0-beta.7] - 2026-12-25
 
 ### Fixed
