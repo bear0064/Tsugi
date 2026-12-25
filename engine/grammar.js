@@ -778,6 +778,19 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         bEnd: 'よ！'
       });
     } else if (thing && adj) {
+      const isDem = ['これ', 'それ', 'あれ', 'どれ'].includes(thing.kana);
+      const capMeaning = thing.meaning ? thing.meaning.charAt(0).toUpperCase() + thing.meaning.slice(1) : 'That';
+      const englishLine = isDem ? `${capMeaning} is ${adj.meaning}.` : `This ${thing.meaning} is ${adj.meaning}.`;
+      const openersList = isDem
+        ? [
+            { aPlain: 'それ、どう？', aPolite: 'それ は どう です か？', aEn: 'How is that?' },
+            { aPlain: '感想[かんそう] は どう？', aPolite: 'どう 思います[おもいます] か？', aEn: 'What do you think?' }
+          ]
+        : [
+            { aPlain: 'それ、どう？', aPolite: 'それ は どう です か？', aEn: 'How is that?' },
+            { aPlain: `この ${thing.kanji}[${thing.kana}]、気に入った[きにいった]？`, aPolite: `この ${thing.kanji}[${thing.kana}] は どう です か？`, aEn: `How do you like this ${thing.meaning}?` },
+            { aPlain: '感想[かんそう] は どう？', aPolite: 'どう 思います[おもいます] か？', aEn: 'What do you think?' }
+          ];
       templates.push({
         lesson: 8,
         engineWord: adj,
@@ -786,17 +799,13 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         post: [{ word: adj, surface: adj.kanji, kana: adj.kana, role: 'engine', gloss: adj.meaning }],
         answer: 'が',
         choices: ['が', 'を', 'に', 'で'],
-        english: `This ${thing.meaning} is ${adj.meaning}.`,
+        english: englishLine,
         explanation: `が links ${thing.kanji} straight to the self-powered い-adjective engine ${adj.kanji}.`,
         cars: [
           { kind: 'car', jp: `${thing.kanji} が`, kana: `${thing.kana}が`, gloss: `${thing.meaning} [subject]` },
           { kind: 'engine', jp: adj.kanji, kana: adj.kana, gloss: `is ${adj.meaning} [い-adj]` }
         ],
-        openers: [
-          { aPlain: 'それ、どう？', aPolite: 'それ は どう です か？', aEn: 'How is that?' },
-          { aPlain: `この ${thing.kanji}[${thing.kana}]、気に入った[きにいった]？`, aPolite: `この ${thing.kanji}[${thing.kana}] は どう です か？`, aEn: `How do you like this ${thing.meaning}?` },
-          { aPlain: '感想[かんそう] は どう？', aPolite: 'どう 思います[おもいます] か？', aEn: 'What do you think?' }
-        ],
+        openers: openersList,
         bEnd: 'ね！'
       });
     }

@@ -19,4 +19,4 @@ The background forgetting-curve and stability math in `engine/fsrs.js` is inspir
 - **Material Symbols Rounded** — Google Material Design Icons, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
 ## 4. Future Dictionary Packs (Planned)
-The starter 500-word frequency list (`data/freq-500.json`) is an original curated beginner dataset authored for Tsugi `v0.1.0-beta`. If future versions incorporate external lexical or kanji-decomposition datasets (such as **JMdict**, **KANJIDIC2**, or **RADKFILE** from the Electronic Dictionary Research and Development Group), their required **CC BY-SA 4.0** attribution notices will be added here and surfaced inside the application UI.
+The starter 500-word frequency list (`data/freq-500.json`) is an original curated beginner dataset authored for Tsugi `v0.1.0`. If future versions incorporate external lexical or kanji-decomposition datasets (such as **JMdict**, **KANJIDIC2**, or **RADKFILE** from the Electronic Dictionary Research and Development Group), their required **CC BY-SA 4.0** attribution notices will be added here and surfaced inside the application UI.

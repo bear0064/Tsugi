@@ -2,6 +2,20 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0] - 2026-12-25
+
+### Fixed
+- **BUG-01 · Zero Duplicate-Glyph Mora Tiles (`engine/kana.js`):** Removed the kanji `'一'` distractor from `CONFUSABLES['ー']` (which rendered as an identical second dash on katakana words like `スプーン`) and enforced strict `kana` + `hira` + `romaji` deduplication in `buildSoundTiles()` so identical tiles (`-`/`-`, `っ`/`っ`) never collide.
+- **BUG-02 · Circuit Pill Single-Line Truncation (`modes/snap-run.js`, `styles/theme.css`):** Added `.rail-word` nowrap ellipsis and pinned `.rail-rank` with `flex-shrink: 0` so Active 12 circuit chips never wrap mid-word (`スプー` / `ン`).
+- **BUG-03 · Demonstrative Gloss Guard (`engine/grammar.js`):** Fixed Template G demonstrative handling so `あれ` + `いい` renders cleanly as `"That over there is good."` instead of `"This that over there is good."`.
+- **BUG-04 · Yoon Pitch Contour Width (`engine/kana.js`, `styles/theme.css`):** Dynamically widens pitch grid columns (`--mora-step: 28px`) with `white-space: nowrap` whenever a word contains a 2-character yoon mora (e.g., `きょ` in `#26 今日`).
+- **BUG-05 · Friendly `TSUGI1:` Truncation Guard (`engine/store.js`):** Validates base64 length/charset and wraps decoding in a friendly error pointing to **Export JSON** instead of surfacing a raw `atob()` exception when chat apps clip long sync strings.
+- **BUG-06 · Release Hygiene & PWA Polish (`manifest.json`, `README.md`, `THIRD_PARTY_NOTICES.md`, `engine/version.js`, `sw.js`, `index.html`):** Cut clean `v0.1.0` SemVer + Service Worker cache key (`tsugi-jp-0.1.0`), added `"id": "./"` and `"any maskable"` icons to `manifest.json`, and synced docs to all 4 modes.
+
+### Added
+- **1-Tap Telemetry JSONL Snapshot (`engine/app.js`):** Added **Copy Telemetry JSONL** in Settings to copy a compact 1-line longitudinal snapshot (version, style/theme, mosaic counts, 4-axis balance, clauses built, solved lessons, and friction items) for external `$N=1$` tracking.
+- **26-Point Automated Self-Test (`engine/app.js`):** Added checks #23–#26 verifying Sound Decode glyph deduplication, yoon pitch width, demonstrative gloss clean-up, and truncated `TSUGI1:` error handling.
+
 ## [0.1.0-beta.11] - 2026-12-25
 
 ### Added

@@ -135,8 +135,8 @@ const CONFUSABLES = {
   'コ': ['ユ', 'ヨ', 'ニ'],
   'ユ': ['コ', 'ヨ', 'エ'],
   'っ': ['つ', 'う', 'く'],
-  'ッ': ['ツ', 'シ', 'ー'],
-  'ー': ['一', 'ッ', 'ン'],
+  'ッ': ['ツ', 'シ', 'ソ'],
+  'ー': ['ウ', 'ア', 'ン'],
 };
 
 const POOL_HIRA = ['あ','い','う','え','お','か','き','く','け','こ','さ','し','す','せ','そ','た','ち','つ','て','と','な','に','ぬ','ね','の','は','ひ','ふ','へ','ほ','ま','み','む','め','も','ら','り','る','れ','ろ','わ','ん'];
@@ -159,12 +159,23 @@ export function buildSoundTiles(rawKana, tileCount = 10) {
   const morae = parseMorae(rawKana);
   const isKata = /^[ァ-ヶー]+$/.test(rawKana);
   const byKey = new Map();
+  const seenRomaji = new Set();
+  const seenHira = new Set();
+
+  const tryAdd = (m) => {
+    if (!m || !m.kana) return false;
+    if (byKey.has(m.kana) || seenRomaji.has(m.romaji) || seenHira.has(m.hira)) return false;
+    byKey.set(m.kana, m);
+    seenRomaji.add(m.romaji);
+    seenHira.add(m.hira);
+    return true;
+  };
 
   for (const m of morae) {
-    if (!byKey.has(m.kana)) byKey.set(m.kana, m);
+    tryAdd(m);
   }
 
-  // Inject targeted lookalike distractors first
+  // Inject targeted lookalike distractors first (strictly distinct kana, hira & romaji glyphs)
   const lookalikes = [];
   for (const m of morae) {
     const list = CONFUSABLES[m.kana];
@@ -176,18 +187,14 @@ export function buildSoundTiles(rawKana, tileCount = 10) {
   }
   for (const c of shuffle(lookalikes)) {
     if (byKey.size >= tileCount) break;
-    const parsed = parseMorae(c)[0];
-    if (parsed && !byKey.has(parsed.kana)) byKey.set(parsed.kana, parsed);
+    tryAdd(parseMorae(c)[0]);
   }
 
   // Fill remaining slots from matching script pool
   const pool = shuffle(isKata ? POOL_KATA : POOL_HIRA);
   for (const c of pool) {
     if (byKey.size >= tileCount) break;
-    if (!byKey.has(c)) {
-      const parsed = parseMorae(c)[0];
-      if (parsed) byKey.set(parsed.kana, parsed);
-    }
+    tryAdd(parseMorae(c)[0]);
   }
 
   return shuffle([...byKey.values()]);
@@ -202,7 +209,8 @@ export function buildSoundTiles(rawKana, tileCount = 10) {
 export function renderPitchHTML(rawKana, pitch = 0) {
   const morae = parseMorae(rawKana);
   if (!morae.length) return '';
-  const step = 20;
+  const hasWideMora = morae.some(m => [...m.kana].length > 1);
+  const step = hasWideMora ? 28 : 22;
   const n = morae.length;
   const hasParticleTail = pitch === 0 || pitch === n;
   const totalSlots = n + (hasParticleTail ? 1 : 0);
@@ -233,7 +241,7 @@ export function renderPitchHTML(rawKana, pitch = 0) {
       : `<circle class="pitch-dot ${p.drop ? 'is-drop' : p.high ? 'is-high' : 'is-low'}" cx="${p.x}" cy="${p.y}" r="${p.drop ? 3 : 2.3}"></circle>`
   ).join('');
 
-  return `<span class="pitch-wrap" aria-label="Pitch accent ${pitch}" style="--mora-count:${totalSlots}">` +
+  return `<span class="pitch-wrap" aria-label="Pitch accent ${pitch}" style="--mora-count:${totalSlots};--mora-step:${step}px">` +
     `<svg class="pitch-svg" viewBox="0 0 ${w} 18" width="${w}" height="18" aria-hidden="true">` +
     `<path class="pitch-line" d="${d}"></path>${dots}` +
     `</svg>` +

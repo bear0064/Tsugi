@@ -350,8 +350,18 @@ export class Store {
     if (!trimmed.startsWith('TSUGI1:')) {
       throw new Error('Sync code must start with TSUGI1:');
     }
-    const jsonStr = base64ToUtf8(trimmed.slice(7));
-    const parsed = JSON.parse(jsonStr);
+    const rawB64 = trimmed.slice(7).replace(/\s+/g, '');
+    if (rawB64.length < 16 || rawB64.length % 4 === 1 || !/^[A-Za-z0-9+/=]+$/.test(rawB64)) {
+      throw new Error('Sync code looks truncated or incomplete — chat apps often clip long codes. Use Export JSON for full transfers.');
+    }
+    let parsed;
+    try {
+      const padded = rawB64.length % 4 === 0 ? rawB64 : rawB64 + '='.repeat(4 - (rawB64.length % 4));
+      const jsonStr = base64ToUtf8(padded);
+      parsed = JSON.parse(jsonStr);
+    } catch {
+      throw new Error('Sync code looks truncated or damaged — re-copy the full TSUGI1: string or transfer via Export JSON.');
+    }
     if (!parsed?.s || typeof parsed.s !== 'object' || !('progress' in parsed.s)) {
       throw new Error('Corrupted Tsugi sync code.');
     }

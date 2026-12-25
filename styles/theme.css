@@ -416,13 +416,22 @@ html, body {
   background: var(--surf);
   border: 1px solid var(--surf3);
   border-radius: var(--radius-md);
-  padding: 8px 10px;
+  padding: 8px 8px;
+  min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  font-size: 0.92rem;
+  gap: 5px;
+  font-size: 0.9rem;
   transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.rail-word {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rail-dot {
@@ -437,7 +446,7 @@ html, body {
 .rail-chip.is-focus .rail-dot { background: var(--pri); }
 .rail-chip.is-charged { border-color: rgba(89, 209, 155, 0.45); }
 .rail-chip.is-charged .rail-dot { background: var(--ok); }
-.rail-rank { font-size: 0.68rem; color: var(--muted); }
+.rail-rank { font-size: 0.68rem; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
 
 /* Stage Meta & Hero Word */
 .stage-meta {
@@ -1630,13 +1639,13 @@ html, body {
 
 .pitch-morae {
   display: grid;
-  grid-template-columns: repeat(var(--mora-count, 1), 20px);
+  grid-template-columns: repeat(var(--mora-count, 1), var(--mora-step, 22px));
   text-align: center;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 700;
 }
 
-.pitch-cell { display: inline-block; }
+.pitch-cell { display: inline-block; white-space: nowrap; }
 .pitch-cell.has-drop { color: var(--pri); }
 .pitch-cell.is-tail { color: var(--muted); opacity: 0.55; }
 

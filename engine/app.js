@@ -2,8 +2,8 @@ import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
 import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved } from './fsrs.js';
-import { parseMorae, renderPitchHTML, wordToRomaji } from './kana.js';
-import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
+import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
+import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver } from '../modes/clause-weaver.js';
@@ -1180,13 +1180,14 @@ class TsugiApp {
               <button class="btn-tonal" id="btn-import-json">Import JSON</button>
               <input type="file" id="import-json-file" accept=".json" hidden />
               <button class="btn-tonal" id="btn-export-anki">Export Anki CSV</button>
+              <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
             </div>
             <div id="sync-paste-box" class="add-subform" hidden>
               <textarea id="sync-code-input" class="text-area" rows="3" placeholder="Paste TSUGI1:... code from your other device"></textarea>
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (22)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (26)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1302,6 +1303,30 @@ class TsugiApp {
       });
       body.querySelector('#btn-export-anki')?.addEventListener('click', () => {
         this.downloadFile(`tsugi-anki-${APP_VERSION}.csv`, store.exportAnkiCSV(this.state, this.dictionary), 'text/csv;charset=utf-8');
+      });
+      body.querySelector('#btn-copy-snapshot')?.addEventListener('click', async () => {
+        const diag = getProgressDiagnostics(this.state, this.dictionary);
+        const snap = {
+          ts: new Date().toISOString(),
+          ver: APP_VERSION,
+          uiStyle: this.state.settings.uiStyle || 'editorial',
+          theme: this.state.settings.theme,
+          graduated: diag.counts.graduated,
+          active: diag.counts.active,
+          seen: diag.counts.seen,
+          rusty: diag.counts.rusty,
+          axes: diag.axisBalance,
+          clausesBuilt: this.state.clausesBuilt || 0,
+          solvedLessons: Object.keys(this.state.solvedLessons || {}).length,
+          friction: diag.leeches.map(l => ({ id: l.word.id, jp: l.word.kanji, lapses: l.lapses, ms: Math.round(l.meanMs || 0) }))
+        };
+        const line = JSON.stringify(snap);
+        try {
+          await navigator.clipboard.writeText(line);
+          this.toast('Telemetry JSONL snapshot copied!');
+        } catch {
+          window.prompt('Copy Telemetry JSONL line:', line);
+        }
       });
       body.querySelector('#btn-self-test')?.addEventListener('click', () => {
         const log = body.querySelector('#self-test-log');
@@ -1476,6 +1501,37 @@ class TsugiApp {
       }
     }
     assert('Unspaced Slicer 15x boundary math', slicerOk, '15/15 exact cuts');
+
+    // Check #23: Sound Decode tile deduplication (zero duplicate kana/romaji/kanji '一' on スプーン & コップ)
+    const spoonTiles = buildSoundTiles('スプーン', 10);
+    const cupTiles = buildSoundTiles('コップ', 10);
+    const tilesUnique = (arr) => new Set(arr.map(t => t.kana)).size === arr.length && new Set(arr.map(t => t.romaji)).size === arr.length && arr.every(t => t.kana !== '一');
+    assert('Sound Decode zero duplicate glyphs', tilesUnique(spoonTiles) && tilesUnique(cupTiles), `スプーン:${spoonTiles.length} · コップ:${cupTiles.length}`);
+
+    // Check #24: Yoon pitch contour width prevents wrap on きょう
+    const kyouPitch = renderPitchHTML('きょう', 1);
+    assert('Yoon pitch contour wide step', kyouPitch.includes('--mora-step:28px') && kyouPitch.includes('きょ'), 'きょう → 28px step');
+
+    // Check #25: Demonstrative gloss guard (never "This that over there...")
+    const areW = this.dictionary.find(w => w.kana === 'あれ');
+    const iiW = this.dictionary.find(w => w.kana === 'いい');
+    let demClean = true;
+    if (areW && iiW) {
+      for (let i = 0; i < 12; i++) {
+        const cl = buildClauseFromWords([areW, iiW], [areW, iiW], this.dictionary);
+        if (/^This (this|that)/i.test(cl.english || '')) { demClean = false; break; }
+      }
+    }
+    assert('Demonstrative gloss guard', demClean, 'No "This that..." duplication');
+
+    // Check #26: Truncated TSUGI1 import returns friendly recovery message
+    let truncMsg = '';
+    try {
+      store.importSyncCode('TSUGI1:eyJ2IjoxLCJzIjp7InByb2dyZXNzIjp7ImF');
+    } catch (e) {
+      truncMsg = e.message || '';
+    }
+    assert('Truncated TSUGI1 friendly guard', /truncated|Export JSON/i.test(truncMsg) && !/atob/i.test(truncMsg), 'Friendly Export JSON hint');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

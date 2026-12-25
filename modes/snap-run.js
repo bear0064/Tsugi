@@ -293,7 +293,7 @@ export function mountSnapRun(container, ctx) {
           return `
             <div class="rail-chip ${st}">
               <span class="rail-dot"></span>
-              <span class="jp-font">${hideRailWord ? '???' : w.kanji}</span>
+              <span class="rail-word jp-font">${hideRailWord ? '???' : w.kanji}</span>
               <span class="rail-rank">#${w.rank}</span>
             </div>
           `;
