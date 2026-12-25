@@ -2,6 +2,13 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.0-beta.6] - 2026-12-25
+
+### Changed
+- **Focus Pulse `Bench | Sweep` Pool Toggle (`modes/focus-pulse.js`):** Keeps Snap & Run and Clause Weaver locked to the Active 12 while letting Focus Pulse optionally blend seen/graduated words for breadth.
+- **Honest `Ear` Controls (`modes/focus-pulse.js`):** Surfaces both `kanji · kana` on `peek script` and a 1-tap `try Recall` shortcut during `Ear` + `Quiz` rounds.
+- **Home Readout Polish (`engine/app.js`):** Relabels `Frontier` to `Max Rank` with a tooltip and gives the coverage bar a cleaner minimum visible fill once words graduate.
+
 ## [0.1.0-beta.5] - 2026-12-24
 
 ### Fixed

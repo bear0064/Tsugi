@@ -1,4 +1,4 @@
-import { buildSessionPool, shouldShowKanji, recordAttempt } from '../engine/fsrs.js';
+import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability } from '../engine/fsrs.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -22,6 +22,7 @@ export function mountFocusPulse(container, ctx) {
   let cleared = 0;
   let streak = 0;
   let paused = false;
+  let poolScope = 'bench'; // 'bench' | 'sweep'
 
   const RADIUS = 82;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -33,13 +34,40 @@ export function mountFocusPulse(container, ctx) {
   function nextCard() {
     stopLoop();
     paused = false;
-    const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
-    const ranked = shuffle(pool).sort((a, b) => {
-      const am = ctx.state.recentMisses.includes(a.id) ? -1 : 0;
-      const bm = ctx.state.recentMisses.includes(b.id) ? -1 : 0;
-      return am - bm;
-    });
-    const word = ranked[0] || ctx.dictionary[0];
+    let pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
+    let word = null;
+    if (poolScope === 'sweep') {
+      const now = Date.now();
+      const seen = ctx.dictionary.filter(w => {
+        const r = ctx.state.progress[w.id];
+        return r && (r.graduated || Object.values(r.axes || {}).some(a => (a?.reps || 0) > 0));
+      });
+      if (seen.length >= 4) {
+        const weighted = seen.map(w => {
+          const r = ctx.state.progress[w.id];
+          const minR = Math.min(
+            retrievability(r?.axes?.meaning, now) || 0.5,
+            retrievability(r?.axes?.sound, now) || 0.5
+          );
+          return { word: w, weight: r?.graduated ? (1.35 - minR) : 0.9 };
+        });
+        const totalW = weighted.reduce((acc, x) => acc + x.weight, 0);
+        let pickR = Math.random() * totalW;
+        word = weighted[weighted.length - 1].word;
+        for (const item of weighted) {
+          pickR -= item.weight;
+          if (pickR <= 0) { word = item.word; break; }
+        }
+      }
+    }
+    if (!word) {
+      const ranked = shuffle(pool).sort((a, b) => {
+        const am = ctx.state.recentMisses.includes(a.id) ? -1 : 0;
+        const bm = ctx.state.recentMisses.includes(b.id) ? -1 : 0;
+        return am - bm;
+      });
+      word = ranked[0] || ctx.dictionary[0];
+    }
     const rec = ctx.state.progress[word.id];
     const showKanji = shouldShowKanji(word, rec, ctx.state.settings.scriptMode);
     const distractors = pickSamePosDistractors(word, ctx.dictionary, 3);
@@ -330,6 +358,10 @@ export function mountFocusPulse(container, ctx) {
             <span class="material-symbols-rounded">${isEar ? 'headphones' : 'visibility'}</span>
             <span>${isEar ? 'Ear' : 'Text'}</span>
           </button>
+          <div class="pace-group" role="group" aria-label="Pool scope">
+            <button class="pace-btn ${poolScope === 'bench' ? 'is-active' : ''}" data-scope="bench">Bench</button>
+            <button class="pace-btn ${poolScope === 'sweep' ? 'is-active' : ''}" data-scope="sweep">Sweep</button>
+          </div>
         </div>
         <div class="row-gap">
           <div class="pace-group" role="group" aria-label="Pulse pace">
@@ -357,18 +389,19 @@ export function mountFocusPulse(container, ctx) {
           <button class="pulse-core jp-font" id="fp-core-btn" title="${hideTextInRing ? 'Tap to replay audio' : 'Tap to peek reading & bricks'}">
             ${hideTextInRing ? `
               <span class="material-symbols-rounded ear-pulse-icon">graphic_eq</span>
-              <span class="ear-sub">Tap to replay</span>
+              <span class="ear-sub">Tap to replay · ${poolScope === 'sweep' ? 'Sweep' : 'Bench'}</span>
               <span class="pulse-timer" id="fp-seconds">${paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
             ` : `
-              ${card.peeked && hasKanjiPeek ? `<span class="peek-furi">${w.kana}</span>` : ''}
-              <span class="pulse-word">${displayWord}</span>
+              ${(card.peeked && hasKanjiPeek) || (card.earMode && card.earRevealed && w.kanji !== w.kana) ? `<span class="peek-furi">${w.kana}</span>` : ''}
+              <span class="pulse-word">${card.earMode && card.earRevealed ? w.kanji : displayWord}</span>
               <span class="pulse-timer" id="fp-seconds">${card.recallRevealed ? 'REVEALED' : paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
             `}
           </button>
         </div>
         <div class="pulse-submeta">
-          <span>#${w.rank} · Streak ${streak} · ${cleared} cleared</span>
-          ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek text</button>` : (hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
+          <span>#${w.rank} · ${poolScope === 'sweep' ? 'Sweep' : 'Bench'} · Streak ${streak} · ${cleared} cleared</span>
+          ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek script</button>` : (hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
+          ${card.earMode && !isRecall && !card.resolved ? ` · <button type="button" class="inline-link-btn" id="fp-try-recall">try Recall</button>` : ''}
         </div>
         ${card.peeked && hasKanjiPeek && !card.resolved && !card.recallRevealed ? `
           <div class="peek-bricks-strip compact">
@@ -394,6 +427,20 @@ export function mountFocusPulse(container, ctx) {
       ctx.state.settings.pulseEarMode = !ctx.state.settings.pulseEarMode;
       ctx.saveState();
       nextCard();
+    });
+
+    container.querySelectorAll('[data-scope]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        poolScope = btn.dataset.scope;
+        ctx.toast(poolScope === 'sweep' ? 'Sweep ON: blending seen & graduated words.' : 'Bench ON: Active 12 core loop.');
+        nextCard();
+      });
+    });
+
+    container.querySelector('#fp-try-recall')?.addEventListener('click', () => {
+      ctx.state.settings.pulseInput = 'recall';
+      ctx.saveState();
+      render();
     });
 
     container.querySelectorAll('.pace-btn[data-sec]').forEach(btn => {

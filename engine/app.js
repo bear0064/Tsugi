@@ -278,14 +278,14 @@ class TsugiApp {
           </div>
         </div>
 
-        <div class="cov-bar-wrap">
-          <div class="cov-bar-fill" style="width:${Math.max(2, cov.pct)}%"></div>
+        <div class="cov-bar-wrap" title="${cov.graduated} of ${cov.total} graduated (${cov.pct}%)">
+          <div class="cov-bar-fill" style="width:${cov.graduated === 0 ? 0 : Math.max(5, cov.pct)}%"></div>
         </div>
 
         <div class="stat-strip">
-          <div class="stat-cell">
+          <div class="stat-cell" title="Highest rank reached in your rotation (not a mastery score)">
             <strong>#${cov.maxRank}</strong>
-            <span>Frontier</span>
+            <span>Max Rank</span>
           </div>
           <div class="stat-cell">
             <strong>${this.state.clausesBuilt}</strong>
