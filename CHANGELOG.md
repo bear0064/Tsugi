@@ -2,6 +2,12 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-25
+
+### Fixed
+- **Clause Weaver Repetitive `見る` Loop (`BUG-08`, `modes/clause-weaver.js`):** Added `buildWeaverPool()` (blending Active 12 with up to 8 rotating already-graduated verb/noun/adjective anchors) and `selectDiverseWeaverPuzzle()` (6-clause anti-repeat ring buffer + back-to-back Engine verb suppression while preferring clauses containing an Active 12 word). Eliminates repetitive `[Subject] が [Item] を 見る` runs when Active 12 is heavy on katakana objects, without altering FSRS math.
+- **32-Point Automated Self-Test (`engine/app.js`):** Added check #32 verifying graduated anchor blending and anti-repeat Engine filtering.
+
 ## [0.1.5] - 2026-12-25
 
 ### Fixed

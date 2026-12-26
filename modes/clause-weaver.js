@@ -98,6 +98,88 @@ export function resolveWeaverCredit({ hintsUsed = 0, cueUsed = false, revealed =
   };
 }
 
+function shuffleCopy(arr) {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/**
+ * Blends the Active 12 session pool with a small rotating slice of already-graduated
+ * structural anchors (verbs, nouns/places, adjectives) so Clause Weaver keeps rich
+ * particle/template variety even when Active 12 is heavy on katakana objects.
+ */
+export function buildWeaverPool(state, dictionary, maxAnchors = 8) {
+  const basePool = buildSessionPool(state, dictionary, 12);
+  const baseIds = new Set(basePool.map(w => w.id));
+  const graduated = (dictionary || []).filter(w => state?.progress?.[w.id]?.graduated && !baseIds.has(w.id));
+  if (!graduated.length || maxAnchors <= 0) return basePool;
+
+  const isVerb = (w) => w.pos === 'ichidan' || w.pos === 'godan' || w.pos === 'irregular';
+  const isAdj = (w) => w.pos === 'i_adj' || w.pos === 'na_adj';
+
+  const picked = [];
+  const pickedIds = new Set();
+  const take = (list, limit) => {
+    for (const w of shuffleCopy(list)) {
+      if (picked.length >= maxAnchors || limit <= 0) break;
+      if (!pickedIds.has(w.id)) {
+        picked.push(w);
+        pickedIds.add(w.id);
+        limit -= 1;
+      }
+    }
+  };
+
+  take(graduated.filter(isVerb), 3);
+  take(graduated.filter(w => w.pos === 'noun'), 3);
+  take(graduated.filter(isAdj), 2);
+  if (picked.length < maxAnchors) {
+    take(graduated, maxAnchors - picked.length);
+  }
+  return [...basePool, ...picked];
+}
+
+function getPuzzleEngineSurface(puzzle) {
+  if (!puzzle?.tokens?.length) return '';
+  const eng = puzzle.tokens.find(t => t.role === 'engine') || puzzle.tokens[puzzle.tokens.length - 1];
+  return eng?.surface || '';
+}
+
+/**
+ * Re-rolls Clause Weaver generation to avoid repeating recent clauses or repeating
+ * the same sentence Engine (e.g. 見る) back-to-back, while preferring clauses that
+ * include at least one Active 12 word.
+ */
+export function selectDiverseWeaverPuzzle(buildFn, { recentClauses = [], lastEngine = '', activeIds = new Set(), maxAttempts = 12 } = {}) {
+  const recentSet = new Set(recentClauses);
+  const activeSet = activeIds instanceof Set ? activeIds : new Set(activeIds || []);
+  let best = null;
+  let bestScore = -1;
+
+  const attempts = Math.max(1, maxAttempts);
+  for (let i = 0; i < attempts; i++) {
+    const cand = buildFn();
+    if (!cand) continue;
+    const key = cand.fullJp || (cand.expectedSequence || []).join(' ');
+    const engSurf = getPuzzleEngineSurface(cand);
+    const isFreshClause = !recentSet.has(key);
+    const isFreshEngine = !lastEngine || !engSurf || engSurf !== lastEngine;
+    const hasActiveWord = activeSet.size === 0 || (cand.tokens || []).some(t => t.word && activeSet.has(t.word.id));
+
+    const score = (isFreshClause ? 4 : 0) + (isFreshEngine ? 2 : 0) + (hasActiveWord ? 1 : 0);
+    if (score > bestScore) {
+      best = cand;
+      bestScore = score;
+    }
+    if (score === 7) break;
+  }
+  return best;
+}
+
 export function mountClauseWeaver(container, ctx) {
   let destroyed = false;
   let puzzle = null;
@@ -114,6 +196,8 @@ export function mountClauseWeaver(container, ctx) {
   let startTs = 0;
   let solvedCount = 0;
   let showGlosses = false;
+  let recentClauses = [];
+  let lastEngine = '';
 
   function clearCue() {
     cueText = '';
@@ -122,8 +206,19 @@ export function mountClauseWeaver(container, ctx) {
   }
 
   function nextPuzzle() {
-    const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
-    puzzle = buildWeaverPuzzle(pool, ctx.dictionary);
+    const pool = buildWeaverPool(ctx.state, ctx.dictionary, 8);
+    const activeSet = new Set(ctx.state.activeIds || []);
+    puzzle = selectDiverseWeaverPuzzle(() => buildWeaverPuzzle(pool, ctx.dictionary), {
+      recentClauses,
+      lastEngine,
+      activeIds: activeSet,
+      maxAttempts: 12
+    });
+    if (puzzle) {
+      const key = puzzle.fullJp || (puzzle.expectedSequence || []).join(' ');
+      recentClauses = [...recentClauses.filter(k => k !== key), key].slice(-6);
+      lastEngine = getPuzzleEngineSurface(puzzle);
+    }
     placed = [];
     solved = false;
     revealed = false;

@@ -6,7 +6,7 @@ import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './ka
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
-import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit } from '../modes/clause-weaver.js';
+import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
 import { mountFocusPulse, selectPulseWord } from '../modes/focus-pulse.js';
 import { mountJoineryLab } from '../modes/joinery-lab.js';
 
@@ -1470,7 +1470,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (31)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (32)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1887,6 +1887,32 @@ class TsugiApp {
       cwAssisted.mode === 'assisted' && cwAssisted.peeked === true && cwAssisted.unassistedLesson === false &&
       cwRevealed.mode === 'revealed' && !cwRevealed.creditPositive && !cwRevealed.incrementClauses && !cwRevealed.recordLesson && cwRevealed.logRevealLapse;
     assert('Weaver anti-abuse hint cue & credit cap', cwAntiAbuseOk, 'Cue → 1-tile Hard cap → 0-credit Reveal');
+
+    // Check #32: Clause Weaver graduated anchor blend & anti-repeat filter (BUG-08)
+    const blendState = createDefaultState();
+    blendState.activeIds = this.dictionary.slice(12, 24).map(w => w.id);
+    for (const gw of this.dictionary.slice(0, 10)) {
+      const gRec = createWordRecord(gw.id);
+      gRec.graduated = true;
+      gRec.axes.meaning.reps = 3;
+      gRec.axes.meaning.s = 5;
+      blendState.progress[gw.id] = gRec;
+    }
+    const blendedPool = buildWeaverPool(blendState, this.dictionary, 6);
+    const mockSeq = [
+      { fullJp: '私 が タオル を 見る', tokens: [{ word: this.dictionary[12], surface: 'タオル', role: 'car' }, { surface: '見る', role: 'engine' }] },
+      { fullJp: '友達 が スプーン を 見る', tokens: [{ word: this.dictionary[12], surface: 'スプーン', role: 'car' }, { surface: '見る', role: 'engine' }] },
+      { fullJp: 'カフェ で 本 を 読む', tokens: [{ word: this.dictionary[12], surface: '本', role: 'car' }, { surface: '読む', role: 'engine' }] }
+    ];
+    let seqIdx = 0;
+    const pickedDiverse = selectDiverseWeaverPuzzle(() => mockSeq[seqIdx++ % mockSeq.length], {
+      recentClauses: ['私 が タオル を 見る'],
+      lastEngine: '見る',
+      activeIds: new Set(blendState.activeIds),
+      maxAttempts: 3
+    });
+    const diverseOk = blendedPool.length > 12 && blendedPool.length <= 18 && pickedDiverse?.fullJp === 'カフェ で 本 を 読む';
+    assert('Weaver anchor blend & anti-repeat filter', diverseOk, `pool:${blendedPool.length} · avoided 見る repeat`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
