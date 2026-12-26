@@ -317,3 +317,68 @@ export function recordLessonSolved(state, lessonNum, unassisted = true) {
   state.solvedLessons[key] = next;
   return next;
 }
+
+/**
+ * Builds a compact, 1-line JSONL longitudinal telemetry snapshot for N=1 analysis.
+ * Strictly read-only: computes volume denominators (reps per axis), global totalLapses,
+ * bench baseline speed (medianMs), and axisSpread without altering FSRS state.
+ */
+export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.1', now = Date.now()) {
+  const diag = getProgressDiagnostics(state, dictionary, now);
+  const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
+  let totalLapses = 0;
+
+  for (const rec of Object.values(state.progress || {})) {
+    for (const ax of AXES) {
+      const a = rec?.axes?.[ax];
+      if (!a) continue;
+      reps[ax] += a.reps || 0;
+      totalLapses += a.lapses || 0;
+    }
+  }
+
+  // Median response time (ms) across Active 12 words that have recorded latency
+  const activeMs = (state.activeIds || [])
+    .map(id => {
+      const r = state.progress?.[id];
+      const vals = AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+    })
+    .filter(v => v > 0)
+    .sort((a, b) => a - b);
+
+  let medianMs = 0;
+  if (activeMs.length) {
+    const mid = Math.floor(activeMs.length / 2);
+    medianMs = Math.round(
+      activeMs.length % 2 === 1 ? activeMs[mid] : (activeMs[mid - 1] + activeMs[mid]) / 2
+    );
+  }
+
+  const axisVals = AXES.map(ax => diag.axisBalance[ax] || 0);
+  const axisSpread = Math.max(...axisVals) - Math.min(...axisVals);
+
+  return {
+    ts: new Date(now).toISOString(),
+    ver: appVersion,
+    uiStyle: state.settings?.uiStyle || 'editorial',
+    theme: state.settings?.theme || 'kintsugi',
+    graduated: diag.counts.graduated,
+    active: diag.counts.active,
+    seen: diag.counts.seen,
+    rusty: diag.counts.rusty,
+    axes: diag.axisBalance,
+    axisSpread,
+    reps,
+    totalLapses,
+    medianMs,
+    clausesBuilt: state.clausesBuilt || 0,
+    solvedLessons: Object.keys(state.solvedLessons || {}).length,
+    friction: diag.leeches.map(l => ({
+      id: l.word.id,
+      jp: l.word.kanji,
+      lapses: l.lapses,
+      ms: Math.round(l.meanMs || 0)
+    }))
+  };
+}

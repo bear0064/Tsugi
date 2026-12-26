@@ -2,6 +2,12 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-25
+
+### Added
+- **Tightened Telemetry JSONL Snapshot (`engine/fsrs.js`, `engine/app.js`):** Extracted pure read-only `buildTelemetrySnapshot()` adding cumulative `reps` per axis (volume denominator), global `totalLapses`, Active 12 `medianMs` (bench baseline speed), and `axisSpread` (`max - min`) to the 1-tap **Copy Telemetry JSONL** output—zero changes to FSRS math or UI so the Week-1 control stays pure.
+- **27-Point Automated Self-Test (`engine/app.js`):** Added check #27 verifying `buildTelemetrySnapshot()` math (`reps`, `totalLapses`, `medianMs`, and `axisSpread`).
+
 ## [0.1.0] - 2026-12-25
 
 ### Fixed

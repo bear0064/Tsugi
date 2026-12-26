@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, buildTelemetrySnapshot } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -1187,7 +1187,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (26)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (27)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1305,21 +1305,7 @@ class TsugiApp {
         this.downloadFile(`tsugi-anki-${APP_VERSION}.csv`, store.exportAnkiCSV(this.state, this.dictionary), 'text/csv;charset=utf-8');
       });
       body.querySelector('#btn-copy-snapshot')?.addEventListener('click', async () => {
-        const diag = getProgressDiagnostics(this.state, this.dictionary);
-        const snap = {
-          ts: new Date().toISOString(),
-          ver: APP_VERSION,
-          uiStyle: this.state.settings.uiStyle || 'editorial',
-          theme: this.state.settings.theme,
-          graduated: diag.counts.graduated,
-          active: diag.counts.active,
-          seen: diag.counts.seen,
-          rusty: diag.counts.rusty,
-          axes: diag.axisBalance,
-          clausesBuilt: this.state.clausesBuilt || 0,
-          solvedLessons: Object.keys(this.state.solvedLessons || {}).length,
-          friction: diag.leeches.map(l => ({ id: l.word.id, jp: l.word.kanji, lapses: l.lapses, ms: Math.round(l.meanMs || 0) }))
-        };
+        const snap = buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION);
         const line = JSON.stringify(snap);
         try {
           await navigator.clipboard.writeText(line);
@@ -1532,6 +1518,23 @@ class TsugiApp {
       truncMsg = e.message || '';
     }
     assert('Truncated TSUGI1 friendly guard', /truncated|Export JSON/i.test(truncMsg) && !/atob/i.test(truncMsg), 'Friendly Export JSON hint');
+
+    // Check #27: Telemetry JSONL snapshot (reps, totalLapses, medianMs, axisSpread)
+    const telState = createDefaultState();
+    telState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    const r0 = createWordRecord(telState.activeIds[0]);
+    r0.axes.sound = { s: 1.8, d: 5, reps: 2, lapses: 1, last: Date.now(), avgMs: 2000 };
+    const r1 = createWordRecord(telState.activeIds[1]);
+    r1.axes.meaning = { s: 0.9, d: 5, reps: 1, lapses: 0, last: Date.now(), avgMs: 4000 };
+    const r2 = createWordRecord(telState.activeIds[2]);
+    r2.axes.kanji = { s: 0.9, d: 5, reps: 3, lapses: 2, last: Date.now(), avgMs: 9000 };
+    telState.progress[telState.activeIds[0]] = r0;
+    telState.progress[telState.activeIds[1]] = r1;
+    telState.progress[telState.activeIds[2]] = r2;
+    const telSnap = buildTelemetrySnapshot(telState, this.dictionary, APP_VERSION);
+    const telOk = telSnap.reps.sound === 2 && telSnap.reps.meaning === 1 && telSnap.reps.kanji === 3 &&
+      telSnap.totalLapses === 3 && telSnap.medianMs === 4000 && typeof telSnap.axisSpread === 'number';
+    assert('Telemetry JSONL stats (reps/lapses/medianMs)', telOk, `reps:${telSnap.reps.sound}/${telSnap.reps.meaning}/${telSnap.reps.kanji} · med:${telSnap.medianMs}ms · lapses:${telSnap.totalLapses}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
