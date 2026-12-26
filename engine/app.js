@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, buildTelemetrySnapshot, recordDailySnapshot } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, computeSessionReceipt } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -44,6 +44,10 @@ class TsugiApp {
     this.drawerTab = 'active';
     this.toastTimer = null;
     this.lastNudgeClear = 0;
+    this.knownGraduatedIds = new Set();
+    this.knownActiveIds = new Set();
+    this.sessionTracker = null;
+    this.lastReceipt = null;
   }
 
   async init() {
@@ -74,6 +78,7 @@ class TsugiApp {
     audio.rate = this.state.settings.speechRate || 1.0;
 
     document.getElementById('version-badge').textContent = `v${APP_VERSION}`;
+    this.syncBenchTrackers();
     await this.saveState();
     this.setMode('home');
   }
@@ -145,7 +150,62 @@ class TsugiApp {
     if (metaTheme) metaTheme.setAttribute('content', pal.bg);
   }
 
+  syncBenchTrackers() {
+    const gradIds = Object.entries(this.state.progress || {})
+      .filter(([, rec]) => rec?.graduated)
+      .map(([id]) => id);
+    this.knownGraduatedIds = new Set(gradIds);
+    this.knownActiveIds = new Set(this.state.activeIds || []);
+  }
+
+  detectLiveGraduations() {
+    if (!this.dictionary?.length) return;
+    const currentGradIds = new Set(
+      Object.entries(this.state.progress || {})
+        .filter(([, rec]) => rec?.graduated)
+        .map(([id]) => id)
+    );
+    const currentActiveIds = new Set(this.state.activeIds || []);
+
+    const newlyGraduated = [];
+    for (const id of currentGradIds) {
+      if (!this.knownGraduatedIds.has(id)) {
+        const w = this.dictionary.find(item => item.id === id);
+        if (w) newlyGraduated.push(w);
+      }
+    }
+
+    const newlyActive = [];
+    for (const id of currentActiveIds) {
+      if (!this.knownActiveIds.has(id)) {
+        const w = this.dictionary.find(item => item.id === id);
+        if (w) newlyActive.push(w);
+      }
+    }
+
+    this.knownGraduatedIds = currentGradIds;
+    this.knownActiveIds = currentActiveIds;
+
+    if (!newlyGraduated.length) return;
+
+    if (this.sessionTracker) {
+      for (const gw of newlyGraduated) {
+        if (!this.sessionTracker.graduatedWords.some(item => item.id === gw.id)) {
+          this.sessionTracker.graduatedWords.push({ id: gw.id, kanji: gw.kanji, rank: gw.rank });
+        }
+      }
+    }
+
+    const incoming = newlyActive[0];
+    const incomingText = incoming ? ` → #${incoming.rank} ${incoming.kanji} joined Active 12` : '';
+    const msg = newlyGraduated.length === 1
+      ? `Mastered: ${newlyGraduated[0].kanji} (#${newlyGraduated[0].rank})${incomingText}`
+      : `Mastered ${newlyGraduated.length} words (${newlyGraduated.slice(0, 2).map(w => w.kanji).join(' · ')})${incomingText}`;
+    this.toast(msg, 4400);
+  }
+
   async saveState() {
+    this.detectLiveGraduations();
     if (this.dictionary?.length) {
       recordDailySnapshot(this.state, this.dictionary, APP_VERSION);
     }
@@ -176,13 +236,13 @@ class TsugiApp {
     );
   }
 
-  toast(msg) {
+  toast(msg, durationMs = 3100) {
     const el = document.getElementById('toast');
     if (!el) return;
     el.textContent = msg;
     el.classList.add('is-visible');
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => el.classList.remove('is-visible'), 3100);
+    this.toastTimer = setTimeout(() => el.classList.remove('is-visible'), durationMs);
   }
 
   bindShellEvents() {
@@ -234,10 +294,35 @@ class TsugiApp {
   }
 
   setMode(mode) {
+    const prevMode = this.currentMode;
     if (this.activeMount && typeof this.activeMount.destroy === 'function') {
       this.activeMount.destroy();
       this.activeMount = null;
     }
+
+    if (mode === 'home' && prevMode !== 'home' && this.sessionTracker && this.dictionary?.length) {
+      const endSnap = buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION);
+      const durationSec = Math.max(1, Math.round((Date.now() - this.sessionTracker.startedAt) / 1000));
+      const rcpt = computeSessionReceipt(this.sessionTracker.startSnap, endSnap, {
+        modes: [...this.sessionTracker.modes],
+        graduatedWords: this.sessionTracker.graduatedWords,
+        durationSec
+      });
+      if (rcpt) this.lastReceipt = rcpt;
+      this.sessionTracker = null;
+    } else if (mode !== 'home' && this.dictionary?.length) {
+      if (!this.sessionTracker) {
+        this.sessionTracker = {
+          startSnap: buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION),
+          modes: new Set([mode]),
+          startedAt: Date.now(),
+          graduatedWords: []
+        };
+      } else {
+        this.sessionTracker.modes.add(mode);
+      }
+    }
+
     this.currentMode = mode;
     document.querySelectorAll('.nav-btn').forEach(b => {
       b.classList.toggle('is-active', b.dataset.mode === mode);
@@ -275,11 +360,63 @@ class TsugiApp {
   renderHome(stage) {
     const cov = getFrequencyCoverage(this.state, this.dictionary);
     const bands = getBandCoverage(this.state, this.dictionary);
+    const nudge = getWeakestAxisNudge(this.state, this.dictionary);
     const activeWords = this.state.activeIds
       .map(id => this.dictionary.find(w => w.id === id))
       .filter(Boolean);
 
+    const modeNames = { snap: 'Snap', weaver: 'Weaver', pulse: 'Pulse', lab: 'Lab' };
+    const rcpt = this.lastReceipt;
+    const receiptHTML = rcpt ? `
+      <section class="receipt-card fade-in" id="session-receipt">
+        <div class="receipt-head">
+          <div>
+            <div class="receipt-kicker">Session Receipt · ${rcpt.modes.map(m => modeNames[m] || m).join(' + ')}</div>
+            <div class="receipt-metrics">
+              <strong>${rcpt.attemptsDelta} reps</strong>
+              <span>·</span>
+              <span class="${rcpt.burstAccuracy >= 85 ? 'is-ok' : ''}">${rcpt.burstAccuracy}% acc</span>
+              ${rcpt.clausesDelta > 0 ? `<span>·</span><span>+${rcpt.clausesDelta} clause${rcpt.clausesDelta === 1 ? '' : 's'}</span>` : ''}
+              ${rcpt.gradDelta > 0 ? `<span>·</span><span class="is-ok">+${rcpt.gradDelta} mastered</span>` : ''}
+            </div>
+          </div>
+          <button type="button" class="receipt-close" id="btn-dismiss-receipt" aria-label="Dismiss session receipt">
+            <span class="material-symbols-rounded">close</span>
+          </button>
+        </div>
+        ${rcpt.axesMoved.length ? `
+          <div class="receipt-chips">
+            ${rcpt.axesMoved.map(ax => {
+              const sTxt = ax.stabDelta !== 0 ? ` (${ax.stabDelta > 0 ? '+' : ''}${ax.stabDelta}%)` : '';
+              return `<span class="receipt-chip">${ax.label} +${ax.attempts}${sTxt}</span>`;
+            }).join('')}
+          </div>
+        ` : ''}
+        ${rcpt.graduatedWords.length ? `
+          <div class="receipt-grads">
+            Mastered: ${rcpt.graduatedWords.map(w => `<strong class="jp-font">${escapeHtml(w.kanji)}</strong> (#${w.rank})`).join(' · ')}
+          </div>
+        ` : ''}
+        <div class="receipt-foot">
+          <span class="muted">${rcpt.durationSec >= 60 ? `${Math.round(rcpt.durationSec / 60)}m burst` : `${rcpt.durationSec}s burst`}${rcpt.spreadDelta !== 0 ? ` · Spread ${rcpt.spreadDelta > 0 ? '+' : ''}${rcpt.spreadDelta}` : ''}</span>
+          <button type="button" class="receipt-link" id="btn-receipt-stats">Open Stats →</button>
+        </div>
+      </section>
+    ` : '';
+
+    const nudgePillFor = (modeKey) => {
+      if (!nudge) return '';
+      if (nudge.mode === modeKey) {
+        return `<span class="nudge-pill">${escapeHtml(nudge.pill)}</span>`;
+      }
+      if (nudge.secondaryMode === modeKey) {
+        return `<span class="nudge-pill is-sub">${escapeHtml(nudge.axisLabel)}</span>`;
+      }
+      return '';
+    };
+
     stage.innerHTML = `
+      ${receiptHTML}
       <section class="hero-card fade-in">
         <div class="hero-top">
           <div>
@@ -325,37 +462,37 @@ class TsugiApp {
       </section>
 
       <section class="mode-cards">
-        <button class="mode-card" data-go="snap">
+        <button class="mode-card ${nudge?.mode === 'snap' ? 'is-nudged' : ''}" data-go="snap">
           <div class="mode-icon"><span class="material-symbols-rounded">linear_scale</span></div>
           <div class="mode-copy">
-            <strong>Snap &amp; Run</strong>
+            <div class="mode-title-row"><strong>Snap &amp; Run</strong>${nudgePillFor('snap')}</div>
             <span>Charge &amp; Output → Couple clause → Read Plain/Polite</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
 
-        <button class="mode-card" data-go="weaver">
+        <button class="mode-card ${nudge?.mode === 'weaver' ? 'is-nudged' : ''}" data-go="weaver">
           <div class="mode-icon"><span class="material-symbols-rounded">dashboard_customize</span></div>
           <div class="mode-copy">
-            <strong>Clause Weaver</strong>
+            <div class="mode-title-row"><strong>Clause Weaver</strong>${nudgePillFor('weaver')}</div>
             <span>Flexible Japanese word-order &amp; は/が board builder</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
 
-        <button class="mode-card" data-go="pulse">
+        <button class="mode-card ${nudge?.mode === 'pulse' ? 'is-nudged' : ''}" data-go="pulse">
           <div class="mode-icon"><span class="material-symbols-rounded">radar</span></div>
           <div class="mode-copy">
-            <strong>Focus Pulse</strong>
+            <div class="mode-title-row"><strong>Focus Pulse</strong>${nudgePillFor('pulse')}</div>
             <span>Text or Ear-Only blind mode · Quiz or Zero-Choice Recall</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
 
-        <button class="mode-card" data-go="lab">
+        <button class="mode-card ${nudge?.mode === 'lab' ? 'is-nudged' : ''}" data-go="lab">
           <div class="mode-icon"><span class="material-symbols-rounded">science</span></div>
           <div class="mode-copy">
-            <strong>Joinery Lab</strong>
+            <div class="mode-title-row"><strong>Joinery Lab</strong>${nudgePillFor('lab')}</div>
             <span>Engine Shift verb-stem mutator · Unspaced Slicer drill</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
@@ -388,6 +525,13 @@ class TsugiApp {
       </section>
     `;
 
+    stage.querySelector('#btn-dismiss-receipt')?.addEventListener('click', () => {
+      this.lastReceipt = null;
+      stage.querySelector('#session-receipt')?.remove();
+    });
+    stage.querySelector('#btn-receipt-stats')?.addEventListener('click', () => {
+      this.openDrawer('stats');
+    });
     stage.querySelector('#home-launch-snap')?.addEventListener('click', () => {
       audio.unlock();
       audio.chime('tap');
@@ -1326,7 +1470,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (28)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (30)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1408,6 +1552,8 @@ class TsugiApp {
           this.rebuildDictionary();
           refillActiveBucket(this.state, this.dictionary);
           this.applyTheme();
+          this.syncBenchTrackers();
+          this.lastReceipt = null;
           await this.saveState();
           this.toast('Progress synced cleanly!');
           this.renderDrawer();
@@ -1433,6 +1579,8 @@ class TsugiApp {
           this.rebuildDictionary();
           refillActiveBucket(this.state, this.dictionary);
           this.applyTheme();
+          this.syncBenchTrackers();
+          this.lastReceipt = null;
           await this.saveState();
           this.toast('Backup restored cleanly.');
           this.renderDrawer();
@@ -1482,6 +1630,9 @@ class TsugiApp {
         this.state.settings = keepSettings;
         this.rebuildDictionary();
         refillActiveBucket(this.state, this.dictionary);
+        this.syncBenchTrackers();
+        this.lastReceipt = null;
+        this.sessionTracker = null;
         await this.saveState();
         this.toast('Progress reset cleanly to Rank #1–#12.');
         this.renderDrawer();
@@ -1686,6 +1837,42 @@ class TsugiApp {
     recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay2);
     const dsOk = dsState.dailySnapshots.length === 2 && dsState.dailySnapshots[0].day !== dsState.dailySnapshots[1].day;
     assert('Daily snapshot upsert & multi-day log', dsOk, `${dsState.dailySnapshots.length} distinct days logged`);
+
+    // Check #29: Weakest-Axis Mode Nudge (grammar -> weaver, kana skips kanji, balanced -> null)
+    const nudgeState = createDefaultState();
+    nudgeState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    const nRec0 = createWordRecord(nudgeState.activeIds[0]);
+    nRec0.axes.meaning = { s: 1.8, d: 5, reps: 5, lapses: 0, last: Date.now(), avgMs: 2500 };
+    nRec0.axes.sound = { s: 1.2, d: 5, reps: 4, lapses: 0, last: Date.now(), avgMs: 2500 };
+    nRec0.axes.kanji = { s: 1.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2500 };
+    nRec0.axes.grammar = { s: 0.2, d: 5, reps: 2, lapses: 2, last: Date.now(), avgMs: 4000 };
+    nudgeState.progress[nudgeState.activeIds[0]] = nRec0;
+    const nudgeRes = getWeakestAxisNudge(nudgeState, this.dictionary);
+    const balState = createDefaultState();
+    balState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    const balRes = getWeakestAxisNudge(balState, this.dictionary);
+    const nudgeOk = nudgeRes?.axis === 'grammar' && nudgeRes?.mode === 'weaver' && balRes === null;
+    assert('Weakest-axis mode nudge & balance guard', nudgeOk, nudgeRes ? `${nudgeRes.axis} → ${nudgeRes.mode} (spread ${nudgeRes.spread})` : 'failed');
+
+    // Check #30: Session Receipt delta & <3 attempt suppression
+    const rcptStart = {
+      graduated: 10, axisSpread: 50, totalReps: 100, totalLapses: 10, clausesBuilt: 5,
+      axes: { sound: 30, meaning: 60, kanji: 20, grammar: 10 },
+      reps: { sound: 25, meaning: 40, kanji: 20, grammar: 15 },
+      axisLapses: { sound: 2, meaning: 1, kanji: 1, grammar: 6 }
+    };
+    const rcptTiny = { ...rcptStart, totalReps: 102 };
+    const rcptEnd = {
+      graduated: 11, axisSpread: 44, totalReps: 104, totalLapses: 11, clausesBuilt: 7,
+      axes: { sound: 30, meaning: 60, kanji: 20, grammar: 16 },
+      reps: { sound: 25, meaning: 40, kanji: 20, grammar: 19 },
+      axisLapses: { sound: 2, meaning: 1, kanji: 1, grammar: 7 }
+    };
+    const rcptSuppressed = computeSessionReceipt(rcptStart, rcptTiny, { modes: ['weaver'] });
+    const rcptValid = computeSessionReceipt(rcptStart, rcptEnd, { modes: ['weaver'], durationSec: 95 });
+    const rcptOk = rcptSuppressed === null && rcptValid?.attemptsDelta === 5 && rcptValid?.burstAccuracy === 80 &&
+      rcptValid?.clausesDelta === 2 && rcptValid?.gradDelta === 1 && rcptValid?.axesMoved?.[0]?.axis === 'grammar';
+    assert('Session Receipt delta & <3 guard', rcptOk, rcptValid ? `${rcptValid.attemptsDelta} reps · ${rcptValid.burstAccuracy}% acc` : 'failed');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

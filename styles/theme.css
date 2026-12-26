@@ -2192,7 +2192,7 @@ html, body {
   border: 1px solid var(--surf3);
   border-radius: var(--radius-pill);
   padding: 2px 8px;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .stats-pill.is-ok { border-color: rgba(89, 209, 155, 0.45); color: var(--ok); }
@@ -2226,7 +2226,7 @@ html, body {
 .stats-kpi-val {
   font-size: 1.05rem;
   font-weight: 800;
-  color: var(--text);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2274,7 +2274,7 @@ html, body {
   background: var(--pri);
 }
 
-.stats-num { text-align: right; color: var(--text); font-weight: 700; }
+.stats-num { text-align: right; color: var(--ink); font-weight: 700; }
 .stats-num.muted { color: var(--muted); font-weight: 600; }
 
 .stats-section-lbl {
@@ -2336,5 +2336,143 @@ html, body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+/* v0.1.4 QoL: Bench Session Receipt & Weakest-Axis Mode Nudge */
+.receipt-card {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--ok);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.receipt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.receipt-kicker {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ok);
+  font-weight: 800;
+}
+
+.receipt-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--ink);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-metrics .is-ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.receipt-close {
+  background: transparent;
+  border: 1px solid var(--surf3);
+  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.receipt-close .material-symbols-rounded {
+  font-size: 16px;
+}
+
+.receipt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.receipt-chip {
+  background: var(--surf2);
+  border: 1px solid var(--surf3);
+  border-radius: var(--radius-pill);
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.receipt-grads {
+  font-size: 0.76rem;
+  color: var(--ok);
+  line-height: 1.4;
+}
+
+.receipt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--surf2);
+  font-size: 0.72rem;
+}
+
+.receipt-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--pri);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mode-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.mode-card.is-nudged {
+  border-color: var(--pri);
+}
+
+.mode-copy .nudge-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(242, 186, 78, 0.14);
+  border: 1px solid var(--border);
+  color: var(--pri);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.mode-copy .nudge-pill.is-sub {
+  background: var(--surf2);
+  border-color: var(--surf3);
+  color: var(--muted);
+  font-weight: 700;
 }
 

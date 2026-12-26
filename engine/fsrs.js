@@ -323,7 +323,7 @@ export function recordLessonSolved(state, lessonNum, unassisted = true) {
  * Strictly read-only: computes volume denominators (reps per axis), global totalLapses,
  * bench baseline speed (medianMs), and axisSpread without altering FSRS state.
  */
-export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.3', now = Date.now()) {
+export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.4', now = Date.now()) {
   const diag = getProgressDiagnostics(state, dictionary, now);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   const axisLapses = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
@@ -406,7 +406,7 @@ function localDayKey(now) {
  * Upserts a single compact telemetry checkpoint per local calendar day (capped to 30 days)
  * so the read-only Stats tab can display true multi-day deltas without touching FSRS math.
  */
-export function recordDailySnapshot(state, dictionary, appVersion = '0.1.3', now = Date.now()) {
+export function recordDailySnapshot(state, dictionary, appVersion = '0.1.4', now = Date.now()) {
   if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
   if (!Array.isArray(state.dailySnapshots)) state.dailySnapshots = [];
   const snap = buildTelemetrySnapshot(state, dictionary, appVersion, now);
@@ -438,4 +438,101 @@ export function recordDailySnapshot(state, dictionary, appVersion = '0.1.3', now
     }
   }
   return entry;
+}
+
+const AXIS_LABELS = {
+  meaning: 'Meaning',
+  sound: 'Sound',
+  kanji: 'Kanji',
+  grammar: 'Grammar'
+};
+
+/**
+ * Strictly read-only Bench helper: identifies the lowest-stability eligible axis
+ * when a meaningful spread (>= 10 pts) exists, mapping it to the mode that feeds it.
+ */
+export function getWeakestAxisNudge(state, dictionary, now = Date.now()) {
+  if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
+  const snap = buildTelemetrySnapshot(state, dictionary, '0.1.4', now);
+  const scriptMode = state.settings?.scriptMode || 'ladder';
+  const eligible = scriptMode === 'kana'
+    ? ['sound', 'meaning', 'grammar']
+    : ['sound', 'meaning', 'kanji', 'grammar'];
+
+  const vals = eligible.map(ax => snap.axes[ax] || 0);
+  const spread = Math.max(...vals) - Math.min(...vals);
+  if (spread < 10) return null;
+
+  const tieOrder = { grammar: 0, kanji: 1, sound: 2, meaning: 3 };
+  const ranked = [...eligible].sort((a, b) => {
+    const diffPct = (snap.axes[a] || 0) - (snap.axes[b] || 0);
+    if (diffPct !== 0) return diffPct;
+    const diffReps = (snap.reps[a] || 0) - (snap.reps[b] || 0);
+    if (diffReps !== 0) return diffReps;
+    return tieOrder[a] - tieOrder[b];
+  });
+
+  const axis = ranked[0];
+  const pct = snap.axes[axis] || 0;
+  const routeMap = {
+    grammar: { mode: 'weaver', secondaryMode: 'lab', suffix: '' },
+    kanji:   { mode: 'pulse',  secondaryMode: null,  suffix: ' (Text)' },
+    sound:   { mode: 'pulse',  secondaryMode: null,  suffix: ' (Ear)' },
+    meaning: { mode: 'snap',   secondaryMode: null,  suffix: '' }
+  };
+  const route = routeMap[axis] || routeMap.grammar;
+  return {
+    axis,
+    axisLabel: AXIS_LABELS[axis] || axis,
+    pct,
+    spread,
+    mode: route.mode,
+    secondaryMode: route.secondaryMode,
+    pill: `Focus · ${AXIS_LABELS[axis] || axis} ${pct}%${route.suffix}`
+  };
+}
+
+/**
+ * Strictly read-only Session Receipt calculator: diffs start vs end telemetry snapshots
+ * across a study burst and returns a compact summary once >= 3 attempts are logged.
+ */
+export function computeSessionReceipt(startSnap, endSnap, meta = {}) {
+  if (!startSnap || !endSnap) return null;
+  const repsDelta = Math.max(0, (endSnap.totalReps || 0) - (startSnap.totalReps || 0));
+  const lapsesDelta = Math.max(0, (endSnap.totalLapses || 0) - (startSnap.totalLapses || 0));
+  const attemptsDelta = repsDelta + lapsesDelta;
+  if (attemptsDelta < 3) return null;
+
+  const burstAccuracy = Math.round((repsDelta / attemptsDelta) * 100);
+  const clausesDelta = Math.max(0, (endSnap.clausesBuilt || 0) - (startSnap.clausesBuilt || 0));
+  const gradDelta = Math.max(0, (endSnap.graduated || 0) - (startSnap.graduated || 0));
+  const spreadDelta = (endSnap.axisSpread || 0) - (startSnap.axisSpread || 0);
+
+  const axesMoved = AXES.map(ax => {
+    const startAtt = (startSnap.reps?.[ax] || 0) + (startSnap.axisLapses?.[ax] || 0);
+    const endAtt = (endSnap.reps?.[ax] || 0) + (endSnap.axisLapses?.[ax] || 0);
+    const attDelta = Math.max(0, endAtt - startAtt);
+    const stabDelta = (endSnap.axes?.[ax] || 0) - (startSnap.axes?.[ax] || 0);
+    return {
+      axis: ax,
+      label: AXIS_LABELS[ax] || ax,
+      attempts: attDelta,
+      stabDelta,
+      pct: endSnap.axes?.[ax] || 0
+    };
+  }).filter(item => item.attempts > 0);
+
+  return {
+    modes: Array.isArray(meta.modes) ? meta.modes : [],
+    attemptsDelta,
+    repsDelta,
+    lapsesDelta,
+    burstAccuracy,
+    clausesDelta,
+    gradDelta,
+    spreadDelta,
+    axesMoved,
+    graduatedWords: Array.isArray(meta.graduatedWords) ? meta.graduatedWords : [],
+    durationSec: Number(meta.durationSec) || 0
+  };
 }

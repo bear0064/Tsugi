@@ -2,6 +2,17 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-25
+
+### Added
+- **Live Graduation Callouts (`engine/app.js`):** Automatically detects when words graduate off Active 12 during play and fires a concise competence callout naming both the mastered word and the new rank joining the bench (silenced cleanly on app boot, sync/JSON restores, and resets).
+- **Session Receipt on Bench (`engine/fsrs.js`, `engine/app.js`, `styles/theme.css`):** Added read-only `computeSessionReceipt()` tracking burst attempts, accuracy, clauses built, axes moved, and graduations across study modes; returning to **Bench** after ≥ 3 attempts renders a dismissible finish-line recap with a 1-tap **Open Stats →** link.
+- **Weakest-Axis Mode Nudge (`engine/fsrs.js`, `engine/app.js`, `styles/theme.css`):** Added read-only `getWeakestAxisNudge()` tagging the Bench mode card feeding your lowest-stability axis (when axis spread ≥ 10 pts) with a `Focus` pill while preserving full mode autonomy.
+- **30-Point Automated Self-Test (`engine/app.js`):** Added checks #29–#30 verifying weakest-axis nudge logic and Session Receipt delta/suppression math. Zero changes to FSRS scheduling, weights, or graduation criteria so the Week-1 control stays pure.
+
+### Fixed
+- **Stats Tab Color Token (`styles/theme.css`):** Normalized `var(--text)` references in `.stats-*` to the palette token `var(--ink)` for consistent light/dark contrast.
+
 ## [0.1.3] - 2026-12-25
 
 ### Added
