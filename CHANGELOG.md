@@ -2,6 +2,13 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-25
+
+### Added
+- **Screenshot-Ready `Stats` Tab (`index.html`, `styles/theme.css`, `engine/app.js`):** Added a 5th read-only Library drawer tab (**Stats**) displaying a single-screen $N=1$ telemetry card: version/skin/cohort header, 4 KPI tiles (`Global Accuracy`, `Active 12 Pace`, `Axis Spread`, `Structure`), 4-Axis Stability vs. Effort table (`%`, `Reps`, `Miss`), normalized Friction outliers (`×` median latency), and 1-tap `Copy Telemetry JSONL` + `Export Full JSON` buttons.
+- **Automatic Daily Checkpoints (`engine/fsrs.js`, `engine/store.js`):** Added `recordDailySnapshot()` storing up to 30 compact local-day entries in `state.dailySnapshots[]` (~220 bytes/day) to power automatic multi-day deltas (`Δ vs Day 0`) without touching FSRS weights or gameplay.
+- **28-Point Automated Self-Test (`engine/app.js`):** Added check #28 verifying same-day snapshot upserts and multi-day delta preservation.
+
 ## [0.1.2] - 2026-12-25
 
 ### Fixed

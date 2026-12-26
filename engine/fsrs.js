@@ -323,17 +323,23 @@ export function recordLessonSolved(state, lessonNum, unassisted = true) {
  * Strictly read-only: computes volume denominators (reps per axis), global totalLapses,
  * bench baseline speed (medianMs), and axisSpread without altering FSRS state.
  */
-export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.2', now = Date.now()) {
+export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.3', now = Date.now()) {
   const diag = getProgressDiagnostics(state, dictionary, now);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
+  const axisLapses = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
+  let totalReps = 0;
   let totalLapses = 0;
 
   for (const rec of Object.values(state.progress || {})) {
     for (const ax of AXES) {
       const a = rec?.axes?.[ax];
       if (!a) continue;
-      reps[ax] += a.reps || 0;
-      totalLapses += a.lapses || 0;
+      const rCount = a.reps || 0;
+      const lCount = a.lapses || 0;
+      reps[ax] += rCount;
+      axisLapses[ax] += lCount;
+      totalReps += rCount;
+      totalLapses += lCount;
     }
   }
 
@@ -357,6 +363,8 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.2', 
 
   const axisVals = AXES.map(ax => diag.axisBalance[ax] || 0);
   const axisSpread = Math.max(...axisVals) - Math.min(...axisVals);
+  const totalAttempts = totalReps + totalLapses;
+  const accuracyPct = totalAttempts > 0 ? Math.round((totalReps / totalAttempts) * 1000) / 10 : 100;
 
   return {
     ts: new Date(now).toISOString(),
@@ -370,7 +378,10 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.2', 
     axes: diag.axisBalance,
     axisSpread,
     reps,
+    axisLapses,
+    totalReps,
     totalLapses,
+    accuracyPct,
     medianMs,
     clausesBuilt: state.clausesBuilt || 0,
     solvedLessons: Object.keys(state.solvedLessons || {}).length,
@@ -381,4 +392,50 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.2', 
       ms: Math.round(l.meanMs || 0)
     }))
   };
+}
+
+function localDayKey(now) {
+  const d = new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Upserts a single compact telemetry checkpoint per local calendar day (capped to 30 days)
+ * so the read-only Stats tab can display true multi-day deltas without touching FSRS math.
+ */
+export function recordDailySnapshot(state, dictionary, appVersion = '0.1.3', now = Date.now()) {
+  if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
+  if (!Array.isArray(state.dailySnapshots)) state.dailySnapshots = [];
+  const snap = buildTelemetrySnapshot(state, dictionary, appVersion, now);
+  const day = localDayKey(now);
+  const entry = {
+    day,
+    ts: snap.ts,
+    ver: snap.ver,
+    graduated: snap.graduated,
+    active: snap.active,
+    seen: snap.seen,
+    rusty: snap.rusty,
+    axes: snap.axes,
+    axisSpread: snap.axisSpread,
+    totalReps: snap.totalReps,
+    totalLapses: snap.totalLapses,
+    accuracyPct: snap.accuracyPct,
+    medianMs: snap.medianMs,
+    clausesBuilt: snap.clausesBuilt,
+    solvedLessons: snap.solvedLessons
+  };
+  const existingIdx = state.dailySnapshots.findIndex(item => item && item.day === day);
+  if (existingIdx >= 0) {
+    state.dailySnapshots[existingIdx] = entry;
+  } else {
+    state.dailySnapshots.push(entry);
+    if (state.dailySnapshots.length > 30) {
+      state.dailySnapshots = state.dailySnapshots.slice(-30);
+    }
+  }
+  return entry;
 }

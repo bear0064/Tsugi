@@ -1091,19 +1091,23 @@ html, body {
 
 .drawer-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .drawer-tab {
-  min-height: 38px;
-  border-radius: 12px;
+  min-height: 36px;
+  padding: 0 4px;
+  border-radius: 11px;
   border: 1px solid var(--surf3);
   background: var(--surf2);
   color: var(--muted);
   font-family: inherit;
-  font-size: 0.76rem;
+  font-size: 0.71rem;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
@@ -2143,3 +2147,194 @@ html, body {
   font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   letter-spacing: 0.04em;
 }
+
+/* Read-Only N=1 Stats / Telemetry Snapshot Tab (Single-Screen Screenshot Layout) */
+.stats-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stats-card {
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stats-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stats-meta {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.stats-cohort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.stats-pill {
+  background: var(--surf);
+  border: 1px solid var(--surf3);
+  border-radius: var(--radius-pill);
+  padding: 2px 8px;
+  color: var(--text);
+}
+
+.stats-pill.is-ok { border-color: rgba(89, 209, 155, 0.45); color: var(--ok); }
+.stats-pill.is-pri { border-color: rgba(242, 193, 78, 0.45); color: var(--pri); }
+.stats-pill.is-warn { border-color: rgba(245, 114, 114, 0.45); color: var(--err); }
+
+.stats-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.stats-kpi {
+  background: var(--surf);
+  border: 1px solid var(--surf3);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stats-kpi-lbl {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.stats-kpi-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-kpi-sub {
+  font-size: 0.68rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stats-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 38px 54px 44px;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-row.is-head {
+  font-size: 0.64rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-weight: 700;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--surf3);
+}
+
+.stats-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surf3);
+  overflow: hidden;
+}
+
+.stats-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--pri);
+}
+
+.stats-num { text-align: right; color: var(--text); font-weight: 700; }
+.stats-num.muted { color: var(--muted); font-weight: 600; }
+
+.stats-section-lbl {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.stats-friction-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stats-fric-chip {
+  background: var(--surf);
+  border: 1px solid var(--surf3);
+  border-radius: var(--radius-pill);
+  padding: 4px 9px;
+  font-size: 0.73rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-fric-mult {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.stats-fric-mult.is-slow { color: var(--err); }
+
+.stats-delta-box {
+  background: var(--surf);
+  border: 1px dashed var(--surf3);
+  border-radius: var(--radius-md);
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-delta-vals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.stats-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+

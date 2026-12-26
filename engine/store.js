@@ -73,6 +73,7 @@ export function createDefaultState() {
     solvedLessons: {},
     recentMisses: [],
     customWords: [],
+    dailySnapshots: [],
     sessionsCompleted: 0,
     clausesBuilt: 0,
     totalCleared: 0,
@@ -127,7 +128,8 @@ function hydrate(raw) {
     progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
     solvedLessons: raw.solvedLessons && typeof raw.solvedLessons === 'object' ? raw.solvedLessons : {},
     recentMisses: Array.isArray(raw.recentMisses) ? raw.recentMisses : [],
-    customWords: Array.isArray(raw.customWords) ? raw.customWords : []
+    customWords: Array.isArray(raw.customWords) ? raw.customWords : [],
+    dailySnapshots: Array.isArray(raw.dailySnapshots) ? raw.dailySnapshots.slice(-30) : []
   };
 }
 

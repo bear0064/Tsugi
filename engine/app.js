@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, buildTelemetrySnapshot } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, buildTelemetrySnapshot, recordDailySnapshot } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -146,6 +146,9 @@ class TsugiApp {
   }
 
   async saveState() {
+    if (this.dictionary?.length) {
+      recordDailySnapshot(this.state, this.dictionary, APP_VERSION);
+    }
     await store.save(this.state);
   }
 
@@ -1081,6 +1084,142 @@ class TsugiApp {
       return;
     }
 
+    if (this.drawerTab === 'stats') {
+      const snap = buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION);
+      const history = Array.isArray(this.state.dailySnapshots) ? this.state.dailySnapshots : [];
+      const base = history.length ? history[0] : null;
+      const hasDelta = history.length >= 2 && base;
+      const fmtDelta = (val, unit = '', invertGood = false) => {
+        const sign = val > 0 ? '+' : '';
+        const cls = val === 0 ? 'muted' : ((invertGood ? val < 0 : val > 0) ? 'is-ok' : 'is-warn');
+        return `<span class="${cls}">${sign}${val}${unit}</span>`;
+      };
+      const localStamp = new Date(snap.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const medSec = snap.medianMs > 0 ? (snap.medianMs / 1000).toFixed(1) + 's' : '—';
+      const axisMeta = [
+        { key: 'meaning', label: 'Meaning' },
+        { key: 'sound', label: 'Sound' },
+        { key: 'kanji', label: 'Kanji' },
+        { key: 'grammar', label: 'Grammar' }
+      ];
+
+      body.innerHTML = `
+        <div class="stats-shot">
+          <div class="stats-card">
+            <div class="stats-head">
+              <strong>N=1 Telemetry Snapshot</strong>
+              <span class="stats-meta">v${snap.ver} · ${localStamp} · ${snap.uiStyle}/${snap.theme}</span>
+            </div>
+
+            <div class="stats-cohort">
+              <span class="stats-pill is-ok">${snap.graduated} Grad</span>
+              <span class="stats-pill is-pri">${snap.active} Active</span>
+              <span class="stats-pill">${snap.seen} Seen</span>
+              <span class="stats-pill ${snap.rusty > 0 ? 'is-warn' : ''}">${snap.rusty} Rusty</span>
+            </div>
+
+            <div class="stats-kpi-grid">
+              <div class="stats-kpi">
+                <span class="stats-kpi-lbl">Global Accuracy</span>
+                <span class="stats-kpi-val">${snap.accuracyPct.toFixed(1)}%</span>
+                <span class="stats-kpi-sub">${snap.totalReps} reps · ${snap.totalLapses} lapses</span>
+              </div>
+              <div class="stats-kpi">
+                <span class="stats-kpi-lbl">Active 12 Pace</span>
+                <span class="stats-kpi-val">${medSec}</span>
+                <span class="stats-kpi-sub">median latency (${snap.medianMs}ms)</span>
+              </div>
+              <div class="stats-kpi">
+                <span class="stats-kpi-lbl">Axis Spread</span>
+                <span class="stats-kpi-val">${snap.axisSpread} pts</span>
+                <span class="stats-kpi-sub">max − min across 4 axes</span>
+              </div>
+              <div class="stats-kpi">
+                <span class="stats-kpi-lbl">Structure</span>
+                <span class="stats-kpi-val">${snap.clausesBuilt} clauses</span>
+                <span class="stats-kpi-sub">${snap.solvedLessons}/20 lessons solved</span>
+              </div>
+            </div>
+
+            <div class="stats-table">
+              <div class="stats-row is-head">
+                <span>Axis</span>
+                <span>Bench Stability</span>
+                <span class="stats-num">%</span>
+                <span class="stats-num">Reps</span>
+                <span class="stats-num">Miss</span>
+              </div>
+              ${axisMeta.map(ax => {
+                const pct = snap.axes[ax.key] || 0;
+                const rCnt = snap.reps[ax.key] || 0;
+                const lCnt = snap.axisLapses[ax.key] || 0;
+                return `
+                  <div class="stats-row">
+                    <span><strong>${ax.label}</strong></span>
+                    <div class="stats-bar"><div class="stats-bar-fill" style="width:${pct}%"></div></div>
+                    <span class="stats-num">${pct}%</span>
+                    <span class="stats-num">${rCnt}</span>
+                    <span class="stats-num muted">${lCnt}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div>
+              <div class="stats-section-lbl">Friction Outliers (vs. ${medSec} Median)</div>
+              <div class="stats-friction-list" style="margin-top:5px;">
+                ${snap.friction.length ? snap.friction.map(f => {
+                  const sec = f.ms > 0 ? (f.ms / 1000).toFixed(1) + 's' : '—';
+                  const ratio = snap.medianMs > 0 && f.ms > 0 ? f.ms / snap.medianMs : 0;
+                  const ratioTag = ratio > 0 ? `${ratio.toFixed(1)}×` : '';
+                  const isSlow = ratio >= 1.35;
+                  return `<span class="stats-fric-chip"><strong class="jp-font">${escapeHtml(f.jp)}</strong> <span>${f.lapses}×</span> <span class="muted">${sec}</span> ${ratioTag ? `<span class="stats-fric-mult ${isSlow ? 'is-slow' : ''}">(${ratioTag})</span>` : ''}</span>`;
+                }).join('') : '<span class="muted" style="font-size:0.74rem;">No active friction outliers right now.</span>'}
+              </div>
+            </div>
+
+            <div class="stats-delta-box">
+              ${hasDelta ? `
+                <span class="muted"><strong>Δ vs ${base.day}</strong> (${history.length}d logged)</span>
+                <span class="stats-delta-vals">
+                  <span>Grad ${fmtDelta(snap.graduated - base.graduated)}</span>
+                  <span>Spread ${fmtDelta(snap.axisSpread - base.axisSpread, '', true)}</span>
+                  <span>Pace ${fmtDelta(Math.round((snap.medianMs - base.medianMs) / 100) / 10, 's', true)}</span>
+                  <span>Reps ${fmtDelta(snap.totalReps - (base.totalReps || 0))}</span>
+                </span>
+              ` : `
+                <span class="muted"><strong>Day-0 Baseline Locked</strong> (${base?.day || 'today'})</span>
+                <span class="muted">Multi-day Δ auto-tracks as days accrue</span>
+              `}
+            </div>
+          </div>
+
+          <div class="stats-actions">
+            <button class="btn-tonal" id="btn-stats-copy-jsonl">Copy Telemetry JSONL</button>
+            <button class="btn-tonal" id="btn-stats-export-json">Export Full JSON</button>
+          </div>
+        </div>
+      `;
+
+      body.querySelector('#btn-stats-copy-jsonl')?.addEventListener('click', async () => {
+        const freshLine = JSON.stringify(buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION));
+        try {
+          await navigator.clipboard.writeText(freshLine);
+          this.toast('Telemetry JSONL snapshot copied!');
+        } catch {
+          window.prompt('Copy Telemetry JSONL line:', freshLine);
+        }
+      });
+      body.querySelector('#btn-stats-export-json')?.addEventListener('click', () => {
+        this.state.lastBackupAt = Date.now();
+        this.saveState();
+        const blob = JSON.stringify(this.state, null, 2);
+        this.downloadFile(`tsugi-backup-${APP_VERSION}.json`, blob, 'application/json');
+        this.toast('Backup JSON exported!');
+      });
+      return;
+    }
+
     if (this.drawerTab === 'settings') {
       const s = this.state.settings;
       body.innerHTML = `
@@ -1187,7 +1326,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (27)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (28)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1535,6 +1674,18 @@ class TsugiApp {
     const telOk = telSnap.reps.sound === 2 && telSnap.reps.meaning === 1 && telSnap.reps.kanji === 3 &&
       telSnap.totalLapses === 3 && telSnap.medianMs === 4000 && typeof telSnap.axisSpread === 'number';
     assert('Telemetry JSONL stats (reps/lapses/medianMs)', telOk, `reps:${telSnap.reps.sound}/${telSnap.reps.meaning}/${telSnap.reps.kanji} · med:${telSnap.medianMs}ms · lapses:${telSnap.totalLapses}`);
+
+    // Check #28: Daily snapshot auto-checkpointing (same-day upsert + multi-day preservation)
+    const dsState = createDefaultState();
+    dsState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    const dsDay1 = Date.UTC(2026, 11, 25, 16, 0, 0);
+    const dsDay1Later = Date.UTC(2026, 11, 25, 20, 0, 0);
+    const dsDay2 = Date.UTC(2026, 11, 27, 16, 0, 0);
+    recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay1);
+    recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay1Later);
+    recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay2);
+    const dsOk = dsState.dailySnapshots.length === 2 && dsState.dailySnapshots[0].day !== dsState.dailySnapshots[1].day;
+    assert('Daily snapshot upsert & multi-day log', dsOk, `${dsState.dailySnapshots.length} distinct days logged`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
