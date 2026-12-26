@@ -1522,15 +1522,15 @@ class TsugiApp {
     // Check #27: Telemetry JSONL snapshot (reps, totalLapses, medianMs, axisSpread)
     const telState = createDefaultState();
     telState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
-    const r0 = createWordRecord(telState.activeIds[0]);
-    r0.axes.sound = { s: 1.8, d: 5, reps: 2, lapses: 1, last: Date.now(), avgMs: 2000 };
-    const r1 = createWordRecord(telState.activeIds[1]);
-    r1.axes.meaning = { s: 0.9, d: 5, reps: 1, lapses: 0, last: Date.now(), avgMs: 4000 };
-    const r2 = createWordRecord(telState.activeIds[2]);
-    r2.axes.kanji = { s: 0.9, d: 5, reps: 3, lapses: 2, last: Date.now(), avgMs: 9000 };
-    telState.progress[telState.activeIds[0]] = r0;
-    telState.progress[telState.activeIds[1]] = r1;
-    telState.progress[telState.activeIds[2]] = r2;
+    const tr0 = createWordRecord(telState.activeIds[0]);
+    tr0.axes.sound = { s: 1.8, d: 5, reps: 2, lapses: 1, last: Date.now(), avgMs: 2000 };
+    const tr1 = createWordRecord(telState.activeIds[1]);
+    tr1.axes.meaning = { s: 0.9, d: 5, reps: 1, lapses: 0, last: Date.now(), avgMs: 4000 };
+    const tr2 = createWordRecord(telState.activeIds[2]);
+    tr2.axes.kanji = { s: 0.9, d: 5, reps: 3, lapses: 2, last: Date.now(), avgMs: 9000 };
+    telState.progress[telState.activeIds[0]] = tr0;
+    telState.progress[telState.activeIds[1]] = tr1;
+    telState.progress[telState.activeIds[2]] = tr2;
     const telSnap = buildTelemetrySnapshot(telState, this.dictionary, APP_VERSION);
     const telOk = telSnap.reps.sound === 2 && telSnap.reps.meaning === 1 && telSnap.reps.kanji === 3 &&
       telSnap.totalLapses === 3 && telSnap.medianMs === 4000 && typeof telSnap.axisSpread === 'number';

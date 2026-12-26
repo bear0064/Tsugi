@@ -323,7 +323,7 @@ export function recordLessonSolved(state, lessonNum, unassisted = true) {
  * Strictly read-only: computes volume denominators (reps per axis), global totalLapses,
  * bench baseline speed (medianMs), and axisSpread without altering FSRS state.
  */
-export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.1', now = Date.now()) {
+export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.2', now = Date.now()) {
   const diag = getProgressDiagnostics(state, dictionary, now);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   let totalLapses = 0;

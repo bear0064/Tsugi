@@ -1,6 +1,6 @@
 export const APP_NAME = 'Tsugi';
 export const APP_JP_NAME = '継ぎ';
-export const APP_VERSION = '0.1.1';
+export const APP_VERSION = '0.1.2';
 export const CACHE_NAME = `tsugi-jp-${APP_VERSION}`;
 export const DB_NAME = 'TsugiDB';
 export const DB_VERSION = 1;

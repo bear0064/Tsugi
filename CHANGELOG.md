@@ -2,6 +2,12 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-25
+
+### Fixed
+- **Critical Boot SyntaxError (`engine/app.js`):** Renamed duplicate `const r1` in Check #27 of `runSelfTest()` (`tr0`/`tr1`/`tr2`) that collided with `const r1` earlier in the same function (L1401), preventing `engine/app.js` from parsing in `v0.1.1`.
+- **Silent Boot Failure Guard (`index.html`):** Added an inline `window` error fallback so any module parse/load error prints the exact filename and line number on screen instead of leaving a blank stage.
+
 ## [0.1.1] - 2026-12-25
 
 ### Added

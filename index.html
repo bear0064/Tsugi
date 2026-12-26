@@ -27,7 +27,7 @@
           </div>
           <div class="brand-sub">
             <span>Kanji · Reading · Structure</span>
-            <span class="version-pill" id="version-badge">v0.1.1</span>
+            <span class="version-pill" id="version-badge">v0.1.2</span>
           </div>
         </div>
       </div>
@@ -118,6 +118,14 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script>
+    window.addEventListener('error', function (ev) {
+      var st = document.getElementById('app-stage');
+      if (st && !st.children.length) {
+        st.innerHTML = '<div class="stage-card"><strong>Boot Error</strong><p>' + (ev.message || 'Module failed to load') + '</p><p class="muted">' + (ev.filename ? ev.filename.split('/').pop() + ':' + ev.lineno : '') + '</p></div>';
+      }
+    });
+  </script>
   <script type="module" src="./engine/app.js"></script>
 </body>
 </html>
