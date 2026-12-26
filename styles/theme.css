@@ -2476,3 +2476,50 @@ html, body {
   font-weight: 700;
 }
 
+/* v0.1.5 BUG-07 Fix: Clause Weaver Tiered Cue, 1-Tile Cap & Walkthrough Reveal */
+.slot-dot.is-revealed { background: var(--sec); }
+.weaver-track.is-revealed { border-style: solid; border-color: var(--sec); }
+
+.weaver-cue {
+  background: rgba(242, 186, 78, 0.11);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--pri);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  padding: 8px 11px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.weaver-walkthrough-banner {
+  background: rgba(127, 166, 255, 0.12);
+  border: 1px solid rgba(127, 166, 255, 0.35);
+  color: var(--sec);
+  border-radius: var(--radius-md);
+  padding: 8px 11px;
+  font-size: 0.77rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.weaver-assisted-note {
+  font-size: 0.73rem;
+  color: var(--muted);
+  text-align: center;
+  font-weight: 650;
+}
+
+.chip-toggle.is-reveal {
+  border-color: rgba(127, 166, 255, 0.45);
+  color: var(--sec);
+}
+
+.weaver-words.is-cue-dock,
+.particle-dock.is-cue-dock {
+  padding: 5px;
+  margin: -5px;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 1.5px var(--pri);
+}
+

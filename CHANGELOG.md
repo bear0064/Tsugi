@@ -2,6 +2,15 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-25
+
+### Fixed
+- **Clause Weaver Hint Help-Abuse (`BUG-07`, `modes/clause-weaver.js`, `styles/theme.css`):** Replaced unlimited auto-placing Hint taps with a 3-stage scaffolding contract:
+  1. **Tap 1 (`Hint`):** Shows a Cure Dolly grammatical role cue (e.g., *"Next: the arena / location-of-action particle"*) and spotlights the relevant dock without giving away the character; solving from a role cue caps FSRS at Grade 3 (`Good`).
+  2. **Tap 2 (`Place 1 Tile`):** Places at most **1 tile per clause** (persisting across Undo/Clear) and marks the solve assisted (`peeked: true` → Grade 2 `Hard` cap; lesson logged `unassisted: false`).
+  3. **Tap 3 (`Reveal`):** Opens a full **Guided Walkthrough** (audio, tappable carriages, Plain/Polite, `"Why?"` schematic) with **0 positive FSRS credit**, no `clausesBuilt` or `solvedLessons` increment, and 1 honest grammar lapse on the primary engine word.
+- **31-Point Automated Self-Test (`engine/app.js`):** Added check #31 verifying `describeWeaverCue()` non-leakage and all 4 `resolveWeaverCredit()` states (`clean`, `cued`, `assisted`, `revealed`).
+
 ## [0.1.4] - 2026-12-25
 
 ### Added

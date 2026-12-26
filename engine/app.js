@@ -6,7 +6,7 @@ import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './ka
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
-import { mountClauseWeaver } from '../modes/clause-weaver.js';
+import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit } from '../modes/clause-weaver.js';
 import { mountFocusPulse, selectPulseWord } from '../modes/focus-pulse.js';
 import { mountJoineryLab } from '../modes/joinery-lab.js';
 
@@ -1470,7 +1470,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (30)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (31)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1873,6 +1873,20 @@ class TsugiApp {
     const rcptOk = rcptSuppressed === null && rcptValid?.attemptsDelta === 5 && rcptValid?.burstAccuracy === 80 &&
       rcptValid?.clausesDelta === 2 && rcptValid?.gradDelta === 1 && rcptValid?.axesMoved?.[0]?.axis === 'grammar';
     assert('Session Receipt delta & <3 guard', rcptOk, rcptValid ? `${rcptValid.attemptsDelta} reps · ${rcptValid.burstAccuracy}% acc` : 'failed');
+
+    // Check #31: Clause Weaver tiered hint cue & anti-abuse FSRS credit contract (BUG-07)
+    const partCue = describeWeaverCue({ surface: 'で', role: 'particle' });
+    const engCue = describeWeaverCue({ surface: '読む', role: 'engine', word: readW });
+    const cwClean = resolveWeaverCredit({ hintsUsed: 0, cueUsed: false, revealed: false, mistakes: 0 });
+    const cwCued = resolveWeaverCredit({ hintsUsed: 0, cueUsed: true, revealed: false, mistakes: 0 });
+    const cwAssisted = resolveWeaverCredit({ hintsUsed: 1, cueUsed: true, revealed: false, mistakes: 0 });
+    const cwRevealed = resolveWeaverCredit({ hintsUsed: 1, cueUsed: true, revealed: true, mistakes: 0 });
+    const cwAntiAbuseOk = partCue.kind === 'particle' && !partCue.text.includes('で') && engCue.kind === 'word' &&
+      cwClean.mode === 'clean' && !cwClean.peeked && cwClean.unassistedLesson === true &&
+      cwCued.mode === 'cued' && cwCued.effectiveMistakes >= 1 && !cwCued.peeked &&
+      cwAssisted.mode === 'assisted' && cwAssisted.peeked === true && cwAssisted.unassistedLesson === false &&
+      cwRevealed.mode === 'revealed' && !cwRevealed.creditPositive && !cwRevealed.incrementClauses && !cwRevealed.recordLesson && cwRevealed.logRevealLapse;
+    assert('Weaver anti-abuse hint cue & credit cap', cwAntiAbuseOk, 'Cue → 1-tile Hard cap → 0-credit Reveal');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

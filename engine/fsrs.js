@@ -323,7 +323,7 @@ export function recordLessonSolved(state, lessonNum, unassisted = true) {
  * Strictly read-only: computes volume denominators (reps per axis), global totalLapses,
  * bench baseline speed (medianMs), and axisSpread without altering FSRS state.
  */
-export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.4', now = Date.now()) {
+export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.5', now = Date.now()) {
   const diag = getProgressDiagnostics(state, dictionary, now);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   const axisLapses = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
@@ -406,7 +406,7 @@ function localDayKey(now) {
  * Upserts a single compact telemetry checkpoint per local calendar day (capped to 30 days)
  * so the read-only Stats tab can display true multi-day deltas without touching FSRS math.
  */
-export function recordDailySnapshot(state, dictionary, appVersion = '0.1.4', now = Date.now()) {
+export function recordDailySnapshot(state, dictionary, appVersion = '0.1.5', now = Date.now()) {
   if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
   if (!Array.isArray(state.dailySnapshots)) state.dailySnapshots = [];
   const snap = buildTelemetrySnapshot(state, dictionary, appVersion, now);
@@ -453,7 +453,7 @@ const AXIS_LABELS = {
  */
 export function getWeakestAxisNudge(state, dictionary, now = Date.now()) {
   if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
-  const snap = buildTelemetrySnapshot(state, dictionary, '0.1.4', now);
+  const snap = buildTelemetrySnapshot(state, dictionary, '0.1.5', now);
   const scriptMode = state.settings?.scriptMode || 'ladder';
   const eligible = scriptMode === 'kana'
     ? ['sound', 'meaning', 'grammar']

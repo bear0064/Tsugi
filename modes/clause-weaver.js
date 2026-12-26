@@ -1,34 +1,152 @@
 import { buildSessionPool, recordAttempt, recordLessonSolved } from '../engine/fsrs.js';
 import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
+import { escapeHtml } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
+
+const PARTICLE_CUES = {
+  'が': 'Next: the subject-marker particle (who/what performs or is)',
+  'を': 'Next: the direct-target particle (what gets acted on)',
+  'に': 'Next: the destination or target-point particle',
+  'で': 'Next: the arena / location-of-action particle',
+  'は': 'Next: the topic-flag particle (sets the outer frame)',
+  'の': 'Next: the connector / noun-box particle',
+  'だ': 'Next: the copula Engine closer ("is")'
+};
+
+/**
+ * Generates a grammatical role cue for the next needed token without revealing the tile.
+ */
+export function describeWeaverCue(token) {
+  if (!token) return { kind: 'word', text: 'Next: pick the next piece of the clause.' };
+  if (!token.word) {
+    return {
+      kind: 'particle',
+      text: PARTICLE_CUES[token.surface] || 'Next: pick a logical particle from the dock.'
+    };
+  }
+  if (token.role === 'engine') {
+    return {
+      kind: 'word',
+      text: 'Next: the sentence Engine (verb or adjective at the end).'
+    };
+  }
+  if (token.word.pos === 'i_adj' || token.word.pos === 'na_adj') {
+    return {
+      kind: 'word',
+      text: 'Next: a descriptive word tile from the board.'
+    };
+  }
+  return {
+    kind: 'word',
+    text: 'Next: a noun/word tile (subject, place, or object) from the board.'
+  };
+}
+
+/**
+ * Pure grading contract for Clause Weaver anti-abuse scaffolding:
+ * - revealed: Guided Walkthrough (0 positive FSRS credit, no clause/lesson increment, 1 honest lapse)
+ * - hintsUsed >= 1: Assisted solve (capped at Grade 2 Hard via peeked: true, lesson marked assisted)
+ * - cueUsed only: Role-cued solve (capped at Grade 3 Good via effectiveMistakes >= 1)
+ * - clean: Normal FSRS grading
+ */
+export function resolveWeaverCredit({ hintsUsed = 0, cueUsed = false, revealed = false, mistakes = 0 } = {}) {
+  if (revealed) {
+    return {
+      mode: 'revealed',
+      creditPositive: false,
+      logRevealLapse: true,
+      incrementClauses: false,
+      recordLesson: false,
+      unassistedLesson: false,
+      peeked: true,
+      effectiveMistakes: Math.max(1, mistakes)
+    };
+  }
+  if (hintsUsed >= 1) {
+    return {
+      mode: 'assisted',
+      creditPositive: true,
+      logRevealLapse: false,
+      incrementClauses: true,
+      recordLesson: true,
+      unassistedLesson: false,
+      peeked: true,
+      effectiveMistakes: Math.max(1, mistakes)
+    };
+  }
+  if (cueUsed) {
+    return {
+      mode: 'cued',
+      creditPositive: true,
+      logRevealLapse: false,
+      incrementClauses: true,
+      recordLesson: true,
+      unassistedLesson: mistakes === 0,
+      peeked: false,
+      effectiveMistakes: Math.max(1, mistakes)
+    };
+  }
+  return {
+    mode: 'clean',
+    creditPositive: true,
+    logRevealLapse: false,
+    incrementClauses: true,
+    recordLesson: true,
+    unassistedLesson: mistakes === 0,
+    peeked: false,
+    effectiveMistakes: mistakes
+  };
+}
 
 export function mountClauseWeaver(container, ctx) {
   let destroyed = false;
   let puzzle = null;
   let placed = [];
   let solved = false;
+  let revealed = false;
   let nuanceNote = '';
   let mistakes = 0;
-  let usedHint = false;
+  let hintsUsed = 0;
+  let cueUsed = false;
+  let cueText = '';
+  let cueKind = '';
+  let cueSlotIdx = -1;
   let startTs = 0;
   let solvedCount = 0;
   let showGlosses = false;
+
+  function clearCue() {
+    cueText = '';
+    cueKind = '';
+    cueSlotIdx = -1;
+  }
 
   function nextPuzzle() {
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
     puzzle = buildWeaverPuzzle(pool, ctx.dictionary);
     placed = [];
     solved = false;
+    revealed = false;
     nuanceNote = '';
     mistakes = 0;
-    usedHint = false;
+    hintsUsed = 0;
+    cueUsed = false;
+    clearCue();
     startTs = performance.now();
     render();
   }
 
+  function speakCurrentClause() {
+    if (!puzzle) return;
+    const isPolite = ctx.state.settings.register === 'polite';
+    const text = (isPolite && puzzle.politeKana) ? puzzle.politeKana : (puzzle.fullKana || puzzle.fullJp);
+    audio.speak(text.replace(/\s+/g, ''), { apiKey: ctx.getApiKey() });
+  }
+
   function addTile(surface, kind, wordId = null) {
-    if (solved) return;
+    if (solved || revealed) return;
     audio.chime('tap');
+    clearCue();
     placed.push({ surface, kind, wordId });
     if (placed.length === puzzle.expectedSequence.length) {
       checkAnswer(true);
@@ -38,257 +156,311 @@ export function mountClauseWeaver(container, ctx) {
   }
 
   function removeAt(idx) {
-    if (solved) return;
+    if (solved || revealed) return;
+    if (idx < 0 || idx >= placed.length) return;
     audio.chime('tap');
+    clearCue();
     placed.splice(idx, 1);
     render();
   }
 
-  function checkAnswer(auto = false) {
-    if (!puzzle || solved) return;
-    const verdict = validateWeaverBuild(placed, puzzle);
+  function revealAnswer() {
+    if (!puzzle || solved || revealed) return;
+    revealed = true;
+    clearCue();
+    placed = puzzle.tokens.map(t => ({
+      surface: t.surface,
+      kind: t.word ? 'word' : 'particle',
+      wordId: t.word ? t.word.id : null
+    }));
 
-    if (verdict.valid) {
-      solved = true;
-      nuanceNote = verdict.nuanceNote || '';
-      solvedCount += 1;
-      audio.chime('join');
-      const elapsed = performance.now() - startTs;
-      const involvedWords = puzzle.tokens.filter(t => t.word).map(t => t.word);
-      for (const w of involvedWords) {
-        recordAttempt(ctx.state, ctx.dictionary, w.id, 'grammar', {
-          correct: mistakes === 0,
-          responseMs: elapsed,
-          mistakes
+    const credit = resolveWeaverCredit({ hintsUsed, cueUsed, revealed: true, mistakes });
+    if (credit.logRevealLapse) {
+      const responseMs = Math.round(performance.now() - startTs);
+      const wordTokens = puzzle.tokens.filter(t => t.word);
+      const primaryTok = wordTokens.find(t => t.role === 'engine') || wordTokens[wordTokens.length - 1] || wordTokens[0];
+      if (primaryTok?.word?.id) {
+        recordAttempt(ctx.state, ctx.dictionary, primaryTok.word.id, 'grammar', {
+          correct: false,
+          responseMs,
+          mistakes: credit.effectiveMistakes,
+          peeked: true
         });
       }
-      ctx.state.clausesBuilt += 1;
-      recordLessonSolved(ctx.state, puzzle.lesson, mistakes === 0 && !usedHint);
+    }
+
+    audio.chime('tap');
+    ctx.saveState();
+    render();
+    speakCurrentClause();
+  }
+
+  function checkAnswer(autoSubmit = false) {
+    if (!puzzle || solved || revealed) return;
+    const verdict = validateWeaverBuild(placed, puzzle);
+    if (verdict.valid) {
+      solved = true;
+      clearCue();
+      solvedCount += 1;
+      nuanceNote = verdict.nuanceNote || verdict.note || '';
+
+      const credit = resolveWeaverCredit({ hintsUsed, cueUsed, revealed: false, mistakes });
+      const responseMs = Math.round(performance.now() - startTs);
+
+      if (credit.creditPositive) {
+        const seenWordIds = new Set();
+        for (const t of puzzle.tokens) {
+          if (t.word && !seenWordIds.has(t.word.id)) {
+            seenWordIds.add(t.word.id);
+            recordAttempt(ctx.state, ctx.dictionary, t.word.id, 'grammar', {
+              correct: true,
+              responseMs,
+              mistakes: credit.effectiveMistakes,
+              peeked: credit.peeked
+            });
+          }
+        }
+      }
+      if (credit.incrementClauses) {
+        ctx.state.clausesBuilt = (ctx.state.clausesBuilt || 0) + 1;
+      }
+      if (credit.recordLesson && puzzle.lesson) {
+        recordLessonSolved(ctx.state, puzzle.lesson, credit.unassistedLesson);
+      }
+
+      audio.chime('ok');
       ctx.saveState();
+      ctx.maybeBackupNudge();
       render();
-      const isPolite = ctx.state.settings.register === 'polite';
-      audio.speak(isPolite ? (puzzle.politeKana || puzzle.fullKana) : puzzle.fullKana, { apiKey: ctx.getApiKey() });
+      speakCurrentClause();
     } else {
       mistakes += 1;
       audio.chime('miss');
-      render();
-      const track = container.querySelector('#cw-track');
+      const track = container.querySelector('.weaver-track');
       if (track) {
         track.classList.remove('shake');
         void track.offsetWidth;
         track.classList.add('shake');
       }
-      if (!auto || verdict.reason) {
-        ctx.toast(verdict.reason || 'Order or particle mismatch — tap any chip to remove it.');
+      if (!autoSubmit || placed.length === puzzle.expectedSequence.length) {
+        ctx.toast(verdict.reason || verdict.message || 'Check particle roles and put the Engine at the end.');
       }
+      render();
     }
   }
 
   function onKeyDown(e) {
     if (destroyed || ctx.isOverlayOpen()) return;
-    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (solved) {
-        audio.stop();
+      if (solved || revealed) {
         nextPuzzle();
       } else if (placed.length) {
         checkAnswer(false);
       }
-    } else if (e.key === 'Backspace' && !solved && placed.length) {
+    } else if (e.key === 'Backspace' && !solved && !revealed && placed.length) {
       e.preventDefault();
       removeAt(placed.length - 1);
     }
   }
+
   window.addEventListener('keydown', onKeyDown);
 
   function render() {
     if (destroyed || !puzzle) return;
-    const usedWordIds = new Set(placed.filter(p => p.wordId).map(p => p.wordId));
-    const totalSlots = puzzle.expectedSequence.length;
+    const finished = solved || revealed;
     const isPolite = ctx.state.settings.register === 'polite';
     const isUnspaced = !!ctx.state.settings.unspacedReading;
-    const activeCars = isPolite ? (puzzle.politeCars || puzzle.cars) : puzzle.cars;
-    const activeTokens = isPolite ? (puzzle.politeTokens || puzzle.tokens) : puzzle.tokens;
-    const activeKana = isPolite ? (puzzle.politeKana || puzzle.fullKana) : puzzle.fullKana;
+    const usedWordIds = new Set(placed.filter(p => p.wordId).map(p => p.wordId));
+    const activeCars = (isPolite && puzzle.politeCars) ? puzzle.politeCars : (puzzle.cars || []);
+    const activeSentence = (isPolite && puzzle.politeJp) ? puzzle.politeJp : puzzle.fullJp;
+    const displaySentence = isUnspaced ? activeSentence.replace(/\s+/g, '') : activeSentence;
+
+    const hintBtnLabel = hintsUsed >= 1
+      ? 'Reveal'
+      : (cueSlotIdx === placed.length ? 'Place 1 Tile' : 'Hint');
+    const hintBtnClass = hintsUsed >= 1
+      ? 'chip-toggle is-reveal'
+      : (cueSlotIdx === placed.length ? 'chip-toggle is-active' : 'chip-toggle');
 
     container.innerHTML = `
       <div class="circuit-bar">
-        <span class="step-pill is-active">Clause Weaver · Flexible Order</span>
-        <span class="circuit-badge">Built ${solvedCount}</span>
+        <div class="circuit-steps">
+          <span class="step-pill is-active">Clause Weaver</span>
+          <span class="circuit-badge">Built ${solvedCount}</span>
+        </div>
+        <div class="row-wrap" style="gap:6px;">
+          ${finished ? `
+            <div class="pace-group" role="group" aria-label="Politeness register">
+              <button type="button" class="pace-btn ${!isPolite ? 'is-active' : ''}" data-cw-reg="plain">Plain</button>
+              <button type="button" class="pace-btn ${isPolite ? 'is-active' : ''}" data-cw-reg="polite">Polite</button>
+            </div>
+          ` : `
+            <button type="button" class="chip-toggle ${showGlosses ? 'is-active' : ''}" id="cw-glosses">${showGlosses ? 'Meanings' : 'Kana'}</button>
+          `}
+          <button type="button" class="why-chip" id="cw-why">Why?</button>
+        </div>
       </div>
 
       <div class="stage-card fade-in">
-        <div class="stage-meta">
-          ${solved ? `
-            <div class="row-gap">
-              <div class="pace-group" role="group" aria-label="Speech register">
-                <button class="pace-btn ${!isPolite ? 'is-active' : ''}" data-reg="plain">Plain</button>
-                <button class="pace-btn ${isPolite ? 'is-active' : ''}" data-reg="polite">Polite</button>
-              </div>
-              <button class="chip-toggle ${isUnspaced ? 'is-active' : ''}" id="cw-spacing">
-                ${isUnspaced ? 'Natural' : 'Spaced'}
-              </button>
-            </div>
-          ` : `
-            <span class="meta-tag gold">Build This Clause (${totalSlots} pieces)</span>
-          `}
-          <button class="why-chip" id="cw-why">
-            <span class="material-symbols-rounded">schema</span>
-            <span>Why?</span>
-          </button>
-        </div>
+        <div class="weaver-target">“${escapeHtml(puzzle.english)}”</div>
 
-        <div class="weaver-target">“${puzzle.english}”</div>
-
-        <div class="slot-progress" aria-label="${placed.length} of ${totalSlots} pieces placed">
-          ${Array.from({ length: totalSlots }, (_, i) => `
-            <span class="slot-dot ${i < placed.length ? (solved ? 'is-solved' : 'is-filled') : ''}"></span>
+        <div class="slot-progress" aria-label="Clause slots">
+          ${puzzle.expectedSequence.map((_, i) => `
+            <span class="slot-dot ${i < placed.length ? (revealed ? 'is-revealed' : (solved ? 'is-solved' : 'is-filled')) : ''}"></span>
           `).join('')}
         </div>
 
-        ${solved ? `
-          <div class="read-sentence jp-font ${isUnspaced ? 'is-unspaced' : ''}">
-            ${activeTokens.map(t => {
-              const hasKanji = t.surface !== t.kana;
-              return `
-                <button class="read-tok ${t.role}">
-                  ${hasKanji ? `<span class="tok-furi">${t.kana}</span>` : ''}
-                  <span>${t.surface}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-          ${nuanceNote ? `<div class="nuance-banner">${nuanceNote}</div>` : ''}
+        <div class="weaver-track ${revealed ? 'is-revealed' : (solved ? 'is-solved' : '')}">
+          ${finished ? `
+            <div class="read-sentence ${isUnspaced ? 'is-unspaced' : ''}" style="background:transparent;padding:4px 0;">
+              <span class="jp-font" style="font-size:1.35rem;font-weight:800;">${escapeHtml(displaySentence)}</span>
+            </div>
+          ` : (placed.length ? placed.map((p, idx) => `
+            <button type="button" class="placed-chip jp-font ${p.kind === 'particle' ? 'is-particle' : ''}" data-rm="${idx}" title="Tap to remove">
+              ${escapeHtml(p.surface)}
+            </button>
+          `).join('') : `
+            <span class="track-placeholder">Tap words &amp; particles below to build the clause</span>
+          `)}
+        </div>
+
+        ${cueText && !finished ? `
+          <div class="weaver-cue fade-in">${escapeHtml(cueText)}</div>
+        ` : ''}
+
+        ${revealed ? `
+          <div class="weaver-walkthrough-banner">Guided Walkthrough — study the structure (no credit logged)</div>
+        ` : ''}
+
+        ${solved && hintsUsed > 0 ? `
+          <div class="weaver-assisted-note">Solved with 1 hint tile (FSRS capped at Hard)</div>
+        ` : ''}
+
+        ${solved && nuanceNote ? `
+          <div class="nuance-banner">${escapeHtml(nuanceNote)}</div>
+        ` : ''}
+
+        ${finished ? `
           <div class="train-diagram">
-            ${activeCars.map(car => {
-              const speakable = car.kind !== 'ghost' && (car.kana || car.jp);
+            ${activeCars.map(c => {
+              const speakable = c.kind !== 'ghost' && c.jp && !c.jp.includes('→') && !c.jp.includes('+');
+              const speakVal = (c.kana || c.jp || '').replace(/\s+/g, '');
               return `
-                <button type="button" class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-speak="${car.kana || car.jp}" title="Tap to hear chunk"` : 'disabled'}>
-                  <div class="car-jp jp-font">${car.jp}</div>
-                  <div class="car-gloss">${car.gloss}</div>
+                <button type="button" class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-cw-speak="${escapeHtml(speakVal)}" title="Tap to hear"` : 'disabled'}>
+                  <div class="car-jp jp-font">${escapeHtml(c.jp)}</div>
+                  <div class="car-gloss">${escapeHtml(c.gloss)}</div>
                 </button>
               `;
             }).join('')}
           </div>
-          <div class="read-note">${puzzle.explanation}</div>
+          <div class="read-note">${escapeHtml(puzzle.explanation)}</div>
           <div class="read-actions">
-            <button class="btn-tonal" id="cw-hear">
+            <button type="button" class="btn-tonal" id="cw-hear">
               <span class="material-symbols-rounded">volume_up</span>
               <span>Hear</span>
             </button>
-            <button class="btn-primary flex-1" id="cw-next">
-              <span>Next Clause</span>
-              <span class="material-symbols-rounded">arrow_forward</span>
-            </button>
+            <button type="button" class="btn-primary flex-1" id="cw-next">Next Clause →</button>
           </div>
         ` : `
-          <div class="weaver-track" id="cw-track">
-            ${placed.length === 0
-              ? `<span class="track-placeholder">Tap words &amp; particles in any valid Japanese order (Engine last)…</span>`
-              : placed.map((item, idx) => `
-                  <button class="placed-chip is-${item.kind} jp-font" data-rm="${idx}" title="Tap to remove">
-                    ${item.surface}
-                  </button>
-                `).join('')
-            }
-          </div>
           <div class="weaver-toolbar">
-            <div class="row-gap">
-              <button class="chip-toggle" id="cw-undo" ${placed.length ? '' : 'disabled'}>Undo</button>
-              <button class="chip-toggle" id="cw-clear" ${placed.length ? '' : 'disabled'}>Clear</button>
-              <button class="chip-toggle" id="cw-hint">Hint</button>
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" class="chip-toggle" id="cw-undo" ${placed.length ? '' : 'disabled'}>Undo</button>
+              <button type="button" class="chip-toggle" id="cw-clear" ${placed.length ? '' : 'disabled'}>Clear</button>
             </div>
-            <button class="btn-primary compact" id="cw-check" ${placed.length ? '' : 'disabled'}>Check Join</button>
+            <div class="row-wrap" style="gap:6px;">
+              <button type="button" class="${hintBtnClass}" id="cw-hint">${hintBtnLabel}</button>
+              <button type="button" class="btn-primary compact" id="cw-check" ${placed.length ? '' : 'disabled'}>Check</button>
+            </div>
           </div>
         `}
       </div>
 
-      ${!solved ? `
-        <div class="row-between">
-          <span class="dock-label">Word Tiles (Active 12)</span>
-          <button class="chip-toggle ${showGlosses ? 'is-active' : ''}" id="cw-gloss-toggle">
-            ${showGlosses ? 'Hide Glosses' : 'Peek Glosses'}
-          </button>
-        </div>
-        <div class="weaver-words">
+      ${!finished ? `
+        <div class="dock-label">Words</div>
+        <div class="weaver-words ${cueKind === 'word' ? 'is-cue-dock' : ''}">
           ${puzzle.wordTiles.map(w => `
-            <button class="board-word-btn ${usedWordIds.has(w.id) ? 'is-used' : ''}" data-wid="${w.id}" data-surf="${w.kanji}">
-              <span class="bw-jp jp-font">${w.kanji}</span>
-              <span class="bw-kana">${showGlosses ? w.meaning.split('/')[0] : (w.kana !== w.kanji ? w.kana : w.pos.replace('_', ' '))}</span>
+            <button type="button" class="board-word-btn ${usedWordIds.has(w.id) ? 'is-used' : ''}" data-wid="${w.id}" data-surf="${escapeHtml(w.kanji)}">
+              <span class="bw-jp jp-font">${escapeHtml(w.kanji)}</span>
+              <span class="bw-kana">${escapeHtml(showGlosses ? w.meaning.split('/')[0] : (w.kana !== w.kanji ? w.kana : w.pos.replace('_', ' ')))}</span>
             </button>
           `).join('')}
         </div>
 
-        <div class="dock-label">Particle Couplers (は / が flexible!)</div>
-        <div class="particle-dock">
-          ${puzzle.particles.map(p => `
-            <button class="particle-btn jp-font" data-part="${p}">${p}</button>
+        <div class="dock-label">Particles</div>
+        <div class="particle-dock ${cueKind === 'particle' ? 'is-cue-dock' : ''}">
+          ${puzzle.particles.map(pt => `
+            <button type="button" class="particle-btn jp-font" data-part="${escapeHtml(pt)}">${escapeHtml(pt)}</button>
           `).join('')}
         </div>
       ` : ''}
     `;
 
-    container.querySelectorAll('[data-reg]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        ctx.state.settings.register = btn.dataset.reg;
-        ctx.saveState();
-        render();
-        const spoken = btn.dataset.reg === 'polite' ? (puzzle.politeKana || puzzle.fullKana) : puzzle.fullKana;
-        audio.speak(spoken, { apiKey: ctx.getApiKey() });
-      });
-    });
-
-    container.querySelector('#cw-spacing')?.addEventListener('click', () => {
-      ctx.state.settings.unspacedReading = !ctx.state.settings.unspacedReading;
-      ctx.saveState();
-      render();
-    });
-
-    container.querySelectorAll('.read-tok').forEach(btn => {
-      btn.addEventListener('click', () => {
-        btn.classList.toggle('is-peeked');
-        audio.chime('tap');
-      });
-    });
-
     container.querySelector('#cw-why')?.addEventListener('click', () => ctx.openSchematic(puzzle.lesson));
-    container.querySelector('#cw-hear')?.addEventListener('click', () => audio.speak(activeKana, { apiKey: ctx.getApiKey() }));
-    container.querySelector('#cw-next')?.addEventListener('click', () => { audio.stop(); nextPuzzle(); });
-
-    container.querySelectorAll('.train-car[data-speak]').forEach(car => {
-      car.addEventListener('click', () => {
-        car.classList.add('is-speaking');
-        setTimeout(() => car.classList.remove('is-speaking'), 700);
-        audio.speak(car.dataset.speak, { apiKey: ctx.getApiKey() });
-      });
-    });
-
-    container.querySelector('#cw-gloss-toggle')?.addEventListener('click', () => {
+    container.querySelector('#cw-glosses')?.addEventListener('click', () => {
       showGlosses = !showGlosses;
       render();
+    });
+    container.querySelectorAll('[data-cw-reg]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ctx.state.settings.register = btn.dataset.cwReg;
+        ctx.saveState();
+        render();
+      });
     });
 
     container.querySelector('#cw-undo')?.addEventListener('click', () => {
       if (placed.length) removeAt(placed.length - 1);
     });
     container.querySelector('#cw-clear')?.addEventListener('click', () => {
+      clearCue();
       placed = [];
       render();
     });
     container.querySelector('#cw-hint')?.addEventListener('click', () => {
+      if (hintsUsed >= 1) {
+        revealAnswer();
+        return;
+      }
       const hint = getNextWeaverHint(placed, puzzle);
       if (hint.mismatch) {
         audio.chime('miss');
         ctx.toast('One of your placed chips is off — tap it to remove it, or tap Undo.');
         return;
       }
-      if (hint.token) {
-        usedHint = true;
-        addTile(hint.token.surface, hint.token.word ? 'word' : 'particle', hint.token.word ? hint.token.word.id : null);
+      if (!hint.token) return;
+
+      if (cueSlotIdx !== placed.length) {
+        const cue = describeWeaverCue(hint.token);
+        cueUsed = true;
+        cueText = cue.text;
+        cueKind = cue.kind;
+        cueSlotIdx = placed.length;
+        audio.chime('tap');
+        render();
+        return;
       }
+
+      hintsUsed += 1;
+      clearCue();
+      addTile(hint.token.surface, hint.token.word ? 'word' : 'particle', hint.token.word ? hint.token.word.id : null);
     });
+
     container.querySelector('#cw-check')?.addEventListener('click', () => checkAnswer(false));
+    container.querySelector('#cw-hear')?.addEventListener('click', () => speakCurrentClause());
+    container.querySelector('#cw-next')?.addEventListener('click', () => {
+      audio.chime('tap');
+      nextPuzzle();
+    });
+
+    container.querySelectorAll('[data-cw-speak]').forEach(car => {
+      car.addEventListener('click', () => {
+        car.classList.add('is-speaking');
+        setTimeout(() => car.classList.remove('is-speaking'), 700);
+        audio.speak(car.dataset.cwSpeak, { apiKey: ctx.getApiKey() });
+      });
+    });
 
     container.querySelectorAll('.placed-chip').forEach(btn => {
       btn.addEventListener('click', () => removeAt(Number(btn.dataset.rm)));
@@ -307,7 +479,6 @@ export function mountClauseWeaver(container, ctx) {
     destroy() {
       destroyed = true;
       window.removeEventListener('keydown', onKeyDown);
-      audio.stop();
     }
   };
 }
