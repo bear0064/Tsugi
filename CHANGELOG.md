@@ -1,3 +1,9 @@
+## [0.3.0] - 2026-12-27
+
+### Changed
+- **Lexicon Semantic Re-Tagging (`data/freq-500.json`):** Re-tagged 214 nouns with capability/category tags (`tangible`, `mass`, `abstract`, `pronoun`, `number`, `body`, `color`, `event`) so future 1,000-word additions follow the same schema without per-word code branches.
+- **Zero-Fallback Clause Weaver Gating (`engine/grammar.js`):** Enforced strict `isBuyableObject()` and `isExistableInRoom()` eligibility on `買う` and `ある` templates, stripping parentheticals and articles via `formatEnNounPhrase()`.
+
 ## [0.2.5] - 2026-12-27
 
 ### Fixed
