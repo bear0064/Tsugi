@@ -11,6 +11,42 @@ const ANIMAL_SAFE_FOODS = new Set(['さかな','にく','パン','ごはん']);
 const NON_DEST_PLACES = new Set(['そら','せかい','うえ','した','まえ','うしろ','みぎ','ひだり','なか','そと','となり','ちかく','どこ','どこか']);
 const READ_ARENAS = new Set(['いえ','カフェ','がっこう','としょかん','へや','こうえん','ホテル','でんしゃ']);
 const TIME_ANCHOR_KANA = new Set(['いま','きょう','あさ','よる','まいにち']);
+
+const MASS_NOUN_KANA = new Set(['おかね', 'みず', 'じかん', 'にほんご', 'えいご', 'ビール', 'ぎゅうにゅう', 'ミルク', 'ごはん', 'パン', 'にく', 'さかな', 'かぜ', 'あめ', 'ゆき']);
+const ABSTRACT_NOUN_KANA = new Set(['じかん', 'にほんご', 'えいご', 'なまえ', 'こと', 'もの', 'きもち', 'いみ', 'りゆう']);
+const BUYABLE_EXCLUDE_KANA = new Set(['じかん', 'にほんご', 'えいご', 'なまえ', 'こと', 'ひと', 'あなた', 'わたし', 'きょう', 'きのう', 'あした', 'いま']);
+
+function isMassNoun(w) {
+  if (!w) return false;
+  if (MASS_NOUN_KANA.has(w.kana)) return true;
+  const m = String(w.meaning || '').toLowerCase();
+  return /\b(money|water|time|language|rice|bread|meat|milk|beer|air|weather|rain|snow)\b/.test(m);
+}
+
+function isBuyableObject(w) {
+  if (!w || !w.tags?.includes('object')) return false;
+  if (INTERROGATIVES.has(w.kana) || ['これ', 'それ', 'あれ', 'なに'].includes(w.kana)) return false;
+  if (BUYABLE_EXCLUDE_KANA.has(w.kana)) return false;
+  return true;
+}
+
+function isExistableInRoom(w) {
+  if (!w) return false;
+  if (INTERROGATIVES.has(w.kana) || ['これ', 'それ', 'あれ', 'なに'].includes(w.kana)) return false;
+  if (ABSTRACT_NOUN_KANA.has(w.kana)) return false;
+  return true;
+}
+
+function formatEnNounPhrase(w, article = 'indef') {
+  const raw = String(w?.meaning || '').split('/')[0].trim();
+  const clean = raw.replace(/^(a|an|the)\s+/i, '').trim();
+  if (!clean) return raw;
+  if (article === 'none' || isMassNoun(w)) return clean;
+  if (article === 'def') return `the ${clean}`;
+  const startsVowel = /^[aeiou]/i.test(clean);
+  return `${startsVowel ? 'an' : 'a'} ${clean}`;
+}
+
 const ALL_PARTICLES = new Set(['が', 'を', 'に', 'で', 'は', 'の', 'から', 'だ', 'も', 'と']);
 
 function isHumanSubject(w) {
@@ -1005,7 +1041,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         ],
         answer: 'で',
         choices: ['で', 'に', 'を', 'が'],
-        english: `I buy a ${genericObj.meaning} at the ${shopPlace.meaning}.`,
+        english: `I buy ${isBuyableObject(genericObj) ? formatEnNounPhrase(genericObj, 'indef') : formatEnNounPhrase(genericObj, 'none')} at the ${formatEnNounPhrase(shopPlace, 'none')}.`,
         explanation: `で marks ${shopPlace.kanji} as the arena where buying (${buyV.kanji}) happens.`,
         cars: [
           { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject (I)' },
@@ -1023,20 +1059,21 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
   }
 
   // Natural Object-Verb 2 (Core #5 · Static Existence に + ある)
-  if (genericObj && roomPlace && existV && Math.random() < 0.45) {
+  const existObj = isExistableInRoom(genericObj) ? genericObj : findMatch(w => isExistableInRoom(w) && w.tags?.includes('object'));
+  if (existObj && roomPlace && existV && Math.random() < 0.45) {
     templates.push({
       lesson: 5,
       engineWord: existV,
       prompt: `Snap the static-location pinpoint particle for "${roomPlace.meaning}"`,
       pre: [{ word: roomPlace, surface: roomPlace.kanji, kana: roomPlace.kana, role: 'car', gloss: roomPlace.meaning }],
       post: [
-        { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning },
+        { word: existObj, surface: existObj.kanji, kana: existObj.kana, role: 'car', gloss: existObj.meaning },
         { surface: 'が', kana: 'が', role: 'particle', gloss: 'subject' },
         { word: existV, surface: existV.kanji, kana: existV.kana, role: 'engine', gloss: 'exists' }
       ],
       answer: 'に',
       choices: ['に', 'で', 'を', 'の'],
-      english: `There is a ${genericObj.meaning} in the ${roomPlace.meaning}.`,
+      english: `There is ${isExistableInRoom(genericObj) ? formatEnNounPhrase(genericObj, 'indef') : formatEnNounPhrase(genericObj, 'none')} in the ${formatEnNounPhrase(roomPlace, 'none')}.`,
       explanation: `Static existence (${existV.kanji}) pins location with に (not で), and marks the existing item with が.`,
       cars: [
         { kind: 'car', jp: `${roomPlace.kanji} に`, kana: `${roomPlace.kana}に`, gloss: `in ${roomPlace.meaning} [pinpoint]` },
@@ -1069,7 +1106,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       post: [],
       answer: 'だ',
       choices: ['だ', 'を', 'に', 'で'],
-      english: `This is a ${genericObj.meaning}.`,
+      english: `This is ${formatEnNounPhrase(genericObj, 'indef')}.`,
       explanation: `Nouns need the copula だ (polite です) to close an identity engine: ${koreW.kanji}は ${genericObj.kanji}だ.`,
       cars: [
         { kind: 'flag', jp: `${koreW.kanji} は`, kana: `${koreW.kana}は`, gloss: 'as for this [topic]' },
@@ -1114,7 +1151,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
   }
 
   // Core #18 · Complete-Pair Particle と ("A and B") — Snap & Run Beat 2
-  const pairB = findMatch(w => w.tags?.includes('object') && w.id !== genericObj?.id && !INTERROGATIVES.has(w.kana) && !['これ', 'それ', 'あれ', 'なに'].includes(w.kana));
+  const pairB = findMatch(w => isBuyableObject(w) && w.id !== genericObj?.id);
   if (genericObj && pairB && buyV && Math.random() < 0.25) {
     templates.push({
       lesson: 18,
@@ -1129,7 +1166,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       ],
       answer: 'と',
       choices: ['と', 'を', 'に', 'で'],
-      english: `I buy a ${genericObj.meaning} and a ${pairB.meaning}.`,
+      english: `I buy ${formatEnNounPhrase(genericObj, 'indef')} and ${formatEnNounPhrase(pairB, 'indef')}.`,
       explanation: `と binds ${genericObj.kanji} and ${pairB.kanji} into a single complete pair acted on by ${buyV.kanji}.`,
       cars: [
         { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject (I)' },

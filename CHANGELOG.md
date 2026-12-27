@@ -1,7 +1,7 @@
-## [0.2.4] - 2026-12-27
+## [0.2.5] - 2026-12-27
 
 ### Fixed
-- **Focus Pulse Transition Pause (`modes/focus-pulse.js`):** Increased auto-advance pause on correct answers from 420 ms to 1,250 ms in Ear mode (800 ms in visual Pulse), added `advanceTimer` cleanup on `nextCard()`/`resolveCard()`/`destroy()`, and allowed tapping the resolved ring or pressing `Enter`/`Space` to skip ahead.
+- **Semantic Role Gating & Article Formatting (`engine/grammar.js`):** Added mass/uncountable noun detection (`formatEnNounPhrase`), excluded abstract/time/language nouns from `ある` existence starters, and gated `買う` object pairing (`isBuyableObject`) to prevent prompts like "This is a money" or "I buy a Japanese language."
 
 # Changelog
 
