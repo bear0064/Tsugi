@@ -1,3 +1,12 @@
+## [0.2.3] - 2026-12-27
+
+### Added
+- **Browser Launch & PWA Install Guide (`README.md`):** Added GitHub Pages launch link and iOS/Android/desktop Add-to-Home-Screen instructions.
+
+### Fixed
+- **Telemetry Rotation Fallback (`engine/fsrs.js`):** Prevented `Current 12 Stability` and `Word Recall Pace` from collapsing to `0%` / `—` on zero-rep bench rotations.
+- **Legacy Latency Clamping & Snapshot Guard (`engine/fsrs.js`):** Clamped legacy `avgMs` outliers and guarded same-day snapshots.
+
 # Changelog
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).

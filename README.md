@@ -1,10 +1,20 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.2.2` (Weaver Reordering)
+> **Status:** `v0.2.3` (Telemetry Rotation Fallback & Public Polish)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
 Instead of isolating vocabulary, reading, and grammar into separate flashcard chores—or burying you under an Anki review backlog—Tsugi locks practice to a calm **Active 12** bench drawn in frequency order and lets you switch sideways across four short complementary modes whenever your focus shifts.
+
+---
+
+## Use in Browser & Install on Your Device
+
+- **Launch in Browser:** [https://bear0064.github.io/Tsugi/](https://bear0064.github.io/Tsugi/) (source repo: [github.com/bear0064/Tsugi](https://github.com/bear0064/Tsugi))
+- **iPhone / iPad (Safari):** Open the link in Safari → tap **Share** → **Add to Home Screen** → **Add**.
+- **Android (Chrome):** Open the link in Chrome → tap **⋮ (Menu)** → **Install app** (or **Add to Home screen**).
+- **Desktop (Chrome / Edge):** Click the **Install** icon in the address bar (or **Menu → Cast, save, and share → Install page as app**).
+- **Keep Offline Cache Fresh & Backed Up:** After an update, open **Settings → Force Update App** once. All progress lives locally on-device in IndexedDB; export a JSON backup or Sync Code from **Stats / Settings** before clearing browser data or switching devices.
 
 ---
 

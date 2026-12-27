@@ -325,12 +325,20 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
       axisBalance[ax] = 100;
       continue;
     }
-    const sum = eligible.reduce((acc, w) => {
+    let sum = eligible.reduce((acc, w) => {
       const a = state.progress[w.id]?.axes?.[ax];
       const pct = a && a.reps > 0 ? Math.min(100, Math.round((a.s / 1.8) * 100)) : 0;
       return acc + pct;
     }, 0);
-    axisBalance[ax] = Math.round(sum / eligible.length);
+    let denom = eligible.length;
+    if (sum === 0) {
+      const fallbackRecs = Object.values(state.progress || {}).filter(r => (r?.axes?.[ax]?.reps || 0) > 0);
+      if (fallbackRecs.length) {
+        sum = fallbackRecs.reduce((acc, r) => acc + Math.min(100, Math.round((r.axes[ax].s / 1.8) * 100)), 0);
+        denom = fallbackRecs.length;
+      }
+    }
+    axisBalance[ax] = Math.round(sum / denom);
   }
 
   // IMP-02: Compute Active 12 Word-Recall median latency (sound/meaning/kanji) and relative slow threshold (1.5x median)
@@ -408,19 +416,31 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSI
   }
 
   // Split Word Recall Pace (sound/meaning/kanji) vs Clause Assembly Pace (grammar)
-  const wordMsList = (state.activeIds || [])
+  const collectWordMs = (ids) => ids
     .map(id => {
       const r = state.progress?.[id];
-      const vals = WORD_PACE_AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      const vals = WORD_PACE_AXES
+        .map(ax => Math.min(r?.axes?.[ax]?.avgMs || 0, MAX_WORD_RESPONSE_MS))
+        .filter(v => v > 0);
       return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
     })
     .filter(v => v > 0);
 
-  const clauseMsList = (state.activeIds || [])
-    .map(id => state.progress?.[id]?.axes?.grammar?.avgMs || 0)
-    .filter(v => v > 0);
+  let wordMsList = collectWordMs(state.activeIds || []);
+  if (!wordMsList.length) {
+    wordMsList = collectWordMs(Object.keys(state.progress || {}));
+  }
 
-  const wordMedianMs = computeMedian(wordMsList);
+  let clauseMsList = (state.activeIds || [])
+    .map(id => Math.min(state.progress?.[id]?.axes?.grammar?.avgMs || 0, MAX_CLAUSE_RESPONSE_MS))
+    .filter(v => v > 0);
+  if (!clauseMsList.length) {
+    clauseMsList = Object.values(state.progress || {})
+      .map(r => Math.min(r?.axes?.grammar?.avgMs || 0, MAX_CLAUSE_RESPONSE_MS))
+      .filter(v => v > 0);
+  }
+
+  const wordMedianMs = computeMedian(wordMsList) || Math.min(state.earStats?.avgMs || 0, MAX_WORD_RESPONSE_MS);
   const clauseMedianMs = computeMedian(clauseMsList);
   const medianMs = wordMedianMs || clauseMedianMs;
 
@@ -509,6 +529,17 @@ export function recordDailySnapshot(state, dictionary, appVersion = APP_VERSION,
   };
   const existingIdx = state.dailySnapshots.findIndex(item => item && item.day === day);
   if (existingIdx >= 0) {
+    const prev = state.dailySnapshots[existingIdx];
+    const prevMaxAxis = Math.max(...AXES.map(ax => prev?.axes?.[ax] || 0));
+    const nextMaxAxis = Math.max(...AXES.map(ax => entry.axes?.[ax] || 0));
+    if (nextMaxAxis === 0 && prevMaxAxis > 0 && entry.totalReps <= (prev.totalReps || 0)) {
+      entry.axes = { ...prev.axes };
+      entry.axisSpread = prev.axisSpread;
+    }
+    if (!entry.medianMs && prev?.medianMs) {
+      entry.medianMs = prev.medianMs;
+      entry.wordMedianMs = prev.wordMedianMs || prev.medianMs;
+    }
     state.dailySnapshots[existingIdx] = entry;
   } else {
     state.dailySnapshots.push(entry);
