@@ -3,6 +3,8 @@ import { ACTIVE_BUCKET_SIZE, APP_VERSION } from './version.js';
 const DAY_MS = 86400000;
 const AXES = ['sound', 'meaning', 'kanji', 'grammar'];
 const WORD_PACE_AXES = ['sound', 'meaning', 'kanji'];
+export const MAX_WORD_RESPONSE_MS = 15000;
+export const MAX_CLAUSE_RESPONSE_MS = 35000;
 
 export function createEmptyAxis() {
   return { s: 0.45, d: 5.0, reps: 0, lapses: 0, last: 0, avgMs: 0 };
@@ -36,7 +38,7 @@ export function inferGrade({ correct, responseMs = 2600, mistakes = 0, peeked = 
   return 3;
 }
 
-export function updateAxis(axis, grade, responseMs = 2500, now = Date.now()) {
+export function updateAxis(axis, grade, responseMs = 2500, now = Date.now(), maxResponseMs = MAX_WORD_RESPONSE_MS) {
   const a = axis ? { ...axis } : createEmptyAxis();
   const r = a.reps > 0 ? retrievability(a, now) : 0.85;
   const fuzz = 0.94 + Math.random() * 0.12;
@@ -59,7 +61,8 @@ export function updateAxis(axis, grade, responseMs = 2500, now = Date.now()) {
 
   a.last = now;
   if (responseMs > 0) {
-    a.avgMs = a.avgMs ? Math.round(a.avgMs * 0.7 + responseMs * 0.3) : Math.round(responseMs);
+    const cappedMs = Math.min(Math.round(responseMs), maxResponseMs);
+    a.avgMs = a.avgMs ? Math.round(a.avgMs * 0.7 + cappedMs * 0.3) : cappedMs;
   }
   return a;
 }
@@ -115,7 +118,7 @@ export function recordGrammarPattern(state, lessonNum, telemetry = {}, now = Dat
   const key = String(num);
   const prev = state.grammarPatterns[key] || createEmptyAxis();
   const grade = inferGrade(telemetry);
-  const next = updateAxis(prev, grade, telemetry.responseMs || 4500, now);
+  const next = updateAxis(prev, grade, telemetry.responseMs || 4500, now, MAX_CLAUSE_RESPONSE_MS);
   state.grammarPatterns[key] = next;
   return next;
 }
@@ -130,7 +133,8 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
   }
   const rec = state.progress[wordId];
   const grade = inferGrade(telemetry);
-  rec.axes[axis] = updateAxis(rec.axes[axis], grade, telemetry.responseMs || 2500, now);
+  const capMs = axis === 'grammar' ? MAX_CLAUSE_RESPONSE_MS : MAX_WORD_RESPONSE_MS;
+  rec.axes[axis] = updateAxis(rec.axes[axis], grade, telemetry.responseMs || 2500, now, capMs);
 
   // Track independent blind Ear listening comprehension separately from visual Sound decoding
   if (axis === 'sound' && telemetry.earMode) {

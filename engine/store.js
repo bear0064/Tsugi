@@ -98,7 +98,8 @@ export function createDefaultState() {
       sfxEnabled: true,
       hapticsEnabled: true,
       speechRate: 1.0,
-      pulseSeconds: 9
+      pulseSeconds: 9,
+      introDismissed: false
     },
     updatedAt: Date.now()
   };

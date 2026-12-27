@@ -2,6 +2,17 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-27
+
+### Added
+- **First-Run "How Tsugi Works" Card (`engine/app.js`, `engine/store.js`, `styles/theme.css`):** Displays a compact, dismissible 3-bullet overview on Bench for brand-new learners (`totalReps < 15`) explaining Active 12, 3-pip graduation, and the 4 shared modes, then retires automatically after burst #1.
+- **Plain-English Learning Snapshot & `?` Metric Guide (`engine/app.js`, `styles/theme.css`):** Renamed researcher labels for public clarity (`Learning Snapshot`, `Current 12 Stability`, `Tricky / Slow Words`, `lower = more balanced`), added a 1-tap `?` metric legend inside the Stats card, and added a local-device storage note.
+- **40-Point Automated Self-Test (`engine/app.js`):** Added checks `#39–#40` verifying AFK latency caps and `introDismissed` state hydration.
+
+### Fixed
+- **AFK Latency Cap (`engine/fsrs.js`):** Capped single-card `responseMs` fed into `avgMs` at `15s` for word recall and `35s` for clause assembly so distracted/paused cards no longer distort pace medians or trigger false slow-word flags.
+- **Session Receipt Bench-Rotation Clarity (`engine/app.js`, `styles/theme.css`):** Suppressed misleading negative stability deltas (`-17%` / `-33%`) on Session Receipts whenever mastered words graduate and rotate fresh `0%` words onto the bench, displaying a clean `bench rotated` chip instead.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

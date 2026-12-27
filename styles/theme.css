@@ -2555,3 +2555,86 @@ html, body {
   border-top: 1px solid var(--surf3);
   font-variant-numeric: tabular-nums;
 }
+
+/* === v0.2.1 additions: First-Run Intro Card, Stats Metric Guide & Local-Storage Note === */
+.intro-card {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--pri);
+  border-radius: var(--radius-lg);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.intro-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.intro-kicker {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--pri);
+  font-weight: 800;
+}
+
+.intro-list {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.intro-list strong { color: var(--ink); }
+
+.receipt-chip.is-rotated {
+  color: var(--sec);
+  border-color: rgba(127, 166, 255, 0.35);
+}
+
+.stats-help-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surf);
+  color: var(--pri);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.stats-legend-box {
+  background: var(--surf);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.73rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.stats-legend-box strong { color: var(--ink); }
+
+.stats-local-note {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.35;
+}

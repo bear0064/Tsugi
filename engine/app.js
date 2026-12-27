@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -388,9 +388,11 @@ class TsugiApp {
         ${rcpt.axesMoved.length ? `
           <div class="receipt-chips">
             ${rcpt.axesMoved.map(ax => {
-              const sTxt = ax.stabDelta !== 0 ? ` (${ax.stabDelta > 0 ? '+' : ''}${ax.stabDelta}%)` : '';
+              const hideRotDrop = rcpt.gradDelta > 0 && ax.stabDelta < 0;
+              const sTxt = (!hideRotDrop && ax.stabDelta !== 0) ? ` (${ax.stabDelta > 0 ? '+' : ''}${ax.stabDelta}%)` : '';
               return `<span class="receipt-chip">${ax.label} +${ax.attempts}${sTxt}</span>`;
             }).join('')}
+            ${rcpt.gradDelta > 0 ? `<span class="receipt-chip is-rotated">bench rotated</span>` : ''}
           </div>
         ` : ''}
         ${rcpt.graduatedWords.length ? `
@@ -416,7 +418,27 @@ class TsugiApp {
       return '';
     };
 
+    const totalRepsSoFar = Object.values(this.state.progress || {}).reduce((sum, rec) =>
+      sum + ['sound', 'meaning', 'kanji', 'grammar'].reduce((s2, ax) => s2 + (rec?.axes?.[ax]?.reps || 0), 0), 0);
+    const showIntroCard = !this.state.settings.introDismissed && totalRepsSoFar < 15;
+    const introHTML = showIntroCard ? `
+      <section class="intro-card fade-in" id="first-run-intro">
+        <div class="intro-head">
+          <span class="intro-kicker">How Tsugi Works</span>
+          <button type="button" class="receipt-close" id="btn-dismiss-intro" aria-label="Dismiss guide">
+            <span class="material-symbols-rounded">close</span>
+          </button>
+        </div>
+        <ul class="intro-list">
+          <li><strong>Active 12 Bench:</strong> Focus on 12 everyday words at a time — no giant review backlog.</li>
+          <li><strong>3 Pips = Mastered:</strong> Stabilize sound, meaning &amp; kanji to graduate a word and unlock the next rank.</li>
+          <li><strong>4 Modes, 1 Pool:</strong> Switch sideways between <em>Snap</em>, <em>Weaver</em>, <em>Pulse</em>, and <em>Lab</em> anytime.</li>
+        </ul>
+      </section>
+    ` : '';
+
     stage.innerHTML = `
+      ${introHTML}
       ${receiptHTML}
       <section class="hero-card fade-in">
         <div class="hero-top">
@@ -526,6 +548,11 @@ class TsugiApp {
       </section>
     `;
 
+    stage.querySelector('#btn-dismiss-intro')?.addEventListener('click', () => {
+      this.state.settings.introDismissed = true;
+      this.saveState();
+      stage.querySelector('#first-run-intro')?.remove();
+    });
     stage.querySelector('#btn-dismiss-receipt')?.addEventListener('click', () => {
       this.lastReceipt = null;
       stage.querySelector('#session-receipt')?.remove();
@@ -1263,22 +1290,32 @@ class TsugiApp {
         <div class="stats-shot">
           <div class="stats-card">
             <div class="stats-head">
-              <strong>N=1 Telemetry Snapshot</strong>
-              <span class="stats-meta">v${snap.ver} · ${localStamp} · ${snap.uiStyle}/${snap.theme}</span>
+              <div class="row-gap" style="gap:6px;">
+                <strong>Learning Snapshot</strong>
+                <button type="button" class="stats-help-btn" id="btn-stats-help" aria-label="Explain metrics" title="What do these numbers mean?">?</button>
+              </div>
+              <span class="stats-meta">v${snap.ver} · ${localStamp}</span>
+            </div>
+
+            <div class="stats-legend-box" id="stats-legend-box" hidden>
+              <div><strong>Current 12 Stability:</strong> Memory strength of only your <em>current</em> 12 active words — it naturally dips when mastered words graduate and fresh ones rotate in.</div>
+              <div><strong>Rusty:</strong> Previously mastered words ready for a quick refresh before they fade (normal spaced repetition).</div>
+              <div><strong>Axis Spread:</strong> Gap between your strongest and weakest skill on the current bench (<strong>lower = more balanced</strong>).</div>
+              <div><strong>Word vs. Clause Pace:</strong> Median single-word recall speed vs. multi-word sentence assembly (capped on AFK pauses).</div>
             </div>
 
             <div class="stats-cohort">
-              <span class="stats-pill is-ok">${snap.graduated} Grad</span>
-              <span class="stats-pill is-pri">${snap.active} Active</span>
-              <span class="stats-pill">${snap.seen} Seen</span>
-              <span class="stats-pill ${snap.rusty > 0 ? 'is-warn' : ''}">${snap.rusty} Rusty</span>
+              <span class="stats-pill is-ok" title="Total mastered words">${snap.graduated} Mastered</span>
+              <span class="stats-pill is-pri" title="Currently on your Active 12 bench">${snap.active} Active</span>
+              <span class="stats-pill" title="Touched but not yet on bench">${snap.seen} Seen</span>
+              <span class="stats-pill ${snap.rusty > 0 ? 'is-warn' : ''}" title="Mastered words due for a quick refresh">${snap.rusty} Rusty</span>
             </div>
 
             <div class="stats-kpi-grid">
               <div class="stats-kpi">
                 <span class="stats-kpi-lbl">Global Accuracy</span>
                 <span class="stats-kpi-val">${snap.accuracyPct.toFixed(1)}%</span>
-                <span class="stats-kpi-sub">${snap.totalReps} reps · ${snap.totalLapses} lapses</span>
+                <span class="stats-kpi-sub">${snap.totalReps} reps · ${snap.totalLapses} misses</span>
               </div>
               <div class="stats-kpi">
                 <span class="stats-kpi-lbl">Word Recall Pace</span>
@@ -1288,19 +1325,19 @@ class TsugiApp {
               <div class="stats-kpi">
                 <span class="stats-kpi-lbl">Axis Spread</span>
                 <span class="stats-kpi-val">${snap.axisSpread} pts</span>
-                <span class="stats-kpi-sub">max − min across 4 axes</span>
+                <span class="stats-kpi-sub">lower = more balanced</span>
               </div>
               <div class="stats-kpi">
                 <span class="stats-kpi-lbl">Structure</span>
                 <span class="stats-kpi-val">${snap.clausesBuilt} clauses</span>
-                <span class="stats-kpi-sub">${snap.solvedLessons}/${totalLessonsCount} lessons solved</span>
+                <span class="stats-kpi-sub">${snap.solvedLessons}/${totalLessonsCount} patterns solved</span>
               </div>
             </div>
 
             <div class="stats-table">
               <div class="stats-row is-head">
                 <span>Axis</span>
-                <span>Bench Stability</span>
+                <span>Current 12 Stability</span>
                 <span class="stats-num">%</span>
                 <span class="stats-num">Reps</span>
                 <span class="stats-num">Miss</span>
@@ -1326,7 +1363,7 @@ class TsugiApp {
             </div>
 
             <div>
-              <div class="stats-section-lbl">Friction Outliers (vs. ${medSec} Word Median)</div>
+              <div class="stats-section-lbl">Tricky / Slow Words (vs. ${medSec} Word Pace)</div>
               <div class="stats-friction-list" style="margin-top:5px;">
                 ${snap.friction.length ? snap.friction.map(f => {
                   const sec = f.ms > 0 ? (f.ms / 1000).toFixed(1) + 's' : '—';
@@ -1334,7 +1371,7 @@ class TsugiApp {
                   const ratioTag = ratio > 0 ? `${ratio.toFixed(1)}×` : '';
                   const isSlow = ratio >= 1.35;
                   return `<span class="stats-fric-chip"><strong class="jp-font">${escapeHtml(f.jp)}</strong> <span>${f.lapses}×</span> <span class="muted">${sec}</span> ${ratioTag ? `<span class="stats-fric-mult ${isSlow ? 'is-slow' : ''}">(${ratioTag})</span>` : ''}</span>`;
-                }).join('') : '<span class="muted" style="font-size:0.74rem;">No active friction outliers right now.</span>'}
+                }).join('') : '<span class="muted" style="font-size:0.74rem;">No tricky or slow words on your bench right now.</span>'}
               </div>
             </div>
 
@@ -1358,9 +1395,14 @@ class TsugiApp {
             <button class="btn-tonal" id="btn-stats-copy-jsonl">Copy Telemetry JSONL</button>
             <button class="btn-tonal" id="btn-stats-export-json">Export Full JSON</button>
           </div>
+          <div class="stats-local-note">Stored privately on this device (IndexedDB). Use Sync Code or Export JSON to back up or move devices.</div>
         </div>
       `;
 
+      body.querySelector('#btn-stats-help')?.addEventListener('click', () => {
+        const box = body.querySelector('#stats-legend-box');
+        if (box) box.hidden = !box.hidden;
+      });
       body.querySelector('#btn-stats-copy-jsonl')?.addEventListener('click', async () => {
         const freshLine = JSON.stringify(buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION));
         try {
@@ -1486,7 +1528,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (38)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (40)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1985,6 +2027,16 @@ class TsugiApp {
     recordLessonSolved(v2_cleanState, 6, true, true);
     const v2_l6b = v2_cleanState.solvedLessons['6'];
     assert('True zero-mistake clean lesson counter', v2_l6a.count === 2 && v2_l6b.clean === 1, '2 practiced · 1 true clean');
+
+    // Check #39: AFK latency cap (15s word recall / 35s clause assembly)
+    const v21_wAx = updateAxis(null, 3, 95000, Date.now(), MAX_WORD_RESPONSE_MS);
+    const v21_cAx = updateAxis(null, 3, 120000, Date.now(), MAX_CLAUSE_RESPONSE_MS);
+    assert('AFK latency cap (15s word / 35s clause)', v21_wAx.avgMs === MAX_WORD_RESPONSE_MS && v21_cAx.avgMs === MAX_CLAUSE_RESPONSE_MS, `word:${v21_wAx.avgMs}ms · clause:${v21_cAx.avgMs}ms`);
+
+    // Check #40: First-run intro preference defaults & hydration
+    const v21_def = createDefaultState();
+    const v21_rt = store.importSyncCode(store.exportSyncCode({ ...v21_def, settings: { ...v21_def.settings, introDismissed: true } }));
+    assert('First-run introDismissed state hydration', v21_def.settings.introDismissed === false && v21_rt.settings.introDismissed === true, 'Default false → persists true');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
