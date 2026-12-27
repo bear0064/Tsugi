@@ -37,8 +37,7 @@
       "tags": [
         "drinkable",
         "object",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "水 (flowing stream)",
       "pitch": 0,
@@ -156,8 +155,7 @@
       "tags": [
         "drinkable",
         "katakana",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "kō-hī · coffee",
       "pitch": 3,
@@ -175,8 +173,7 @@
       "tags": [
         "edible",
         "katakana",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "pan · bread (Portuguese pão)",
       "pitch": 1,
@@ -847,7 +844,8 @@
       "tags": [
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "su-ma-ho · smart(phone)",
       "pitch": 0,
@@ -935,7 +933,8 @@
       "tags": [
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "ka-me-ra · camera",
       "pitch": 1,
@@ -1005,7 +1004,8 @@
       "tags": [
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "pen · pen",
       "pitch": 1,
@@ -1022,8 +1022,7 @@
       "pos": "noun",
       "tags": [
         "edible",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "飯 (food 食 + turn 反)",
       "pitch": 1,
@@ -1040,8 +1039,7 @@
       "pos": "noun",
       "tags": [
         "drinkable",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "茶 (grass 艹 + roof + tree ホ)",
       "pitch": 0,
@@ -1076,8 +1074,7 @@
       "pos": "noun",
       "tags": [
         "edible",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "肉 (ribs inside frame)",
       "pitch": 2,
@@ -1176,8 +1173,7 @@
       "tags": [
         "object",
         "weather",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "雨 (sky + clouds + 4 drops)",
       "pitch": 1,
@@ -1245,7 +1241,7 @@
       "tags": [
         "object",
         "mass",
-        "tangible"
+        "usable"
       ],
       "bricks": "金 (metal/gold nuggets)",
       "pitch": 0,
@@ -1314,7 +1310,7 @@
       "script": "kanji",
       "pos": "noun",
       "tags": [
-        "place"
+        "proper_noun"
       ],
       "bricks": "日 (sun) + 本 (origin)",
       "pitch": 2,
@@ -2655,7 +2651,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "鍵 (metal 金 + build 建)",
       "pitch": 2,
@@ -2672,7 +2669,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "財 (money 貝 + talent 才) + 布 (cloth)",
       "pitch": 0,
@@ -2689,7 +2687,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "kana-only · bag",
       "pitch": 0,
@@ -2706,7 +2705,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "傘 (canopy + people + shaft)",
       "pitch": 1,
@@ -2723,7 +2723,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "時 (time) + 計 (words 言 + ten 十)",
       "pitch": 0,
@@ -2740,7 +2741,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "眼 (eye 目 + root 艮) + 鏡 (mirror)",
       "pitch": 1,
@@ -2757,7 +2759,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "服 (moon 月 + kneel 卩 + hand 又)",
       "pitch": 2,
@@ -2774,7 +2777,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "靴 (leather 革 + change 化)",
       "pitch": 2,
@@ -2791,7 +2795,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "帽 (cloth 巾 + sun 日 + eye 目) + 子",
       "pitch": 0,
@@ -2987,7 +2992,8 @@
         "readable",
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "nō-to · notebook",
       "pitch": 1,
@@ -3214,7 +3220,8 @@
       "tags": [
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "pa-so-kon · personal computer",
       "pitch": 0,
@@ -3286,7 +3293,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "電 (electric) + 話 (talk)",
       "pitch": 0,
@@ -3303,8 +3311,7 @@
       "pos": "noun",
       "tags": [
         "object",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "電 (electric) + 気 (spirit)",
       "pitch": 1,
@@ -5117,8 +5124,7 @@
       "pos": "noun",
       "tags": [
         "drinkable",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "牛 (cow) + 乳 (milk)",
       "pitch": 0,
@@ -5173,8 +5179,7 @@
       "tags": [
         "drinkable",
         "katakana",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "mi-ru-ku · milk",
       "pitch": 1,
@@ -5301,8 +5306,7 @@
         "drinkable",
         "edible",
         "katakana",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "sū-pu · soup",
       "pitch": 1,
@@ -5391,8 +5395,7 @@
       "pos": "noun",
       "tags": [
         "drinkable",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "酒 (water 氵 + bottle 酉)",
       "pitch": 0,
@@ -5409,8 +5412,7 @@
       "pos": "noun",
       "tags": [
         "edible",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "塩 (earth 土 + dish 皿)",
       "pitch": 2,
@@ -5427,8 +5429,7 @@
       "pos": "noun",
       "tags": [
         "edible",
-        "mass",
-        "tangible"
+        "mass"
       ],
       "bricks": "砂 (sand 石+少) + 糖 (rice 米 + Tang 唐)",
       "pitch": 2,
@@ -6673,7 +6674,8 @@
       "pos": "noun",
       "tags": [
         "object",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "切 (cut) + 符 (tally/token)",
       "pitch": 0,
@@ -6817,7 +6819,8 @@
       "tags": [
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "chi-ket-to · ticket",
       "pitch": 1,
@@ -6835,7 +6838,8 @@
       "tags": [
         "object",
         "katakana",
-        "tangible"
+        "tangible",
+        "usable"
       ],
       "bricks": "kā-do · card",
       "pitch": 1,

@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.3.0` (Schema-Driven Semantic Roles & Clause Weaver Gating)
+> **Status:** `v0.3.1` (Proper-Noun, Mass-Noun & Predicate Gloss Fixes)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 

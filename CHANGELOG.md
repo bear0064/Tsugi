@@ -1,3 +1,9 @@
+## [0.3.1] - 2026-12-27
+
+### Fixed
+- **Proper-Noun & Definite Article Guard (`engine/grammar.js`, `data/freq-500.json`):** Added `proper_noun` / `NO_THE_KANA` handling so `日本` renders as "Japan" instead of "the Japan."
+- **Mass-Noun Buyability & Predicate Glosses:** Removed `tangible` from uncountable mass/abstract nouns (`おかね`, `じかん`, `にほんご`, `ことば`, `なまえ`), tightened `買う` pairing, and added `cleanAdjGloss()` to strip parentheticals like `(things)`.
+
 ## [0.3.0] - 2026-12-27
 
 ### Changed

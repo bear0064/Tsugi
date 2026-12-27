@@ -12,9 +12,10 @@ const NON_DEST_PLACES = new Set(['そら','せかい','うえ','した','まえ'
 const READ_ARENAS = new Set(['いえ','カフェ','がっこう','としょかん','へや','こうえん','ホテル','でんしゃ']);
 const TIME_ANCHOR_KANA = new Set(['いま','きょう','あさ','よる','まいにち']);
 
-const NON_BUYABLE_TAGS = new Set(['abstract', 'pronoun', 'number', 'color', 'body', 'time', 'weather']);
-const NON_EXISTABLE_TAGS = new Set(['abstract', 'pronoun', 'number', 'color', 'time']);
-const NO_INDEF_ARTICLE_TAGS = new Set(['mass', 'abstract', 'pronoun', 'number', 'color', 'place']);
+const NON_BUYABLE_TAGS = new Set(['abstract', 'pronoun', 'number', 'color', 'body', 'time', 'weather', 'proper_noun']);
+const NON_EXISTABLE_TAGS = new Set(['abstract', 'pronoun', 'number', 'color', 'time', 'proper_noun']);
+const NO_INDEF_ARTICLE_TAGS = new Set(['mass', 'abstract', 'pronoun', 'number', 'color', 'place', 'proper_noun']);
+const NO_THE_KANA = new Set(['にほん', 'アメリカ', 'とうきょう', 'きょうと', 'おおさか']);
 
 function hasAnyTag(w, tagSet) {
   return Array.isArray(w?.tags) && w.tags.some(t => tagSet.has(t));
@@ -48,9 +49,16 @@ function formatEnNounPhrase(w, article = 'indef') {
   const clean = raw.replace(/^(a|an|the)\s+/i, '').trim();
   if (!clean) return raw;
   if (article === 'none' || hasAnyTag(w, NO_INDEF_ARTICLE_TAGS)) return clean;
-  if (article === 'def') return `the ${clean}`;
+  if (article === 'def') {
+    if (NO_THE_KANA.has(w?.kana) || hasAnyTag(w, NO_INDEF_ARTICLE_TAGS)) return clean;
+    return `the ${clean}`;
+  }
   const startsVowel = /^[aeiou]/i.test(clean);
   return `${startsVowel ? 'an' : 'a'} ${clean}`;
+}
+
+function cleanAdjGloss(w) {
+  return String(w?.meaning || '').split('/')[0].replace(/\([^)]*\)/g, '').trim();
 }
 
 const ALL_PARTICLES = new Set(['が', 'を', 'に', 'で', 'は', 'の', 'から', 'だ', 'も', 'と']);
@@ -693,7 +701,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
           ]
         : [{ word: place, surface: place.kanji, kana: place.kana, role: 'car', gloss: place.meaning }];
 
-      const eng = useTopic ? `(${timeAnchor.meaning}) I'm heading to the ${place.meaning}.` : `I'm going to the ${place.meaning}.`;
+      const eng = useTopic ? `(${timeAnchor.meaning}) I'm heading to ${formatEnNounPhrase(place, 'def')}.` : `I'm going to ${formatEnNounPhrase(place, 'def')}.`;
 
       templates.push({
         lesson: 5,
@@ -878,10 +886,10 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         post: [{ word: eatV, surface: eatV.kanji, kana: eatV.kana, role: 'engine', gloss: eatV.meaning }],
         answer: 'から',
         choices: ['から', 'を', 'に', 'の'],
-        english: `Because the ${thing.meaning} is ${adj.meaning}, I'll eat it.`,
+        english: `Because the ${thing.meaning} is ${cleanAdjGloss(adj)}, I'll eat it.`,
         explanation: `から marks the logical starting point ("because ${thing.kanji} is ${adj.kanji}") leading to ${eatV.kanji}.`,
         cars: [
-          { kind: 'car', jp: `${thing.kanji} が ${adj.kanji} から`, kana: `${thing.kana}が${adj.kana}から`, gloss: `because ${thing.meaning} is ${adj.meaning}` },
+          { kind: 'car', jp: `${thing.kanji} が ${adj.kanji} から`, kana: `${thing.kana}が${adj.kana}から`, gloss: `because ${thing.meaning} is ${cleanAdjGloss(adj)}` },
           { kind: 'engine', jp: eatV.kanji, kana: eatV.kana, gloss: `${eatV.meaning} [result]` }
         ],
         openers: [
@@ -894,7 +902,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     } else if (thing && adj) {
       const isDem = ['これ', 'それ', 'あれ', 'どれ'].includes(thing.kana);
       const capMeaning = thing.meaning ? thing.meaning.charAt(0).toUpperCase() + thing.meaning.slice(1) : 'That';
-      const englishLine = isDem ? `${capMeaning} is ${adj.meaning}.` : `This ${thing.meaning} is ${adj.meaning}.`;
+      const englishLine = isDem ? `${capMeaning} is ${cleanAdjGloss(adj)}.` : `This ${cleanAdjGloss(thing)} is ${cleanAdjGloss(adj)}.`;
       const openersList = isDem
         ? [
             { aPlain: 'それ、どう？', aPolite: 'それ は どう です か？', aEn: 'How is that?' },
@@ -902,7 +910,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
           ]
         : [
             { aPlain: 'それ、どう？', aPolite: 'それ は どう です か？', aEn: 'How is that?' },
-            { aPlain: `この ${thing.kanji}[${thing.kana}]、気に入った[きにいった]？`, aPolite: `この ${thing.kanji}[${thing.kana}] は どう です か？`, aEn: `How do you like this ${thing.meaning}?` },
+            { aPlain: `この ${thing.kanji}[${thing.kana}]、気に入った[きにいった]？`, aPolite: `この ${thing.kanji}[${thing.kana}] は どう です か？`, aEn: `How do you like this ${cleanAdjGloss(thing)}?` },
             { aPlain: '感想[かんそう] は どう？', aPolite: 'どう 思います[おもいます] か？', aEn: 'What do you think?' }
           ];
       templates.push({
@@ -917,7 +925,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         explanation: `が links ${thing.kanji} straight to the self-powered い-adjective engine ${adj.kanji}.`,
         cars: [
           { kind: 'car', jp: `${thing.kanji} が`, kana: `${thing.kana}が`, gloss: `${thing.meaning} [subject]` },
-          { kind: 'engine', jp: adj.kanji, kana: adj.kana, gloss: `is ${adj.meaning} [い-adj]` }
+          { kind: 'engine', jp: adj.kanji, kana: adj.kana, gloss: `is ${cleanAdjGloss(adj)} [い-adj]` }
         ],
         openers: openersList,
         bEnd: 'ね！'
@@ -948,11 +956,11 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       post: [{ word: goodAdj, surface: goodAdj.kanji, kana: goodAdj.kana, role: 'engine', gloss: goodAdj.meaning }],
       answer: 'が',
       choices: ['が', 'を', 'に', 'で'],
-      english: `The ${bookObj.meaning} I bought yesterday is ${goodAdj.meaning}.`,
+      english: `The ${bookObj.meaning} I bought yesterday is ${cleanAdjGloss(goodAdj)}.`,
       explanation: `Japanese places a plain clause (昨日買った) straight before the noun (${bookObj.kanji}) with no "that/which" needed.`,
       cars: [
         { kind: 'car', jp: `[昨日 買った] ${bookObj.kanji} が`, kana: `きのうかった${bookObj.kana}が`, gloss: `${bookObj.meaning} bought yesterday` },
-        { kind: 'engine', jp: goodAdj.kanji, kana: goodAdj.kana, gloss: `is ${goodAdj.meaning} [engine]` }
+        { kind: 'engine', jp: goodAdj.kanji, kana: goodAdj.kana, gloss: `is ${cleanAdjGloss(goodAdj)} [engine]` }
       ],
       openers: [
         { aPlain: `その ${bookObj.kanji}[${bookObj.kana}]、もう 読んだ[よんだ]？`, aPolite: `その ${bookObj.kanji}[${bookObj.kana}] は もう 読みました[よみました] か？`, aEn: `Did you read that ${bookObj.meaning} yet?` },
@@ -976,11 +984,11 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       post: [{ word: tastyAdj, surface: tastyAdj.kanji, kana: tastyAdj.kana, role: 'engine', gloss: tastyAdj.meaning }],
       answer: 'が',
       choices: ['が', 'を', 'に', 'で'],
-      english: `The ${foodObj.meaning} I made today is ${tastyAdj.meaning}.`,
+      english: `The ${foodObj.meaning} I made today is ${cleanAdjGloss(tastyAdj)}.`,
       explanation: `今日作った modifies ${foodObj.kanji} directly — read backward from the noun after a plain verb!`,
       cars: [
         { kind: 'car', jp: `[今日 作った] ${foodObj.kanji} が`, kana: `きょうつくった${foodObj.kana}が`, gloss: `${foodObj.meaning} made today` },
-        { kind: 'engine', jp: tastyAdj.kanji, kana: tastyAdj.kana, gloss: `is ${tastyAdj.meaning} [engine]` }
+        { kind: 'engine', jp: tastyAdj.kanji, kana: tastyAdj.kana, gloss: `is ${cleanAdjGloss(tastyAdj)} [engine]` }
       ],
       openers: [
         { aPlain: 'いい におい だ ね！', aPolite: 'いい におい です ね！', aEn: 'Smells great!' },
@@ -1157,8 +1165,8 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
   }
 
   // Core #18 · Complete-Pair Particle と ("A and B") — Snap & Run Beat 2
-  const pairB = findMatch(w => isBuyableObject(w) && w.id !== genericObj?.id);
-  if (isBuyableObject(genericObj) && pairB && buyV && Math.random() < 0.25) {
+  const pairB = findMatch(w => isBuyableObject(w) && !hasAnyTag(w, new Set(['mass'])) && w.id !== genericObj?.id);
+  if (isBuyableObject(genericObj) && !hasAnyTag(genericObj, new Set(['mass'])) && pairB && buyV && Math.random() < 0.25) {
     templates.push({
       lesson: 18,
       engineWord: buyV,
