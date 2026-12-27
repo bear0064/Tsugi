@@ -1,7 +1,8 @@
-import { ACTIVE_BUCKET_SIZE } from './version.js';
+import { ACTIVE_BUCKET_SIZE, APP_VERSION } from './version.js';
 
 const DAY_MS = 86400000;
 const AXES = ['sound', 'meaning', 'kanji', 'grammar'];
+const WORD_PACE_AXES = ['sound', 'meaning', 'kanji'];
 
 export function createEmptyAxis() {
   return { s: 0.45, d: 5.0, reps: 0, lapses: 0, last: 0, avgMs: 0 };
@@ -100,7 +101,26 @@ export function weakestAxis(word, record, scriptMode = 'ladder') {
   return best;
 }
 
-export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
+/**
+ * IMP-03: Pattern-level Grammar FSRS tracking.
+ * Tracks stability per structural lesson/pattern instead of only penalizing
+ * the nouns attached to a clause.
+ */
+export function recordGrammarPattern(state, lessonNum, telemetry = {}, now = Date.now()) {
+  const num = Number(lessonNum);
+  if (!state || !Number.isFinite(num) || num <= 0) return null;
+  if (!state.grammarPatterns || typeof state.grammarPatterns !== 'object') {
+    state.grammarPatterns = {};
+  }
+  const key = String(num);
+  const prev = state.grammarPatterns[key] || createEmptyAxis();
+  const grade = inferGrade(telemetry);
+  const next = updateAxis(prev, grade, telemetry.responseMs || 4500, now);
+  state.grammarPatterns[key] = next;
+  return next;
+}
+
+export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
   const now = Date.now();
   const word = dictionary.find(w => w.id === wordId);
   if (!word) return { graduated: false, unlockedWord: null, grade: 3 };
@@ -111,6 +131,14 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry) {
   const rec = state.progress[wordId];
   const grade = inferGrade(telemetry);
   rec.axes[axis] = updateAxis(rec.axes[axis], grade, telemetry.responseMs || 2500, now);
+
+  // Track independent blind Ear listening comprehension separately from visual Sound decoding
+  if (axis === 'sound' && telemetry.earMode) {
+    const prevEar = state.earStats && typeof state.earStats === 'object'
+      ? state.earStats
+      : createEmptyAxis();
+    state.earStats = updateAxis(prevEar, grade, telemetry.responseMs || 2500, now);
+  }
 
   // Prevent axis starvation: identifying meaning from Kanji or Ear-Only audio
   // proves meaning recall too, so reinforce `meaning` alongside the primary axis.
@@ -240,10 +268,21 @@ export function getBandCoverage(state, dictionary) {
   return bands;
 }
 
+function computeMedian(values) {
+  const sorted = values.filter(v => v > 0).sort((a, b) => a - b);
+  if (!sorted.length) return 0;
+  const mid = Math.floor(sorted.length / 2);
+  return Math.round(
+    sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  );
+}
+
 export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
   const activeSet = new Set(state.activeIds || []);
   const core500 = dictionary.filter(w => w.rank >= 1 && w.rank <= 500).sort((a, b) => a.rank - b.rank);
-  const counts = { graduated: 0, rusty: 0, active: 0, seen: 0, unseen: 0 };
+  // v0.2.0: counts.graduated tracks TOTAL graduated (fresh + rusty) so Δ Grad never goes negative from normal decay.
+  // counts.rusty tracks the decaying subset (R < 0.88) inside graduated words.
+  const counts = { graduated: 0, graduatedFresh: 0, rusty: 0, active: 0, seen: 0, unseen: 0 };
 
   const heatmap = core500.map(w => {
     const r = state.progress[w.id];
@@ -252,13 +291,20 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
       const rM = retrievability(r.axes?.meaning, now);
       const rS = retrievability(r.axes?.sound, now);
       const minR = Math.min(rM || 1, rS || 1);
-      status = minR < 0.88 ? 'rusty' : 'graduated';
+      const isRusty = minR < 0.88;
+      status = isRusty ? 'rusty' : 'graduated';
+      counts.graduated += 1;
+      if (isRusty) counts.rusty += 1;
+      else counts.graduatedFresh += 1;
     } else if (activeSet.has(w.id)) {
       status = 'active';
+      counts.active += 1;
     } else if (r && AXES.some(ax => (r.axes?.[ax]?.reps || 0) > 0)) {
       status = 'seen';
+      counts.seen += 1;
+    } else {
+      counts.unseen += 1;
     }
-    counts[status] += 1;
     return { id: w.id, rank: w.rank, kanji: w.kanji, meaning: w.meaning, status };
   });
 
@@ -283,35 +329,49 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
     axisBalance[ax] = Math.round(sum / eligible.length);
   }
 
-  // Friction / Leech detection (highest lapses or slowest response in Active 12 / recentMisses)
+  // IMP-02: Compute Active 12 Word-Recall median latency (sound/meaning/kanji) and relative slow threshold (1.5x median)
+  const wordRecallMsList = activeWords.map(w => {
+    const r = state.progress[w.id];
+    const vals = WORD_PACE_AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  }).filter(v => v > 0);
+  const wordMedianMs = computeMedian(wordRecallMsList);
+  const slowThresholdMs = Math.max(3200, Math.round((wordMedianMs || 3500) * 1.5));
+
+  // Friction / Leech detection using relative latency cutoff on word-recall axes
   const missSet = new Set(state.recentMisses || []);
   const leeches = activeWords
     .map(w => {
       const r = state.progress[w.id];
       const totalLapses = AXES.reduce((acc, ax) => acc + (r?.axes?.[ax]?.lapses || 0), 0);
-      const avgMsList = AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
-      const meanMs = avgMsList.length ? Math.round(avgMsList.reduce((a, b) => a + b, 0) / avgMsList.length) : 0;
-      const score = totalLapses * 3 + (missSet.has(w.id) ? 2 : 0) + (meanMs > 4200 ? 1.5 : 0);
-      return { word: w, lapses: totalLapses, meanMs, score };
+      const wordVals = WORD_PACE_AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      const fallbackVals = AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      const vals = wordVals.length ? wordVals : fallbackVals;
+      const meanMs = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+      const isSlow = meanMs > slowThresholdMs;
+      const score = totalLapses * 3 + (missSet.has(w.id) ? 2 : 0) + (isSlow ? 2.5 : 0);
+      return { word: w, lapses: totalLapses, meanMs, isSlow, score };
     })
-    .filter(item => item.score >= 2)
+    .filter(item => item.score >= 2.5)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
-  return { heatmap, counts, axisBalance, leeches };
+  return { heatmap, counts, axisBalance, leeches, wordMedianMs, slowThresholdMs };
 }
 
-export function recordLessonSolved(state, lessonNum, unassisted = true) {
+export function recordLessonSolved(state, lessonNum, unassisted = true, zeroMistakes = unassisted) {
   const num = Number(lessonNum);
   if (!Number.isFinite(num) || num <= 0) return null;
   if (!state.solvedLessons || typeof state.solvedLessons !== 'object') {
     state.solvedLessons = {};
   }
   const key = String(num);
-  const prev = state.solvedLessons[key] || { count: 0, unassisted: 0, lastAt: 0 };
+  const prev = state.solvedLessons[key] || { count: 0, unassisted: 0, clean: 0, lastAt: 0 };
+  const isClean = Boolean(unassisted && zeroMistakes);
   const next = {
     count: (prev.count || 0) + 1,
     unassisted: (prev.unassisted || 0) + (unassisted ? 1 : 0),
+    clean: (prev.clean ?? prev.unassisted ?? 0) + (isClean ? 1 : 0),
     lastAt: Date.now()
   };
   state.solvedLessons[key] = next;
@@ -320,10 +380,10 @@ export function recordLessonSolved(state, lessonNum, unassisted = true) {
 
 /**
  * Builds a compact, 1-line JSONL longitudinal telemetry snapshot for N=1 analysis.
- * Strictly read-only: computes volume denominators (reps per axis), global totalLapses,
- * bench baseline speed (medianMs), and axisSpread without altering FSRS state.
+ * v0.2.0: Splits wordMedianMs (recall) vs clauseMedianMs (assembly), reports total graduated +
+ * rusty subset, independent Ear listening stats, and pattern-level grammar coverage.
  */
-export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.6', now = Date.now()) {
+export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSION, now = Date.now()) {
   const diag = getProgressDiagnostics(state, dictionary, now);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   const axisLapses = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
@@ -343,28 +403,33 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.6', 
     }
   }
 
-  // Median response time (ms) across Active 12 words that have recorded latency
-  const activeMs = (state.activeIds || [])
+  // Split Word Recall Pace (sound/meaning/kanji) vs Clause Assembly Pace (grammar)
+  const wordMsList = (state.activeIds || [])
     .map(id => {
       const r = state.progress?.[id];
-      const vals = AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      const vals = WORD_PACE_AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
       return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
     })
-    .filter(v => v > 0)
-    .sort((a, b) => a - b);
+    .filter(v => v > 0);
 
-  let medianMs = 0;
-  if (activeMs.length) {
-    const mid = Math.floor(activeMs.length / 2);
-    medianMs = Math.round(
-      activeMs.length % 2 === 1 ? activeMs[mid] : (activeMs[mid - 1] + activeMs[mid]) / 2
-    );
-  }
+  const clauseMsList = (state.activeIds || [])
+    .map(id => state.progress?.[id]?.axes?.grammar?.avgMs || 0)
+    .filter(v => v > 0);
+
+  const wordMedianMs = computeMedian(wordMsList);
+  const clauseMedianMs = computeMedian(clauseMsList);
+  const medianMs = wordMedianMs || clauseMedianMs;
 
   const axisVals = AXES.map(ax => diag.axisBalance[ax] || 0);
   const axisSpread = Math.max(...axisVals) - Math.min(...axisVals);
   const totalAttempts = totalReps + totalLapses;
   const accuracyPct = totalAttempts > 0 ? Math.round((totalReps / totalAttempts) * 1000) / 10 : 100;
+
+  const ear = state.earStats || {};
+  const earReps = ear.reps || 0;
+  const earLapses = ear.lapses || 0;
+  const earPct = earReps > 0 ? Math.min(100, Math.round(((ear.s || 0) / 2.2) * 100)) : 0;
+  const patternsTracked = Object.keys(state.grammarPatterns || {}).length;
 
   return {
     ts: new Date(now).toISOString(),
@@ -383,6 +448,12 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = '0.1.6', 
     totalLapses,
     accuracyPct,
     medianMs,
+    wordMedianMs,
+    clauseMedianMs,
+    earPct,
+    earReps,
+    earLapses,
+    patternsTracked,
     clausesBuilt: state.clausesBuilt || 0,
     solvedLessons: Object.keys(state.solvedLessons || {}).length,
     friction: diag.leeches.map(l => ({
@@ -406,7 +477,7 @@ function localDayKey(now) {
  * Upserts a single compact telemetry checkpoint per local calendar day (capped to 30 days)
  * so the read-only Stats tab can display true multi-day deltas without touching FSRS math.
  */
-export function recordDailySnapshot(state, dictionary, appVersion = '0.1.6', now = Date.now()) {
+export function recordDailySnapshot(state, dictionary, appVersion = APP_VERSION, now = Date.now()) {
   if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
   if (!Array.isArray(state.dailySnapshots)) state.dailySnapshots = [];
   const snap = buildTelemetrySnapshot(state, dictionary, appVersion, now);
@@ -425,6 +496,10 @@ export function recordDailySnapshot(state, dictionary, appVersion = '0.1.6', now
     totalLapses: snap.totalLapses,
     accuracyPct: snap.accuracyPct,
     medianMs: snap.medianMs,
+    wordMedianMs: snap.wordMedianMs,
+    clauseMedianMs: snap.clauseMedianMs,
+    earPct: snap.earPct,
+    patternsTracked: snap.patternsTracked,
     clausesBuilt: snap.clausesBuilt,
     solvedLessons: snap.solvedLessons
   };
@@ -453,7 +528,7 @@ const AXIS_LABELS = {
  */
 export function getWeakestAxisNudge(state, dictionary, now = Date.now()) {
   if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
-  const snap = buildTelemetrySnapshot(state, dictionary, '0.1.6', now);
+  const snap = buildTelemetrySnapshot(state, dictionary, APP_VERSION, now);
   const scriptMode = state.settings?.scriptMode || 'ladder';
   const eligible = scriptMode === 'kana'
     ? ['sound', 'meaning', 'grammar']
@@ -490,6 +565,85 @@ export function getWeakestAxisNudge(state, dictionary, now = Date.now()) {
     secondaryMode: route.secondaryMode,
     pill: `Focus · ${AXIS_LABELS[axis] || axis} ${pct}%${route.suffix}`
   };
+}
+
+/**
+ * v0.2.0 Read-Only Smart Mode Router for the Bench Hero CTA:
+ * Deep-links straight into the exact sub-mode your live telemetry calls for
+ * (button-label only, no cluttered sub-lines).
+ */
+export function getSmartModeRoute(state, dictionary, now = Date.now()) {
+  const fallback = {
+    mode: 'snap',
+    submode: null,
+    icon: 'bolt',
+    label: 'Start Snap & Run Circuit',
+    reason: 'balanced'
+  };
+  if (!state || !Array.isArray(dictionary) || !dictionary.length) return fallback;
+
+  const snap = buildTelemetrySnapshot(state, dictionary, APP_VERSION, now);
+
+  // Priority 1: Catch decaying graduated words inside FSRS's high-yield recallBonus window
+  if ((snap.rusty || 0) >= 5) {
+    return {
+      mode: 'pulse',
+      submode: { pulsePoolScope: 'sweep', pulseEarMode: true },
+      icon: 'radar',
+      label: `Sweep ${snap.rusty} Rusty Words · Pulse`,
+      reason: 'rusty'
+    };
+  }
+
+  const nudge = getWeakestAxisNudge(state, dictionary, now);
+  if (!nudge) return fallback;
+
+  // Priority 2: Lagging Grammar → Engine Shift if core verb lessons haven't fired, else Clause Weaver
+  if (nudge.axis === 'grammar') {
+    const solved = state.solvedLessons || {};
+    const coreVerbLessons = ['10', '11', '12', '19'];
+    const verbSolvedCount = coreVerbLessons.filter(k => (solved[k]?.count || 0) > 0).length;
+    if (verbSolvedCount < 4) {
+      return {
+        mode: 'lab',
+        submode: { labSubmode: 'shift' },
+        icon: 'science',
+        label: 'Train Verb Stems · Lab',
+        reason: 'grammar_lab'
+      };
+    }
+    return {
+      mode: 'weaver',
+      submode: null,
+      icon: 'dashboard_customize',
+      label: 'Build Clauses · Weaver',
+      reason: 'grammar_weaver'
+    };
+  }
+
+  // Priority 3: Lagging Sound → Blind Ear Drill in Focus Pulse
+  if (nudge.axis === 'sound') {
+    return {
+      mode: 'pulse',
+      submode: { pulseEarMode: true, pulsePoolScope: 'bench' },
+      icon: 'headphones',
+      label: 'Blind Ear Drill · Pulse',
+      reason: 'sound_ear'
+    };
+  }
+
+  // Priority 4: Lagging Kanji → Text Reflex in Focus Pulse
+  if (nudge.axis === 'kanji') {
+    return {
+      mode: 'pulse',
+      submode: { pulseEarMode: false, pulsePoolScope: 'bench' },
+      icon: 'radar',
+      label: 'Kanji Reflex · Pulse',
+      reason: 'kanji_text'
+    };
+  }
+
+  return fallback;
 }
 
 /**

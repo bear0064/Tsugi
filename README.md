@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.1.6` (Stable Release)
+> **Status:** `v0.2.0` (Major Release)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
@@ -33,7 +33,7 @@ tsugi-jp/
 │   └── theme.css               # Material 3 Expressive tokens (4 themes × Dark/Light)
 ├── data/                       # Read-only static data modules
 │   ├── freq-500.json           # 500 frequency-ranked everyday words + kanji bricks + tags
-│   └── structural-notes.json   # 20 original concise structural schematics + verified links
+│   └── structural-notes.json   # 30 original concise structural schematics (Core #1–20 + Stage 4–5 #21–30)
 ├── engine/                     # Isolated core logic
 │   ├── version.js              # Single source of truth for SemVer & cache keys
 │   ├── kana.js                 # Mora parser, pitch contours & confusable distractors

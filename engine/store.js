@@ -71,6 +71,8 @@ export function createDefaultState() {
     activeIds: [],
     progress: {},
     solvedLessons: {},
+    grammarPatterns: {},
+    earStats: { s: 0.45, d: 5.0, reps: 0, lapses: 0, last: 0, avgMs: 0 },
     recentMisses: [],
     customWords: [],
     dailySnapshots: [],
@@ -127,6 +129,8 @@ function hydrate(raw) {
     activeIds: Array.isArray(raw.activeIds) ? raw.activeIds : [],
     progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
     solvedLessons: raw.solvedLessons && typeof raw.solvedLessons === 'object' ? raw.solvedLessons : {},
+    grammarPatterns: raw.grammarPatterns && typeof raw.grammarPatterns === 'object' ? raw.grammarPatterns : {},
+    earStats: raw.earStats && typeof raw.earStats === 'object' ? { ...def.earStats, ...raw.earStats } : { ...def.earStats },
     recentMisses: Array.isArray(raw.recentMisses) ? raw.recentMisses : [],
     customWords: Array.isArray(raw.customWords) ? raw.customWords : [],
     dailySnapshots: Array.isArray(raw.dailySnapshots) ? raw.dailySnapshots.slice(-30) : []

@@ -1,5 +1,5 @@
 import { parseMorae, buildSoundTiles, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
-import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved } from '../engine/fsrs.js';
+import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { buildClauseFromWords } from '../engine/grammar.js';
 import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -181,7 +181,13 @@ export function mountSnapRun(container, ctx) {
         });
       }
       ctx.state.clausesBuilt += 1;
-      recordLessonSolved(ctx.state, currentClause.lesson, currentClause.mistakes === 0);
+      recordGrammarPattern(ctx.state, currentClause.lesson, {
+        correct: currentClause.mistakes === 0,
+        responseMs: elapsed,
+        mistakes: currentClause.mistakes,
+        peeked: false
+      });
+      recordLessonSolved(ctx.state, currentClause.lesson, currentClause.mistakes === 0, currentClause.mistakes === 0);
       ctx.saveState();
       beat = 3;
       render();

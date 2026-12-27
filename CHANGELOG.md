@@ -2,6 +2,21 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-27
+
+### Added
+- **Cure Dolly Stage 4–5 Expansion (`data/structural-notes.json`, `engine/grammar.js`, `modes/joinery-lab.js`):** Expanded the Mechanics Pattern Log from 20 → **30 schematics**, adding 10 high-ROI Lessons 21–40 structures (`#21 ては/ても`, `#22 から/ので`, `#23 そうだ/らしい`, `#24 ように`, `#25 Conditional たら`, `#26 Trial てみる/ておく`, `#27 ていく/てくる`, `#28 ところ`, `#29 じゃない/ではない`, `#30 Embedded か`). Extended **Engine Shift** to a 6-step mutation ladder (`Negative` → `Past` → `Ongoing` → `Potential` → `If たら` → `Try みる`).
+- **Dynamic Hero CTA & Sub-Mode Router (`engine/fsrs.js`, `engine/app.js`):** Replaced the static `Start Snap & Run Circuit` hero button with `getSmartModeRoute()`, dynamically routing straight into the exact sub-mode your stats call for (`Sweep Rusty Words · Pulse`, `Train Verb Stems · Lab`, `Build Clauses · Weaver`, `Blind Ear Drill · Pulse`, `Kanji Reflex · Pulse`, or `Start Snap & Run Circuit`).
+- **Spotlight Context Tags on `は`/`が` Clauses (`engine/grammar.js`, `modes/clause-weaver.js`, `styles/theme.css`):** Displays a pragmatic context cue above `は`/`が` Weaver prompts and provides spotlight-shift coaching (plus Core `#3` credit) when swapping Topic `は` vs. Subject `が`.
+- **Pattern-Level Grammar Tracking (`IMP-03`) & Independent Ear Stats (`engine/fsrs.js`, `engine/store.js`, `modes/*.js`):** Tracks FSRS stability per structural grammar pattern (`state.grammarPatterns`) and tracks blind auditory comprehension separately (`state.earStats`) without breaking `v0.1.x` saves.
+- **38-Point Automated Self-Test (`engine/app.js`):** Added checks `#33–#38` verifying 30 schematics, Smart Mode routing, `Grad+Rusty` accounting, split Word/Clause pace, `IMP-03` pattern tracking, `たら`/`てみる` Engine Shift, and `は`/`が` Spotlight coaching.
+
+### Fixed
+- **Killed the `見る` Catch-All & Unblocked Starved Core Lessons (`engine/grammar.js`):** Added natural object-verb templates (`使う`, `買う`, `持つ`, `ある`) and explicit lesson triggers for Core `#2` (`∅が`), `#7` (`だ/です`), `#14` (`も`), `#18` (`と`), and `#20` (Transitive/Intransitive), plus Stage 5 `#29` (`じゃない`).
+- **Total `Grad` + `Rusty` Subset Accounting (`engine/fsrs.js`, `engine/app.js`):** `Grad` now reports total graduated words (matching Bench) with `Rusty` as a tracked subset, normalizing legacy `v0.1.x` baselines so `Δ Grad` never reads negative from normal decay.
+- **Split Word Recall Pace vs. Clause Assembly Pace (`IMP-02`, `engine/fsrs.js`, `engine/app.js`):** Separates Word Recall median latency (`sound`/`meaning`/`kanji`) from Clause Assembly latency (`grammar`) and applies relative `1.5×` median latency cutoffs for Friction Outliers.
+- **Playtest UI Polish (`styles/theme.css`, `engine/grammar.js`, `engine/fsrs.js`, `engine/app.js`):** Fixed Beat 3 stepper pill contrast (`3 · Read` now stands out cleanly over completed pills), added `ね`/`よ` nuance glosses to Beat 3 conversational B-lines, and separated true zero-mistake `✓ clean` counts from retried solves in Mechanics.
+
 ## [0.1.6] - 2026-12-25
 
 ### Fixed

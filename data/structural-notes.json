@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0-beta.2",
+  "version": "0.2.0",
   "attribution": "Inspired by the structural Japanese framework taught by Organic Japanese with Cure Dolly. All notes and examples below are original concise summaries authored for Tsugi.",
   "externalResources": {
     "youtubeChannel": "https://www.youtube.com/channel/UCkdmU8hGK4Fg3LghTVtKltQ",
@@ -527,6 +527,246 @@
       "tip": "Watch the recurring -ある (happens itself) vs. -える (someone does it) pair pattern.",
       "refUrl": "https://kellenok.github.io/cure-script/",
       "refLabel": "Cure Dolly Course Index · Transitive / Intransitive Pairs"
+    },
+    {
+      "id": "n21",
+      "lesson": 21,
+      "stage": 4,
+      "tag": "Stage 4 · ては & ても",
+      "title": "Conditional ては & Concessive ても",
+      "formula": "[Verb-て] + は / も + [Result]",
+      "summary": "Attaching topic は or inclusive も onto a て-form verb creates logical bridges: ては sets a limiting condition ('if you do X, [notable result]'), while ても sets a concessive bridge ('even if you do X, [result still holds]').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "食べて も",
+          "gloss": "even if [I] eat [concessive]"
+        },
+        {
+          "kind": "engine",
+          "jp": "大丈夫 だ",
+          "gloss": "is okay [engine]"
+        }
+      ],
+      "tip": "Think of ても as 'also doing X' → 'even doing X'. It is the exact same も particle you already know.",
+      "refUrl": "https://kellenok.github.io/cure-script/22-te-wa-and-te-mo.html",
+      "refLabel": "Cure Dolly Lesson 22 · ては and ても"
+    },
+    {
+      "id": "n22",
+      "lesson": 22,
+      "stage": 4,
+      "tag": "Stage 4 · から vs. ので",
+      "title": "Causal Reasoning Chains (から vs. ので)",
+      "formula": "[Reason Clause] + から / ので + [Result]",
+      "summary": "Both から and ので connect a cause to an outcome. から marks a direct logical starting point ('because X, therefore Y'), while ので frames the cause more softly as an objective situation ('given that X, Y').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "雨 な ので",
+          "gloss": "since it is rain [soft cause]"
+        },
+        {
+          "kind": "engine",
+          "jp": "家 に いる",
+          "gloss": "stay at home [engine]"
+        }
+      ],
+      "tip": "Noun and な-adjective engines keep だ before から (雨だから), and shift to な before ので (雨なので).",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · Causal Chains & Connectors"
+    },
+    {
+      "id": "n23",
+      "lesson": 23,
+      "stage": 4,
+      "tag": "Stage 4 · そうだ / らしい",
+      "title": "Appearance & Hearsay (そうだ / らしい)",
+      "formula": "[Stem] + そうだ (looks) · [Plain] + そうだ (heard)",
+      "summary": "そうだ attaches in two clean ways: snap it onto an adjective or verb stem to express direct visual impression ('looks tasty' = 美味しそうだ), or snap it after a complete plain clause to report hearsay ('I heard it is tasty').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "パン が",
+          "gloss": "bread [subject]"
+        },
+        {
+          "kind": "engine",
+          "jp": "おいしそう だ",
+          "gloss": "looks tasty [engine]"
+        }
+      ],
+      "tip": "Stem + そうだ = your own eyes ('looks like'). Full clause + そうだ = your ears ('heard that').",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · Hearsay & Appearance Helpers"
+    },
+    {
+      "id": "n24",
+      "lesson": 24,
+      "stage": 4,
+      "tag": "Stage 4 · ように",
+      "title": "Likeness & Goal Target (ように)",
+      "formula": "[Clause] + よう + に + [Engine]",
+      "summary": "よう is a noun meaning 'manner / likeness / state'. Pinpointing it with に turns an entire clause into a target state ('so that X happens' or 'in the manner of X').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "読める よう に",
+          "gloss": "toward being able to read"
+        },
+        {
+          "kind": "engine",
+          "jp": "勉強 する",
+          "gloss": "study [engine]"
+        }
+      ],
+      "tip": "Because よう is just a noun, it follows normal noun rules: ように (adverbial target) and ような + Noun.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · ように Structure"
+    },
+    {
+      "id": "n25",
+      "lesson": 25,
+      "stage": 5,
+      "tag": "Stage 5 · Conditional たら",
+      "title": "Conditional Engine たら ('If / When')",
+      "formula": "[Past た] + ら → 'when / if X completes'",
+      "summary": "Adding ら to any plain past engine (食べた → 食べたら, 読んだ → 読んだら) creates the universal 'if / when' conditional. It frames the first action as completed before the next event fires.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "家 に 帰ったら",
+          "gloss": "when/if [I] get home [condition]"
+        },
+        {
+          "kind": "engine",
+          "jp": "ご飯 を 食べる",
+          "gloss": "eat a meal [engine]"
+        }
+      ],
+      "tip": "If you already know the た past shift (Core #11), you already know たら—just snap ら onto the end.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · Conditionals (たら / ば)"
+    },
+    {
+      "id": "n26",
+      "lesson": 26,
+      "stage": 5,
+      "tag": "Stage 5 · てみる / ておく",
+      "title": "Trial てみる & Prep ておく",
+      "formula": "[Verb-て] + みる ('try') / おく ('in advance')",
+      "summary": "Chaining a helper verb onto the て-form adds aspect cleanly: て + みる literally means 'do and see' (try doing something), while て + おく means 'do and place aside' (prepare in advance).",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "コーヒー を",
+          "gloss": "coffee [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "飲んで みる",
+          "gloss": "try drinking [engine]"
+        }
+      ],
+      "tip": "みる in てみる is written in hiragana because it functions as a helper engine rather than literal eyesight.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · て-Form Helper Verbs"
+    },
+    {
+      "id": "n27",
+      "lesson": 27,
+      "stage": 5,
+      "tag": "Stage 5 · ていく / てくる",
+      "title": "Directional Flow (ていく & てくる)",
+      "formula": "[Verb-て] + いく (away/onward) · くる (toward/up to now)",
+      "summary": "Chaining いく ('go') or くる ('come') onto a て-form shows movement away from or toward the speaker—both physically in space and metaphorically through time ('will keep changing' vs. 'has come to be').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "本 を",
+          "gloss": "book [target]"
+        },
+        {
+          "kind": "engine",
+          "jp": "買って くる",
+          "gloss": "buy and come back [engine]"
+        }
+      ],
+      "tip": "てくる brings the action toward your present point; ていく carries it forward into the future.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · ていく and てくる"
+    },
+    {
+      "id": "n28",
+      "lesson": 28,
+      "stage": 5,
+      "tag": "Stage 5 · ところ",
+      "title": "Exact Moment Anchor (ところ)",
+      "formula": "[Plain / ている / た] + ところ + だ",
+      "summary": "ところ ('place / spot') marks an exact spot in time when modified by a verb: Dictionary + ところ = about to do; ている + ところ = right in the middle of doing; た + ところ = just finished doing.",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "今 食べる",
+          "gloss": "about to eat now [modifier]"
+        },
+        {
+          "kind": "engine",
+          "jp": "ところ だ",
+          "gloss": "is the exact spot [engine]"
+        }
+      ],
+      "tip": "The verb tense before ところ decides whether you are before, inside, or immediately after the action.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · The ところ Anchor"
+    },
+    {
+      "id": "n29",
+      "lesson": 29,
+      "stage": 5,
+      "tag": "Stage 5 · じゃない / ではない",
+      "title": "Negating Nouns (じゃない vs. ではない)",
+      "formula": "[Noun] + で + は + ない → じゃない",
+      "summary": "To negate a Noun + だ identity engine, Japanese splits the copula into で + topic は + ない ('is not'). In everyday speech, では smoothly contracts into じゃ (本じゃない = 'is not a book').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "これ は",
+          "gloss": "as for this [topic]"
+        },
+        {
+          "kind": "engine",
+          "jp": "本 じゃ ない",
+          "gloss": "is not a book [neg engine]"
+        }
+      ],
+      "tip": "Remember じゃ is just fast spoken では—the same logical particle で + contrastive は.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · じゃない vs. ではない"
+    },
+    {
+      "id": "n30",
+      "lesson": 30,
+      "stage": 5,
+      "tag": "Stage 5 · Embedded か",
+      "title": "Buried Question Clauses (か Inside Sentences)",
+      "formula": "[Question Clause + か] + [Main Engine]",
+      "summary": "The question particle か can wrap an entire mini-clause into a single noun-like package ('whether / what / where X is') so you can feed it into verbs like 分かる ('understand') or 知る ('know').",
+      "cars": [
+        {
+          "kind": "car",
+          "jp": "何 が ある か",
+          "gloss": "what exists [embedded question]"
+        },
+        {
+          "kind": "engine",
+          "jp": "見る",
+          "gloss": "check / see [engine]"
+        }
+      ],
+      "tip": "When you spot か mid-sentence in Unspaced Slicer, it marks the exact closing bracket of an embedded question.",
+      "refUrl": "https://kellenok.github.io/cure-script/",
+      "refLabel": "Cure Dolly · Buried か Clauses"
     }
   ]
 }

@@ -11,7 +11,7 @@ const ANIMAL_SAFE_FOODS = new Set(['さかな','にく','パン','ごはん']);
 const NON_DEST_PLACES = new Set(['そら','せかい','うえ','した','まえ','うしろ','みぎ','ひだり','なか','そと','となり','ちかく','どこ','どこか']);
 const READ_ARENAS = new Set(['いえ','カフェ','がっこう','としょかん','へや','こうえん','ホテル','でんしゃ']);
 const TIME_ANCHOR_KANA = new Set(['いま','きょう','あさ','よる','まいにち']);
-const ALL_PARTICLES = new Set(['が', 'を', 'に', 'で', 'は', 'の', 'から', 'だ']);
+const ALL_PARTICLES = new Set(['が', 'を', 'に', 'で', 'は', 'の', 'から', 'だ', 'も', 'と']);
 
 function isHumanSubject(w) {
   return w && w.tags?.includes('animate') && !ANIMALS.has(w.kana) && !INTERROGATIVES.has(w.kana) && w.kana !== 'ひと' && w.kana !== 'あなた';
@@ -201,6 +201,44 @@ export function conjugateVerb(word, targetForm, polite = false) {
       };
     }
   }
+
+  // Stage 5 derived helpers built deterministically from past / te_iru stems
+  if (targetForm === 'conditional') {
+    const pastPlain = conjugateVerb(word, 'past', false);
+    if (!pastPlain) return null;
+    return {
+      jp: pastPlain.jp + 'ら',
+      kana: pastPlain.kana + 'ら',
+      stem: pastPlain.jp,
+      helper: 'ら',
+      shift: `Conditional · Past (${pastPlain.jp}) + ら ("if / when")`,
+      lesson: 25
+    };
+  }
+
+  if (targetForm === 'te_miru') {
+    const tePlain = conjugateVerb(word, 'te_iru', false);
+    if (!tePlain) return null;
+    const teKana = tePlain.kana.replace(/いる$/, '');
+    return polite
+      ? {
+          jp: tePlain.stem + 'みます',
+          kana: teKana + 'みます',
+          stem: tePlain.stem,
+          helper: 'みます',
+          shift: `Trial · て-stem (${tePlain.stem}) + みます ("try doing")`,
+          lesson: 26
+        }
+      : {
+          jp: tePlain.stem + 'みる',
+          kana: teKana + 'みる',
+          stem: tePlain.stem,
+          helper: 'みる',
+          shift: `Trial · て-stem (${tePlain.stem}) + みる ("try doing")`,
+          lesson: 26
+        };
+  }
+
   return null;
 }
 
@@ -222,6 +260,8 @@ function verbEnglish(word, form) {
   if (form === 'te_iru') return `${base}ing right now`;
   if (form === 'tai') return `want to ${base}`;
   if (form === 'potential') return `can ${base}`;
+  if (form === 'conditional') return `if I ${base}`;
+  if (form === 'te_miru') return `try ${base}ing`;
   return base;
 }
 
@@ -263,6 +303,19 @@ function toPoliteCars(cars, engineWord, form = 'plain') {
   });
 }
 
+function formatBLineGloss(bEn, bEnd) {
+  if (!bEn) return '';
+  const trimmed = String(bEn).trim();
+  if (/^ね/.test(bEnd || '')) {
+    const suffix = bEnd.includes('！') ? ', right!' : ', huh.';
+    return trimmed.replace(/[.!？?]+$/, '') + suffix;
+  }
+  if (bEnd === 'よ！' && trimmed.endsWith('.')) {
+    return trimmed.slice(0, -1) + '!';
+  }
+  return trimmed;
+}
+
 function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd = 'よ。', bEn = '') {
   const op = pick(openersList);
   if (!op) return null;
@@ -271,6 +324,7 @@ function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd =
   const tailTok = { surface: bEnd, kana: bEnd, role: 'particle' };
   const bPlainTokens = [...plainTokens, tailTok];
   const bPoliteTokens = [...politeTokens, tailTok];
+  const nuancedBEn = formatBLineGloss(bEn, bEnd);
 
   return {
     plain: {
@@ -281,7 +335,7 @@ function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd =
       bTokens: bPlainTokens,
       bJp: bPlainTokens.map(t => t.surface).join(' '),
       bKana: bPlainTokens.map(t => t.kana).join(' '),
-      bEn
+      bEn: nuancedBEn
     },
     polite: {
       aTokens: aPoliteTokens,
@@ -291,7 +345,7 @@ function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd =
       bTokens: bPoliteTokens,
       bJp: bPoliteTokens.map(t => t.surface).join(' '),
       bKana: bPoliteTokens.map(t => t.kana).join(' '),
-      bEn
+      bEn: nuancedBEn
     }
   };
 }
@@ -318,7 +372,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
 
   if (useHelperChain) {
     const verb = pick(verbsInPriority);
-    const form = pick(['negative', 'past', 'te_iru', 'tai', 'potential']);
+    const form = pick(['negative', 'past', 'te_iru', 'tai', 'potential', 'conditional', 'te_miru']);
     const conj = conjugateVerb(verb, form, false);
     const conjPol = conjugateVerb(verb, form, true);
 
@@ -334,6 +388,16 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
             : 'Snap the POTENTIAL ending onto the Godan え-stem',
           correct: conj.helper,
           choices: verb.pos === 'ichidan' ? ['られる', 'ない', 'た', 'たい'] : ['る', 'ない', 'た', 'たい']
+        },
+        conditional: {
+          prompt: 'Snap the CONDITIONAL ending onto the Past stem ("if / when")',
+          correct: 'ら',
+          choices: ['ら', 'ない', 'いる', 'たい']
+        },
+        te_miru: {
+          prompt: 'Snap the TRIAL helper onto the て-stem ("try doing")',
+          correct: 'みる',
+          choices: ['みる', 'いる', 'ない', 'たい']
         }
       }[form];
 
@@ -403,6 +467,14 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
           { aPlain: '今[いま] 何[なに] を してる の？', aPolite: '今[いま] 何[なに] を しています か？', aEn: 'What are you up to right now?' },
           { aPlain: 'ちょっと 忙しい[いそがしい]？', aPolite: '今[いま] 忙しい[いそがしい] です か？', aEn: 'Busy at the moment?' },
           { aPlain: 'そこで 何[なに] を してる？', aPolite: 'そこで 何[なに] を しています か？', aEn: 'What are you doing over there?' }
+        ],
+        conditional: [
+          { aPlain: 'その 後[あと] は どう する？', aPolite: 'その 後[あと] は どう します か？', aEn: 'What will you do after that?' },
+          { aPlain: '準備[じゅんび] は できた？', aPolite: '準備[じゅんび] は できました か？', aEn: 'All ready?' }
+        ],
+        te_miru: [
+          { aPlain: 'これ、試して[ためして] みる？', aPolite: 'これ を 試して[ためして] みます か？', aEn: 'Want to give this a try?' },
+          { aPlain: 'ちょっと 気[き] に なる ね！', aPolite: '少し[すこし] 気[き] に なります ね！', aEn: 'Sounds intriguing!' }
         ]
       }[form];
 
@@ -877,32 +949,286 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     });
   }
 
+  // === v0.2.0: Natural Object-Verb Templates & Full Core #2/#7/#14/#18/#20 + Stage 4-5 #21-#29 ===
+  const genericObj = findMatch(w =>
+    w.tags?.includes('object') && !INTERROGATIVES.has(w.kana) && !['これ', 'それ', 'あれ', 'なに'].includes(w.kana)
+  );
+  const useV = universe.find(w => w.kana === 'つかう') || allDictionary.find(w => w.kana === 'つかう');
+  const holdV = universe.find(w => w.kana === 'もつ') || allDictionary.find(w => w.kana === 'もつ');
+  const existV = universe.find(w => w.kana === 'ある') || allDictionary.find(w => w.kana === 'ある');
+  const shopPlace = findMatch(w => w.kana === 'みせ' || w.kana === 'コンビニ' || w.kana === 'スーパー') || universe.find(w => w.kana === 'みせ');
+  const roomPlace = findMatch(w => w.kana === 'へや' || w.kana === 'いえ' || w.kana === 'カフェ') || universe.find(w => w.kana === 'いえ');
+  const koreW = universe.find(w => w.kana === 'これ') || allDictionary.find(w => w.kana === 'これ');
+  const openV = universe.find(w => w.kana === 'あける') || allDictionary.find(w => w.kana === 'あける');
+  const closeV = universe.find(w => w.kana === 'しめる') || allDictionary.find(w => w.kana === 'しめる');
+
+  // Natural Object-Verb 1 (Core #2 · Zero Subject ∅が + 使う/買う/持つ)
+  if (genericObj && (useV || buyV || holdV)) {
+    const objVerb = pick([useV, buyV, holdV].filter(Boolean));
+    const vEng = objVerb.meaning.split('/')[0].replace(/^to /i, '').trim();
+    if (timeAnchor && Math.random() < 0.5) {
+      templates.push({
+        lesson: 2,
+        engineWord: objVerb,
+        prompt: `Snap the direct-target particle with implied zero-subject (∅が)`,
+        pre: [
+          { word: timeAnchor, surface: timeAnchor.kanji, kana: timeAnchor.kana, role: 'car', gloss: timeAnchor.meaning },
+          { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning }
+        ],
+        post: [{ word: objVerb, surface: objVerb.kanji, kana: objVerb.kana, role: 'engine', gloss: objVerb.meaning }],
+        answer: 'を',
+        choices: ['を', 'が', 'に', 'で'],
+        english: `(${timeAnchor.meaning}) I ${vEng} the ${genericObj.meaning}.`,
+        explanation: `No pronoun is needed — implied ∅が ("I") powers ${objVerb.kanji}, with を marking ${genericObj.kanji}.`,
+        cars: [
+          { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject (I)' },
+          { kind: 'car', jp: timeAnchor.kanji, kana: timeAnchor.kana, gloss: `${timeAnchor.meaning} [time]` },
+          { kind: 'car', jp: `${genericObj.kanji} を`, kana: `${genericObj.kana}を`, gloss: `${genericObj.meaning} [target]` },
+          { kind: 'engine', jp: objVerb.kanji, kana: objVerb.kana, gloss: `${objVerb.meaning} [engine]` }
+        ],
+        openers: [
+          { aPlain: `その ${genericObj.kanji}[${genericObj.kana}]、使う[つかう] の？`, aPolite: `その ${genericObj.kanji}[${genericObj.kana}] は 使います[つかいます] か？`, aEn: `Are you going to use that ${genericObj.meaning}?` },
+          { aPlain: 'これから 何[なに] を する の？', aPolite: 'これから 何[なに] を します か？', aEn: 'What are you doing next?' }
+        ],
+        bEnd: 'よ。'
+      });
+    } else if (shopPlace && buyV) {
+      templates.push({
+        lesson: 6,
+        engineWord: buyV,
+        prompt: `Snap the arena particle ("at the ${shopPlace.meaning}")`,
+        pre: [{ word: shopPlace, surface: shopPlace.kanji, kana: shopPlace.kana, role: 'car', gloss: shopPlace.meaning }],
+        post: [
+          { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning },
+          { surface: 'を', kana: 'を', role: 'particle', gloss: 'target' },
+          { word: buyV, surface: buyV.kanji, kana: buyV.kana, role: 'engine', gloss: buyV.meaning }
+        ],
+        answer: 'で',
+        choices: ['で', 'に', 'を', 'が'],
+        english: `I buy a ${genericObj.meaning} at the ${shopPlace.meaning}.`,
+        explanation: `で marks ${shopPlace.kanji} as the arena where buying (${buyV.kanji}) happens.`,
+        cars: [
+          { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject (I)' },
+          { kind: 'car', jp: `${shopPlace.kanji} で`, kana: `${shopPlace.kana}で`, gloss: `at ${shopPlace.meaning} [arena]` },
+          { kind: 'car', jp: `${genericObj.kanji} を`, kana: `${genericObj.kana}を`, gloss: `${genericObj.meaning} [target]` },
+          { kind: 'engine', jp: buyV.kanji, kana: buyV.kana, gloss: `${buyV.meaning} [engine]` }
+        ],
+        openers: [
+          { aPlain: `${shopPlace.kanji}[${shopPlace.kana}] で 何[なに] を 買う[かう] の？`, aPolite: `${shopPlace.kanji}[${shopPlace.kana}] で 何[なに] を 買います[かいます] か？`, aEn: `What are you buying at the ${shopPlace.meaning}?` },
+          { aPlain: '買い物[かいもの] に 行く[いく] の？', aPolite: '買い物[かいもの] に 行きます[いきます] か？', aEn: 'Going shopping?' }
+        ],
+        bEnd: 'よ。'
+      });
+    }
+  }
+
+  // Natural Object-Verb 2 (Core #5 · Static Existence に + ある)
+  if (genericObj && roomPlace && existV && Math.random() < 0.45) {
+    templates.push({
+      lesson: 5,
+      engineWord: existV,
+      prompt: `Snap the static-location pinpoint particle for "${roomPlace.meaning}"`,
+      pre: [{ word: roomPlace, surface: roomPlace.kanji, kana: roomPlace.kana, role: 'car', gloss: roomPlace.meaning }],
+      post: [
+        { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning },
+        { surface: 'が', kana: 'が', role: 'particle', gloss: 'subject' },
+        { word: existV, surface: existV.kanji, kana: existV.kana, role: 'engine', gloss: 'exists' }
+      ],
+      answer: 'に',
+      choices: ['に', 'で', 'を', 'の'],
+      english: `There is a ${genericObj.meaning} in the ${roomPlace.meaning}.`,
+      explanation: `Static existence (${existV.kanji}) pins location with に (not で), and marks the existing item with が.`,
+      cars: [
+        { kind: 'car', jp: `${roomPlace.kanji} に`, kana: `${roomPlace.kana}に`, gloss: `in ${roomPlace.meaning} [pinpoint]` },
+        { kind: 'car', jp: `${genericObj.kanji} が`, kana: `${genericObj.kana}が`, gloss: `${genericObj.meaning} [subject]` },
+        { kind: 'engine', jp: existV.kanji, kana: existV.kana, gloss: 'exists [engine]' }
+      ],
+      openers: [
+        { aPlain: `${genericObj.kanji}[${genericObj.kana}] は どこ に ある？`, aPolite: `${genericObj.kanji}[${genericObj.kana}] は どこ に あります か？`, aEn: `Where is the ${genericObj.meaning}?` }
+      ],
+      bEnd: 'よ。'
+    });
+  }
+
+  // Core #7 · Identity Copula Engine (Noun + だ / です) — 100% Weaver solvable!
+  if (koreW && genericObj && Math.random() < 0.4) {
+    templates.push({
+      lesson: 7,
+      engineWord: genericObj,
+      spotlightContext: {
+        question: 'Context: What is this item?',
+        targetParticle: 'は',
+        contrastNote: 'Answering "What is this?" sets これ as the Topic Flag (は) so the identity after it gets the spotlight.'
+      },
+      prompt: `Snap the copula engine だ ("is a ${genericObj.meaning}")`,
+      pre: [
+        { word: koreW, surface: koreW.kanji, kana: koreW.kana, role: 'car', gloss: 'this' },
+        { surface: 'は', kana: 'は', role: 'particle', gloss: 'topic flag' },
+        { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning }
+      ],
+      post: [],
+      answer: 'だ',
+      choices: ['だ', 'を', 'に', 'で'],
+      english: `This is a ${genericObj.meaning}.`,
+      explanation: `Nouns need the copula だ (polite です) to close an identity engine: ${koreW.kanji}は ${genericObj.kanji}だ.`,
+      cars: [
+        { kind: 'flag', jp: `${koreW.kanji} は`, kana: `${koreW.kana}は`, gloss: 'as for this [topic]' },
+        { kind: 'engine', jp: `${genericObj.kanji} だ`, kana: `${genericObj.kana}だ`, gloss: `is a ${genericObj.meaning} [copula]` }
+      ],
+      openers: [
+        { aPlain: 'それ は 何[なに]？', aPolite: 'それ は 何[なに] です か？', aEn: 'What is that?' }
+      ],
+      bEnd: 'よ。'
+    });
+  }
+
+  // Core #14 · Inclusive Flag も ("Also / Too") — Snap & Run Beat 2
+  if (humanSubj && genericObj && (buyV || useV) && Math.random() < 0.28) {
+    const v = useV || buyV;
+    const vEng = v.meaning.split('/')[0].replace(/^to /i, '').trim();
+    templates.push({
+      lesson: 14,
+      engineWord: v,
+      noWeaver: true,
+      prompt: `Snap the inclusive flag も ("${humanSubj.meaning} ALSO ${vEng}s...")`,
+      pre: [{ word: humanSubj, surface: humanSubj.kanji, kana: humanSubj.kana, role: 'car', gloss: humanSubj.meaning }],
+      post: [
+        { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning },
+        { surface: 'を', kana: 'を', role: 'particle', gloss: 'target' },
+        { word: v, surface: v.kanji, kana: v.kana, role: 'engine', gloss: v.meaning }
+      ],
+      answer: 'も',
+      choices: ['も', 'を', 'に', 'で'],
+      english: `${humanSubj.kana === 'わたし' ? 'I also' : `My ${humanSubj.meaning} also`} ${humanSubj.kana === 'わたし' ? vEng : vEng + 's'} the ${genericObj.meaning}.`,
+      explanation: `も ("also / too") steps cleanly into the subject slot of が without stacking がも.`,
+      cars: [
+        { kind: 'flag', jp: `${humanSubj.kanji} も`, kana: `${humanSubj.kana}も`, gloss: `${humanSubj.meaning} too [inclusive]` },
+        { kind: 'car', jp: `${genericObj.kanji} を`, kana: `${genericObj.kana}を`, gloss: `${genericObj.meaning} [target]` },
+        { kind: 'engine', jp: v.kanji, kana: v.kana, gloss: `${v.meaning} [engine]` }
+      ],
+      openers: [
+        { aPlain: 'みんな も 使う[つかう] の？', aPolite: 'みなさん も 使います[つかいます] か？', aEn: 'Does everyone use it too?' }
+      ],
+      bEnd: 'よ。'
+    });
+  }
+
+  // Core #18 · Complete-Pair Particle と ("A and B") — Snap & Run Beat 2
+  const pairB = findMatch(w => w.tags?.includes('object') && w.id !== genericObj?.id && !INTERROGATIVES.has(w.kana) && !['これ', 'それ', 'あれ', 'なに'].includes(w.kana));
+  if (genericObj && pairB && buyV && Math.random() < 0.25) {
+    templates.push({
+      lesson: 18,
+      engineWord: buyV,
+      noWeaver: true,
+      prompt: `Snap the complete-pair particle と ("${genericObj.meaning} AND ${pairB.meaning}")`,
+      pre: [{ word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning }],
+      post: [
+        { word: pairB, surface: pairB.kanji, kana: pairB.kana, role: 'car', gloss: pairB.meaning },
+        { surface: 'を', kana: 'を', role: 'particle', gloss: 'target' },
+        { word: buyV, surface: buyV.kanji, kana: buyV.kana, role: 'engine', gloss: buyV.meaning }
+      ],
+      answer: 'と',
+      choices: ['と', 'を', 'に', 'で'],
+      english: `I buy a ${genericObj.meaning} and a ${pairB.meaning}.`,
+      explanation: `と binds ${genericObj.kanji} and ${pairB.kanji} into a single complete pair acted on by ${buyV.kanji}.`,
+      cars: [
+        { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject (I)' },
+        { kind: 'car', jp: `${genericObj.kanji} と ${pairB.kanji} を`, kana: `${genericObj.kana}と${pairB.kana}を`, gloss: `${genericObj.meaning} and ${pairB.meaning}` },
+        { kind: 'engine', jp: buyV.kanji, kana: buyV.kana, gloss: `${buyV.meaning} [engine]` }
+      ],
+      openers: [
+        { aPlain: '何[なに] を 買う[かう] 予定[よてい]？', aPolite: '何[なに] を 買う[かう] 予定[よてい] です か？', aEn: 'What are you planning to buy?' }
+      ],
+      bEnd: 'よ。'
+    });
+  }
+
+  // Core #20 · Transitive Action Pair (ドアを開ける / 窓を閉める)
+  const doorOrWin = universe.find(w => w.kana === 'ドア' || w.kana === 'まど') || allDictionary.find(w => w.kana === 'ドア');
+  if (doorOrWin && (openV || closeV) && Math.random() < 0.25) {
+    const trV = pick([openV, closeV].filter(Boolean));
+    const vEng = trV.meaning.split('/')[0].replace(/^to /i, '').trim();
+    templates.push({
+      lesson: 20,
+      engineWord: trV,
+      prompt: `Transitive action ("I ${vEng} the ${doorOrWin.meaning}") — snap を`,
+      pre: [{ word: doorOrWin, surface: doorOrWin.kanji, kana: doorOrWin.kana, role: 'car', gloss: doorOrWin.meaning }],
+      post: [{ word: trV, surface: trV.kanji, kana: trV.kana, role: 'engine', gloss: trV.meaning }],
+      answer: 'を',
+      choices: ['を', 'が', 'に', 'で'],
+      english: `I ${vEng} the ${doorOrWin.meaning}.`,
+      explanation: `${trV.kanji} is transitive (someone acts on a target), so ${doorOrWin.kanji} takes を (vs. intransitive ドアが開く with が).`,
+      cars: [
+        { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied doer (I)' },
+        { kind: 'car', jp: `${doorOrWin.kanji} を`, kana: `${doorOrWin.kana}を`, gloss: `${doorOrWin.meaning} [acted-on]` },
+        { kind: 'engine', jp: trV.kanji, kana: trV.kana, gloss: `${trV.meaning} [transitive]` }
+      ],
+      openers: [
+        { aPlain: 'ちょっと 暑い[あつい] ね。', aPolite: '少し[すこし] 暑い[あつい] です ね。', aEn: 'A little warm in here, huh.' }
+      ],
+      bEnd: 'よ。'
+    });
+  }
+
+  // Stage 4-5 Cure Dolly Lessons 21-40 (#22 ので, #23 そうだ, #29 じゃない) — Snap & Run Beat 2
+  if (koreW && genericObj && Math.random() < 0.2) {
+    templates.push({
+      lesson: 29,
+      engineWord: null,
+      noWeaver: true,
+      prompt: `Negate the noun engine ("is NOT a ${genericObj.meaning}")`,
+      pre: [
+        { word: koreW, surface: koreW.kanji, kana: koreW.kana, role: 'car', gloss: 'this' },
+        { surface: 'は', kana: 'は', role: 'particle', gloss: 'topic flag' },
+        { word: genericObj, surface: genericObj.kanji, kana: genericObj.kana, role: 'car', gloss: genericObj.meaning }
+      ],
+      post: [{ surface: 'ない', kana: 'ない', role: 'engine', gloss: 'not [neg]' }],
+      answer: 'じゃ',
+      choices: ['じゃ', 'だ', 'を', 'に'],
+      english: `This is not a ${genericObj.meaning}.`,
+      explanation: `じゃ is fast spoken では (copula で + contrastive は), turning Noun + だ into Noun + じゃない ("is not").`,
+      cars: [
+        { kind: 'flag', jp: `${koreW.kanji} は`, kana: `${koreW.kana}は`, gloss: 'as for this [topic]' },
+        { kind: 'engine', jp: `${genericObj.kanji} じゃ ない`, kana: `${genericObj.kana}じゃない`, gloss: `is not a ${genericObj.meaning}` }
+      ],
+      openers: [
+        { aPlain: `これ は ${genericObj.kanji}[${genericObj.kana}]？`, aPolite: `これ は ${genericObj.kanji}[${genericObj.kana}] です か？`, aEn: `Is this a ${genericObj.meaning}?` }
+      ],
+      bEnd: 'よ。'
+    });
+  }
+
   if (!templates.length) {
-    const item = findMatch(w => w.tags?.includes('object') && !INTERROGATIVES.has(w.kana) && !['これ','それ','あれ'].includes(w.kana)) || universe.find(w => w.kana === 'ほん');
-    const seeV = universe.find(w => w.kana === 'みる') || universe[2];
+    const item = genericObj || universe.find(w => w.kana === 'ほん');
+    const actV = pick([useV, buyV, holdV, universe.find(w => w.kana === 'みる')].filter(Boolean)) || universe[2];
     const subj = humanSubj || universe.find(w => w.kana === 'ともだち') || universe[0];
+    const vEng = actV.meaning.split('/')[0].replace(/^to /i, '').trim();
     templates.push({
       lesson: 1,
-      engineWord: seeV,
+      engineWord: actV,
+      spotlightContext: {
+        question: `Context: Who ${vEng}s the ${item.meaning}?`,
+        targetParticle: 'が',
+        contrastNote: 'Answering "Who?" points the spotlight BACKWARD onto the noun before が.'
+      },
       prompt: `Snap the core subject marker for "${subj.meaning}"`,
       pre: [{ word: subj, surface: subj.kanji, kana: subj.kana, role: 'car', gloss: subj.meaning }],
       post: [
         { word: item, surface: item.kanji, kana: item.kana, role: 'car', gloss: item.meaning },
         { surface: 'を', kana: 'を', role: 'particle', gloss: 'target' },
-        { word: seeV, surface: seeV.kanji, kana: seeV.kana, role: 'engine', gloss: seeV.meaning }
+        { word: actV, surface: actV.kanji, kana: actV.kana, role: 'engine', gloss: actV.meaning }
       ],
       answer: 'が',
       choices: ['が', 'を', 'に', 'で'],
-      english: `${subj.kana === 'わたし' ? 'I' : `My ${subj.meaning}`} ${subj.kana === 'わたし' ? 'look at' : 'looks at'} the ${item.meaning}.`,
-      explanation: `が identifies ${subj.kanji} as the logical doer powering ${seeV.kanji}.`,
+      english: `${subj.kana === 'わたし' ? 'I' : `My ${subj.meaning}`} ${subj.kana === 'わたし' ? vEng : vEng + 's'} the ${item.meaning}.`,
+      explanation: `が identifies ${subj.kanji} as the logical doer powering ${actV.kanji}.`,
       cars: [
         { kind: 'car', jp: `${subj.kanji} が`, kana: `${subj.kana}が`, gloss: `${subj.meaning} [subject]` },
         { kind: 'car', jp: `${item.kanji} を`, kana: `${item.kana}を`, gloss: `${item.meaning} [target]` },
-        { kind: 'engine', jp: seeV.kanji, kana: seeV.kana, gloss: `${seeV.meaning} [engine]` }
+        { kind: 'engine', jp: actV.kanji, kana: actV.kana, gloss: `${actV.meaning} [engine]` }
       ],
       openers: [
-        { aPlain: '今[いま] 何[なに] を 見てる[みてる] の？', aPolite: '今[いま] 何[なに] を 見ています[みています] か？', aEn: 'What are you looking at right now?' },
-        { aPlain: 'あそこ に 何[なに] が ある？', aPolite: 'あそこ に 何[なに] が あります か？', aEn: 'What is over there?' },
+        { aPlain: `だれ が ${item.kanji}[${item.kana}] を 使う[つかう] の？`, aPolite: `だれ が ${item.kanji}[${item.kana}] を 使います[つかいます] か？`, aEn: `Who is using the ${item.meaning}?` },
         { aPlain: 'ちょっと 気になる[きになる] ね。', aPolite: '少し[すこし] 気になります[きになります] ね。', aEn: 'Kinda curious, huh?' }
       ],
       bEnd: 'よ。'
@@ -918,10 +1244,29 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
   const politeTokens = toPoliteTokens(plainTokens, chosen.engineWord, 'plain');
   const politeCars = toPoliteCars(chosen.cars, chosen.engineWord, 'plain');
 
+  let spotlightContext = chosen.spotlightContext || null;
+  if (!spotlightContext) {
+    const firstPart = plainTokens.find(t => t.surface === 'は' || t.surface === 'が');
+    if (firstPart?.surface === 'は') {
+      spotlightContext = {
+        question: 'Context: Statement about this topic → (spotlight after は)',
+        targetParticle: 'は',
+        contrastNote: 'は flags the topic so the spotlight falls FORWARD onto what happens next.'
+      };
+    } else if (firstPart?.surface === 'が') {
+      spotlightContext = {
+        question: 'Context: Identifying who / which one ← (spotlight before が)',
+        targetParticle: 'が',
+        contrastNote: 'が bolts the spotlight BACKWARD onto the noun right before it.'
+      };
+    }
+  }
+
   return {
     kind: 'particle',
     lesson: chosen.lesson,
     noWeaver: !!chosen.noWeaver,
+    spotlightContext,
     prompt: chosen.prompt,
     pre: chosen.pre,
     post: chosen.post,
@@ -1005,9 +1350,13 @@ export function validateWeaverBuild(placedItems, puzzle) {
   const targetNorm = targetDecomp.carriages.map(normalizeTopic).sort();
   const builtNorm = builtDecomp.carriages.map(normalizeTopic).sort();
   if (targetNorm.length === builtNorm.length && targetNorm.every((v, i) => v === builtNorm[i])) {
+    const ctxNote = puzzle?.spotlightContext?.contrastNote
+      ? `Valid grammar! Spotlight shift: ${puzzle.spotlightContext.contrastNote}`
+      : 'Valid! Swapping は / が shifts emphasis between Topic Flag ("as for X") and core subject.';
     return {
       valid: true,
-      nuanceNote: 'Valid! Swapping は / が shifts emphasis between Topic Flag ("as for X") and core subject.'
+      swappedTopic: true,
+      nuanceNote: ctxNote
     };
   }
 
@@ -1071,6 +1420,7 @@ function buildWeaverPuzzleFromClause(cl, pool, allDictionary) {
   return {
     english: cl.english,
     lesson: cl.lesson,
+    spotlightContext: cl.spotlightContext || null,
     explanation: cl.explanation,
     fullJp: cl.fullJp,
     fullKana: cl.fullKana,
@@ -1245,7 +1595,7 @@ export function buildVerbShiftChoices(word, targetForm, polite = false) {
   };
 
   // Cross-form confusables from the same verb
-  for (const f of ['negative', 'past', 'te_iru', 'potential', 'tai', 'plain']) {
+  for (const f of ['negative', 'past', 'te_iru', 'potential', 'conditional', 'te_miru', 'tai', 'plain']) {
     if (f === targetForm) continue;
     const alt = conjugateVerb(word, f, polite);
     if (alt) addCand(alt.jp);
@@ -1275,6 +1625,16 @@ export function buildVerbShiftChoices(word, targetForm, polite = false) {
       addCand(base + (polite ? 'られます' : 'られる'));
       addCand(base + aChar + (polite ? 'ます' : 'る'));
       addCand(base + iChar + (polite ? 'ます' : 'る'));
+    } else if (targetForm === 'conditional') {
+      addCand(base + 'たら');
+      addCand(base + 'んだら');
+      addCand(base + 'いたら');
+      addCand(base + 'ったら');
+    } else if (targetForm === 'te_miru') {
+      addCand(base + (polite ? 'てみます' : 'てみる'));
+      addCand(base + (polite ? 'んでみます' : 'んでみる'));
+      addCand(base + (polite ? 'いてみます' : 'いてみる'));
+      addCand(base + (polite ? 'ってみます' : 'ってみる'));
     }
   } else if (word.pos === 'ichidan') {
     if (targetForm === 'negative') {

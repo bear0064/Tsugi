@@ -1,4 +1,4 @@
-import { buildSessionPool, recordAttempt, recordLessonSolved } from '../engine/fsrs.js';
+import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
 import { escapeHtml } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -282,6 +282,14 @@ export function mountClauseWeaver(container, ctx) {
           peeked: true
         });
       }
+      if (puzzle.lesson) {
+        recordGrammarPattern(ctx.state, puzzle.lesson, {
+          correct: false,
+          responseMs,
+          mistakes: credit.effectiveMistakes,
+          peeked: true
+        });
+      }
     }
 
     audio.chime('tap');
@@ -319,8 +327,19 @@ export function mountClauseWeaver(container, ctx) {
       if (credit.incrementClauses) {
         ctx.state.clausesBuilt = (ctx.state.clausesBuilt || 0) + 1;
       }
+      if (puzzle.lesson) {
+        recordGrammarPattern(ctx.state, puzzle.lesson, {
+          correct: credit.creditPositive,
+          responseMs,
+          mistakes: credit.effectiveMistakes,
+          peeked: credit.peeked
+        });
+      }
       if (credit.recordLesson && puzzle.lesson) {
-        recordLessonSolved(ctx.state, puzzle.lesson, credit.unassistedLesson);
+        recordLessonSolved(ctx.state, puzzle.lesson, credit.unassistedLesson, mistakes === 0 && credit.unassistedLesson);
+      }
+      if (verdict.swappedTopic && credit.recordLesson) {
+        recordLessonSolved(ctx.state, 3, credit.unassistedLesson, mistakes === 0 && credit.unassistedLesson);
       }
 
       audio.chime('ok');
@@ -399,6 +418,7 @@ export function mountClauseWeaver(container, ctx) {
       </div>
 
       <div class="stage-card fade-in">
+        ${puzzle.spotlightContext?.question ? `<div class="spotlight-tag">${escapeHtml(puzzle.spotlightContext.question)}</div>` : ''}
         <div class="weaver-target">“${escapeHtml(puzzle.english)}”</div>
 
         <div class="slot-progress" aria-label="Clause slots">

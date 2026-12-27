@@ -1,13 +1,15 @@
-import { buildSessionPool, recordAttempt, recordLessonSolved } from '../engine/fsrs.js';
+import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { conjugateVerb, buildVerbShiftChoices, buildSlicerPuzzle } from '../engine/grammar.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { audio } from '../engine/audio.js';
 
 const SHIFT_CHAIN = [
-  { form: 'negative', label: 'Negative', cue: 'not doing', lesson: 10 },
-  { form: 'past',     label: 'Past',     cue: 'did it',    lesson: 11 },
-  { form: 'te_iru',   label: 'Ongoing',  cue: 'is doing',  lesson: 12 },
-  { form: 'potential',label: 'Potential',cue: 'can do',    lesson: 19 }
+  { form: 'negative',    label: 'Negative',  cue: 'not doing',  lesson: 10 },
+  { form: 'past',        label: 'Past',      cue: 'did it',     lesson: 11 },
+  { form: 'te_iru',      label: 'Ongoing',   cue: 'is doing',   lesson: 12 },
+  { form: 'potential',   label: 'Potential', cue: 'can do',     lesson: 19 },
+  { form: 'conditional', label: 'If たら',   cue: 'if / when',  lesson: 25 },
+  { form: 'te_miru',     label: 'Try みる',  cue: 'try doing',  lesson: 26 }
 ];
 
 function isVerbPos(pos) {
@@ -85,7 +87,14 @@ export function mountJoineryLab(container, ctx) {
       mistakes: correct ? 0 : 1,
       peeked: shiftPeeked
     });
-    recordLessonSolved(ctx.state, shiftCorrect.lesson || step.lesson, correct && !shiftPeeked);
+    const shiftLesson = shiftCorrect.lesson || step.lesson;
+    recordGrammarPattern(ctx.state, shiftLesson, {
+      correct,
+      responseMs: elapsed,
+      mistakes: correct ? 0 : 1,
+      peeked: shiftPeeked
+    });
+    recordLessonSolved(ctx.state, shiftLesson, correct && !shiftPeeked, correct && !shiftPeeked);
 
     if (correct) {
       shiftCompleted += 1;
@@ -154,7 +163,13 @@ export function mountJoineryLab(container, ctx) {
         });
       }
       ctx.state.clausesBuilt += 1;
-      recordLessonSolved(ctx.state, slicerPuzzle.lesson, slicerMistakes === 0 && !slicerUsedHint);
+      recordGrammarPattern(ctx.state, slicerPuzzle.lesson, {
+        correct: slicerMistakes === 0,
+        responseMs: elapsed,
+        mistakes: slicerMistakes,
+        peeked: slicerUsedHint
+      });
+      recordLessonSolved(ctx.state, slicerPuzzle.lesson, !slicerUsedHint, slicerMistakes === 0 && !slicerUsedHint);
       ctx.saveState();
       render();
       audio.speak(slicerPuzzle.spokenKana, { apiKey: ctx.getApiKey() });
@@ -364,7 +379,7 @@ export function mountJoineryLab(container, ctx) {
           </button>
         </div>
 
-        <div class="shift-ladder" aria-label="4-step mutation ladder">
+        <div class="shift-ladder is-six" aria-label="6-step mutation ladder">
           ${SHIFT_CHAIN.map((s, idx) => `
             <span class="shift-node ${idx < shiftStepIdx ? 'is-done' : idx === shiftStepIdx ? 'is-now' : ''}">
               ${s.label}

@@ -1,7 +1,7 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, computeSessionReceipt } from './fsrs.js';
+import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
@@ -361,6 +361,7 @@ class TsugiApp {
     const cov = getFrequencyCoverage(this.state, this.dictionary);
     const bands = getBandCoverage(this.state, this.dictionary);
     const nudge = getWeakestAxisNudge(this.state, this.dictionary);
+    const smartRoute = getSmartModeRoute(this.state, this.dictionary);
     const activeWords = this.state.activeIds
       .map(id => this.dictionary.find(w => w.id === id))
       .filter(Boolean);
@@ -456,8 +457,8 @@ class TsugiApp {
         </div>
 
         <button class="btn-primary full-width hero-cta" id="home-launch-snap">
-          <span class="material-symbols-rounded">bolt</span>
-          <span>Start Snap &amp; Run Circuit</span>
+          <span class="material-symbols-rounded">${escapeHtml(smartRoute.icon)}</span>
+          <span>${escapeHtml(smartRoute.label)}</span>
         </button>
       </section>
 
@@ -535,7 +536,11 @@ class TsugiApp {
     stage.querySelector('#home-launch-snap')?.addEventListener('click', () => {
       audio.unlock();
       audio.chime('tap');
-      this.setMode('snap');
+      if (smartRoute.submode && typeof smartRoute.submode === 'object') {
+        Object.assign(this.state.settings, smartRoute.submode);
+        this.saveState();
+      }
+      this.setMode(smartRoute.mode);
     });
     stage.querySelectorAll('.mode-card').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1187,25 +1192,26 @@ class TsugiApp {
       const notes = this.notesData?.notes || [];
       const solvedMap = this.state.solvedLessons || {};
       const practicedCount = notes.filter(n => (solvedMap[String(n.lesson)]?.count || 0) > 0).length;
-      const unassistedCount = notes.filter(n => (solvedMap[String(n.lesson)]?.unassisted || 0) > 0).length;
-      const pct = notes.length ? Math.round((unassistedCount / notes.length) * 100) : 0;
+      const cleanCount = notes.filter(n => ((solvedMap[String(n.lesson)]?.clean ?? solvedMap[String(n.lesson)]?.unassisted) || 0) > 0).length;
+      const pct = notes.length ? Math.round((cleanCount / notes.length) * 100) : 0;
 
       body.innerHTML = `
         <div class="diag-panel">
           <div class="diag-head">
             <span class="setting-title">Cure Dolly Pattern Log</span>
-            <span class="diag-legend"><strong>${unassistedCount}</strong> / ${notes.length} unassisted${practicedCount > unassistedCount ? ` · ${practicedCount} seen` : ''}</span>
+            <span class="diag-legend"><strong>${cleanCount}</strong> / ${notes.length} clean${practicedCount > cleanCount ? ` · ${practicedCount} seen` : ''}</span>
           </div>
-          <div class="band-track"><div class="band-fill" style="width:${unassistedCount === 0 ? 0 : Math.max(5, pct)}%"></div></div>
-          <div class="muted small-copy">Patterns automatically check off as you couple clauses cleanly in Snap &amp; Run or Clause Weaver.</div>
+          <div class="band-track"><div class="band-fill" style="width:${cleanCount === 0 ? 0 : Math.max(5, pct)}%"></div></div>
+          <div class="muted small-copy">Patterns check off automatically as you solve clauses &amp; verb shifts with zero mistakes across Snap, Weaver &amp; Lab.</div>
         </div>
         <div class="word-list">
           ${notes.map(n => {
             const rec = solvedMap[String(n.lesson)];
-            const isMastered = (rec?.unassisted || 0) > 0;
+            const cleanHits = (rec?.clean ?? rec?.unassisted) || 0;
+            const isMastered = cleanHits > 0;
             const isPracticed = (rec?.count || 0) > 0;
             const badge = isMastered
-              ? `<span class="status-pill ok">✓ ${rec.unassisted}× clean</span>`
+              ? `<span class="status-pill ok">✓ ${cleanHits}× clean</span>`
               : isPracticed
                 ? `<span class="status-pill gold">${rec.count}× practiced</span>`
                 : `<span class="muted">Stage ${n.stage}</span>`;
@@ -1239,7 +1245,13 @@ class TsugiApp {
         return `<span class="${cls}">${sign}${val}${unit}</span>`;
       };
       const localStamp = new Date(snap.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-      const medSec = snap.medianMs > 0 ? (snap.medianMs / 1000).toFixed(1) + 's' : '—';
+      const wordMedMs = snap.wordMedianMs || snap.medianMs || 0;
+      const medSec = wordMedMs > 0 ? (wordMedMs / 1000).toFixed(1) + 's' : '—';
+      const clauseSec = snap.clauseMedianMs > 0 ? (snap.clauseMedianMs / 1000).toFixed(1) + 's' : '';
+      const totalLessonsCount = this.notesData?.notes?.length || 30;
+      const isLegacyBase = base && (!base.ver || String(base.ver).startsWith('0.1.'));
+      const baseGrad = base ? (isLegacyBase ? (base.graduated || 0) + (base.rusty || 0) : (base.graduated || 0)) : 0;
+      const basePace = base ? (base.wordMedianMs || base.medianMs || 0) : 0;
       const axisMeta = [
         { key: 'meaning', label: 'Meaning' },
         { key: 'sound', label: 'Sound' },
@@ -1269,9 +1281,9 @@ class TsugiApp {
                 <span class="stats-kpi-sub">${snap.totalReps} reps · ${snap.totalLapses} lapses</span>
               </div>
               <div class="stats-kpi">
-                <span class="stats-kpi-lbl">Active 12 Pace</span>
+                <span class="stats-kpi-lbl">Word Recall Pace</span>
                 <span class="stats-kpi-val">${medSec}</span>
-                <span class="stats-kpi-sub">median latency (${snap.medianMs}ms)</span>
+                <span class="stats-kpi-sub">${clauseSec ? `clause avg ${clauseSec}` : `median (${wordMedMs}ms)`}</span>
               </div>
               <div class="stats-kpi">
                 <span class="stats-kpi-lbl">Axis Spread</span>
@@ -1281,7 +1293,7 @@ class TsugiApp {
               <div class="stats-kpi">
                 <span class="stats-kpi-lbl">Structure</span>
                 <span class="stats-kpi-val">${snap.clausesBuilt} clauses</span>
-                <span class="stats-kpi-sub">${snap.solvedLessons}/20 lessons solved</span>
+                <span class="stats-kpi-sub">${snap.solvedLessons}/${totalLessonsCount} lessons solved</span>
               </div>
             </div>
 
@@ -1307,10 +1319,14 @@ class TsugiApp {
                   </div>
                 `;
               }).join('')}
+              <div class="stats-sub-row">
+                <span><strong>Ear Listening:</strong> ${snap.earPct || 0}% (${snap.earReps || 0} reps)</span>
+                <span><strong>Grammar Patterns:</strong> ${snap.patternsTracked || 0} tracked</span>
+              </div>
             </div>
 
             <div>
-              <div class="stats-section-lbl">Friction Outliers (vs. ${medSec} Median)</div>
+              <div class="stats-section-lbl">Friction Outliers (vs. ${medSec} Word Median)</div>
               <div class="stats-friction-list" style="margin-top:5px;">
                 ${snap.friction.length ? snap.friction.map(f => {
                   const sec = f.ms > 0 ? (f.ms / 1000).toFixed(1) + 's' : '—';
@@ -1326,9 +1342,9 @@ class TsugiApp {
               ${hasDelta ? `
                 <span class="muted"><strong>Δ vs ${base.day}</strong> (${history.length}d logged)</span>
                 <span class="stats-delta-vals">
-                  <span>Grad ${fmtDelta(snap.graduated - base.graduated)}</span>
+                  <span>Grad ${fmtDelta(snap.graduated - baseGrad)}</span>
                   <span>Spread ${fmtDelta(snap.axisSpread - base.axisSpread, '', true)}</span>
-                  <span>Pace ${fmtDelta(Math.round((snap.medianMs - base.medianMs) / 100) / 10, 's', true)}</span>
+                  <span>Pace ${fmtDelta(Math.round((wordMedMs - basePace) / 100) / 10, 's', true)}</span>
                   <span>Reps ${fmtDelta(snap.totalReps - (base.totalReps || 0))}</span>
                 </span>
               ` : `
@@ -1470,7 +1486,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (32)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (38)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1645,7 +1661,7 @@ class TsugiApp {
     const assert = (name, ok, detail = '') => checks.push(`${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`);
 
     assert('Dictionary loaded', this.dictionary.length >= 500, `${this.dictionary.length} entries`);
-    assert('Structural schematics & verified links', (this.notesData?.notes?.length || 0) === 20 && this.notesData.externalResources?.youtubeChannel?.includes('UCkdmU8hGK4Fg3LghTVtKltQ'), '20 schematics');
+    assert('Structural schematics & verified links', (this.notesData?.notes?.length || 0) === 30 && this.notesData.externalResources?.youtubeChannel?.includes('UCkdmU8hGK4Fg3LghTVtKltQ'), '30 schematics (Core 1-20 + Stage 4-5 21-30)');
     assert('Active 12 populated', this.state.activeIds.length === 12, `${this.state.activeIds.length} active`);
     assert('Mora parser (きゃ/っ/ー)', parseMorae('コーヒー').length === 4 && parseMorae('がっこう').length === 4);
 
@@ -1913,6 +1929,62 @@ class TsugiApp {
     });
     const diverseOk = blendedPool.length > 12 && blendedPool.length <= 18 && pickedDiverse?.fullJp === 'カフェ で 本 を 読む';
     assert('Weaver anchor blend & anti-repeat filter', diverseOk, `pool:${blendedPool.length} · avoided 見る repeat`);
+
+    // Check #33: v0.2.0 Smart Mode Router (Rusty >=5 -> Pulse Sweep, Grammar -> Lab/Weaver, Sound -> Pulse Ear)
+    const v2_rustyState = createDefaultState();
+    v2_rustyState.activeIds = this.dictionary.slice(10, 22).map(w => w.id);
+    const v2_oldTs = Date.now() - 10 * 86400000;
+    for (const rw of this.dictionary.slice(0, 6)) {
+      const rr = createWordRecord(rw.id);
+      rr.graduated = true;
+      rr.axes.meaning = { s: 1.5, d: 5, reps: 3, lapses: 0, last: v2_oldTs, avgMs: 2200 };
+      rr.axes.sound = { s: 1.5, d: 5, reps: 3, lapses: 0, last: v2_oldTs, avgMs: 2200 };
+      v2_rustyState.progress[rw.id] = rr;
+    }
+    const v2_routeRusty = getSmartModeRoute(v2_rustyState, this.dictionary);
+    const v2_routeGram = getSmartModeRoute(nudgeState, this.dictionary);
+    assert('Smart Hero CTA router (v0.2.0)', v2_routeRusty.mode === 'pulse' && v2_routeRusty.submode?.pulsePoolScope === 'sweep' && v2_routeGram.mode === 'lab', `${v2_routeRusty.label} | ${v2_routeGram.label}`);
+
+    // Check #34: Total Graduated + Rusty subset accounting & Split Word vs Clause Pace (IMP-02)
+    const v2_diagRusty = getProgressDiagnostics(v2_rustyState, this.dictionary);
+    const v2_paceState = createDefaultState();
+    v2_paceState.activeIds = [eatW.id];
+    const v2_pr = createWordRecord(eatW.id);
+    v2_pr.axes.meaning = { s: 1.4, d: 5, reps: 2, lapses: 0, last: Date.now(), avgMs: 2200 };
+    v2_pr.axes.grammar = { s: 0.8, d: 5, reps: 2, lapses: 0, last: Date.now(), avgMs: 11400 };
+    v2_paceState.progress[eatW.id] = v2_pr;
+    const v2_paceSnap = buildTelemetrySnapshot(v2_paceState, this.dictionary, APP_VERSION);
+    assert('Total Grad+Rusty & Split Word/Clause Pace', v2_diagRusty.counts.graduated === 6 && v2_diagRusty.counts.rusty === 6 && v2_paceSnap.wordMedianMs === 2200 && v2_paceSnap.clauseMedianMs === 11400, `grad:6 rusty:6 · word:2.2s clause:11.4s`);
+
+    // Check #35: Pattern-level Grammar FSRS (IMP-03) & independent Ear Listening stats
+    const v2_patState = createDefaultState();
+    v2_patState.activeIds = [eatW.id];
+    recordGrammarPattern(v2_patState, 7, { correct: true, responseMs: 3200, mistakes: 0 });
+    recordAttempt(v2_patState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1900, earMode: true });
+    assert('Pattern Grammar (IMP-03) & Ear stats', (v2_patState.grammarPatterns['7']?.reps || 0) === 1 && (v2_patState.earStats?.reps || 0) === 1, 'L7 pattern + Ear tracked');
+
+    // Check #36: Stage 5 Engine Shift forms (たら #25 & てみる #26)
+    const v2_tara = conjugateVerb(readW, 'conditional', false);
+    const v2_miru = conjugateVerb(eatW, 'te_miru', true);
+    const v2_taraChoices = buildVerbShiftChoices(readW, 'conditional', false);
+    assert('Stage 5 Engine Shift (たら / てみる)', v2_tara?.jp === '読んだら' && v2_tara?.lesson === 25 && v2_miru?.jp === '食べてみます' && v2_taraChoices?.choices?.length === 4, `${v2_tara?.jp} / ${v2_miru?.jp}`);
+
+    // Check #37: Spotlight Context Tag & は/が pragmatic coaching in Clause Weaver
+    const v2_spotPuzzle = {
+      expectedSequence: ['私', 'は', 'りんご', 'を', '食べる'],
+      tokens: [{ surface: '私' }, { surface: 'は' }, { surface: 'りんご' }, { surface: 'を' }, { surface: '食べる' }],
+      spotlightContext: { question: 'Context: What do you eat?', targetParticle: 'は', contrastNote: 'Spotlight falls FORWARD after は.' }
+    };
+    const v2_swapRes = validateWeaverBuild([{ surface: '私' }, { surface: 'が' }, { surface: 'りんご' }, { surface: 'を' }, { surface: '食べる' }], v2_spotPuzzle);
+    assert('は/が Spotlight Context & pragmatic note', v2_swapRes.valid === true && v2_swapRes.swappedTopic === true && /Spotlight/i.test(v2_swapRes.nuanceNote || ''), 'Swapped topic coached');
+
+    // Check #38: True zero-mistake clean lesson counter
+    const v2_cleanState = createDefaultState();
+    recordLessonSolved(v2_cleanState, 6, true, false);
+    const v2_l6a = v2_cleanState.solvedLessons['6'];
+    recordLessonSolved(v2_cleanState, 6, true, true);
+    const v2_l6b = v2_cleanState.solvedLessons['6'];
+    assert('True zero-mistake clean lesson counter', v2_l6a.count === 2 && v2_l6b.clean === 1, '2 practiced · 1 true clean');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

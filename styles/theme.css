@@ -397,12 +397,15 @@ html, body {
 }
 
 .step-pill.is-active {
-  background: var(--surf2);
-  color: var(--pri);
-  border-color: var(--border);
+  background: var(--pri);
+  color: var(--priInk);
+  border-color: var(--pri);
 }
 
-.step-pill.is-done { color: var(--ok); }
+.step-pill.is-done {
+  color: var(--ok);
+  opacity: 0.78;
+}
 .step-sep { color: var(--muted); font-size: 0.8rem; }
 .circuit-badge { font-size: 0.75rem; color: var(--muted); font-weight: 700; }
 
@@ -2523,3 +2526,32 @@ html, body {
   box-shadow: 0 0 0 1.5px var(--pri);
 }
 
+
+/* === v0.2.0 additions: Spotlight Context Tag & 6-Step Engine Shift Ladder === */
+.spotlight-tag {
+  align-self: center;
+  background: rgba(127, 166, 255, 0.12);
+  border: 1px solid rgba(127, 166, 255, 0.35);
+  color: var(--sec);
+  border-radius: var(--radius-pill);
+  padding: 4px 11px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.shift-ladder.is-six {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.stats-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  font-size: 0.71rem;
+  color: var(--muted);
+  padding-top: 4px;
+  border-top: 1px solid var(--surf3);
+  font-variant-numeric: tabular-nums;
+}
