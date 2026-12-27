@@ -21,38 +21,51 @@ function hasAnyTag(w, tagSet) {
   return Array.isArray(w?.tags) && w.tags.some(t => tagSet.has(t));
 }
 
+function getSem(w) {
+  return w && typeof w.semantics === 'object' ? w.semantics : null;
+}
+
 function isBuyableObject(w) {
+  const s = getSem(w);
+  if (s) return Boolean(s.canBuy);
   if (!w || w.pos !== 'noun') return false;
   if (INTERROGATIVES.has(w.kana) || hasAnyTag(w, NON_BUYABLE_TAGS)) return false;
-  return Boolean(
-    w.tags?.includes('tangible') ||
-    w.tags?.includes('edible') ||
-    w.tags?.includes('drinkable') ||
-    w.tags?.includes('readable')
-  );
+  return Boolean(w.tags?.includes('tangible') || w.tags?.includes('edible') || w.tags?.includes('drinkable') || w.tags?.includes('readable'));
+}
+
+function isUsableObject(w) {
+  const s = getSem(w);
+  if (s) return Boolean(s.canUse);
+  return Boolean(w?.tags?.includes('usable') || w?.tags?.includes('readable'));
+}
+
+function isHoldableObject(w) {
+  const s = getSem(w);
+  if (s) return Boolean(s.canHold);
+  return isBuyableObject(w) && !hasAnyTag(w, new Set(['mass']));
 }
 
 function isExistableInRoom(w) {
+  const s = getSem(w);
+  if (s) return Boolean(s.canExistInPlace);
   if (!w || w.pos !== 'noun') return false;
   if (INTERROGATIVES.has(w.kana) || hasAnyTag(w, NON_EXISTABLE_TAGS)) return false;
-  return Boolean(
-    w.tags?.includes('tangible') ||
-    w.tags?.includes('edible') ||
-    w.tags?.includes('drinkable') ||
-    w.tags?.includes('readable') ||
-    w.tags?.includes('object')
-  );
+  return Boolean(w.tags?.includes('tangible') || w.tags?.includes('edible') || w.tags?.includes('drinkable') || w.tags?.includes('readable'));
+}
+
+function isArenaPlace(w) {
+  const s = getSem(w);
+  if (s) return Boolean(s.canBeArena);
+  return isRealDestPlace(w) && w.kana !== 'でんしゃ';
 }
 
 function formatEnNounPhrase(w, article = 'indef') {
-  const raw = String(w?.meaning || '').split('/')[0].replace(/\([^)]*\)/g, '').trim();
-  const clean = raw.replace(/^(a|an|the)\s+/i, '').trim();
-  if (!clean) return raw;
-  if (article === 'none' || hasAnyTag(w, NO_INDEF_ARTICLE_TAGS)) return clean;
-  if (article === 'def') {
-    if (NO_THE_KANA.has(w?.kana) || hasAnyTag(w, NO_INDEF_ARTICLE_TAGS)) return clean;
-    return `the ${clean}`;
-  }
+  const s = getSem(w);
+  const clean = (s?.gloss || String(w?.meaning || '').split('/')[0].replace(/\([^)]*\)/g, '').replace(/^(a|an|the)\s+/i, '')).trim();
+  if (!clean) return '';
+  if (s?.article === 'proper' || NO_THE_KANA.has(w?.kana)) return clean;
+  if (article === 'none' || s?.article === 'none' || hasAnyTag(w, NO_INDEF_ARTICLE_TAGS)) return clean;
+  if (article === 'def' || s?.article === 'the') return `the ${clean}`;
   const startsVowel = /^[aeiou]/i.test(clean);
   return `${startsVowel ? 'an' : 'a'} ${clean}`;
 }
@@ -1102,7 +1115,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
   }
 
   // Core #7 · Identity Copula Engine (Noun + だ / です) — 100% Weaver solvable!
-  if (koreW && genericObj && Math.random() < 0.4) {
+  if (koreW && isExistableInRoom(genericObj) && Math.random() < 0.4) {
     templates.push({
       lesson: 7,
       engineWord: genericObj,

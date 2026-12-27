@@ -1,3 +1,11 @@
+## [0.3.2] - 2026-12-27
+
+### Added
+- **Lexicon `semantics` Metadata (`data/freq-500.json`):** Generated per-entry `domain`, `article`, `gloss`, `canBuy`, `canUse`, `canHold`, `canExistInPlace`, and `canBeArena` metadata with targeted overrides for `おかね`, `じかん`, `ことば`, `なまえ`, `にほんご`, `にほん`, and `でんしゃ`.
+
+### Changed
+- **Zero-Fallback Gate Reads (`engine/grammar.js`):** Wired `isBuyableObject()`, `isUsableObject()`, `isHoldableObject()`, `isExistableInRoom()`, `isArenaPlace()`, and `formatEnNounPhrase()` to read `w.semantics` directly.
+
 ## [0.3.1] - 2026-12-27
 
 ### Fixed
