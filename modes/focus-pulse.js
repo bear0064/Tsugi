@@ -60,6 +60,14 @@ export function mountFocusPulse(container, ctx) {
   let destroyed = false;
   let rafId = null;
   let card = null;
+  let advanceTimer = null;
+
+  function clearAdvanceTimer() {
+    if (advanceTimer) {
+      clearTimeout(advanceTimer);
+      advanceTimer = null;
+    }
+  }
   let cleared = 0;
   let streak = 0;
   let paused = false;
@@ -73,6 +81,7 @@ export function mountFocusPulse(container, ctx) {
   }
 
   function nextCard() {
+    clearAdvanceTimer();
     stopLoop();
     paused = false;
     const selection = selectPulseWord(ctx.state, ctx.dictionary, getPoolScope());
@@ -160,6 +169,7 @@ export function mountFocusPulse(container, ctx) {
   }
 
   function resolveCard(correct, outcome) {
+    clearAdvanceTimer();
     if (!card || card.resolved) return;
     stopLoop();
     card.resolved = true;
@@ -186,9 +196,12 @@ export function mountFocusPulse(container, ctx) {
       ctx.saveState();
       ctx.maybeBackupNudge();
       render();
-      setTimeout(() => {
+      clearAdvanceTimer();
+      const advanceDelay = card.earMode ? 1250 : 800;
+      advanceTimer = setTimeout(() => {
+        advanceTimer = null;
         if (!destroyed) nextCard();
-      }, 420);
+      }, advanceDelay);
     } else {
       streak = 0;
       audio.chime('miss');
@@ -203,9 +216,10 @@ export function mountFocusPulse(container, ctx) {
 
     const isRecall = ctx.state.settings.pulseInput === 'recall';
 
-    if (card.resolved && card.outcome !== 'good') {
+    if (card.resolved) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
+        clearAdvanceTimer();
         audio.stop();
         nextCard();
       }
@@ -539,6 +553,7 @@ export function mountFocusPulse(container, ctx) {
   return {
     destroy() {
       destroyed = true;
+      clearAdvanceTimer();
       stopLoop();
       window.removeEventListener('keydown', onKeyDown);
       audio.stop();

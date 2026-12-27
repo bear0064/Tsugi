@@ -1,11 +1,7 @@
-## [0.2.3] - 2026-12-27
-
-### Added
-- **Browser Launch & PWA Install Guide (`README.md`):** Added GitHub Pages launch link and iOS/Android/desktop Add-to-Home-Screen instructions.
+## [0.2.4] - 2026-12-27
 
 ### Fixed
-- **Telemetry Rotation Fallback (`engine/fsrs.js`):** Prevented `Current 12 Stability` and `Word Recall Pace` from collapsing to `0%` / `—` on zero-rep bench rotations.
-- **Legacy Latency Clamping & Snapshot Guard (`engine/fsrs.js`):** Clamped legacy `avgMs` outliers and guarded same-day snapshots.
+- **Focus Pulse Transition Pause (`modes/focus-pulse.js`):** Increased auto-advance pause on correct answers from 420 ms to 1,250 ms in Ear mode (800 ms in visual Pulse), added `advanceTimer` cleanup on `nextCard()`/`resolveCard()`/`destroy()`, and allowed tapping the resolved ring or pressing `Enter`/`Space` to skip ahead.
 
 # Changelog
 
