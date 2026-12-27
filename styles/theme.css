@@ -2638,3 +2638,68 @@ html, body {
   color: var(--muted);
   line-height: 1.35;
 }
+
+/* === v0.2.2 additions: Clause Weaver Drag & Tap-to-Move Reordering === */
+.placed-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surf);
+  overflow: hidden;
+  touch-action: none;
+  transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.placed-chip-wrap.is-particle {
+  border-color: var(--pri);
+}
+
+.placed-chip-wrap.is-selected {
+  border-color: var(--pri);
+  box-shadow: 0 0 0 2px rgba(242, 186, 78, 0.35);
+  transform: translateY(-2px);
+}
+
+.placed-chip-wrap.is-drop-target {
+  border-color: var(--ok);
+  box-shadow: -3px 0 0 var(--ok);
+}
+
+.placed-chip-wrap.is-dragging {
+  opacity: 0.65;
+}
+
+.placed-chip-wrap .placed-chip {
+  border: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 0 8px 0 11px;
+  min-height: 38px;
+}
+
+.placed-rm {
+  min-width: 26px;
+  min-height: 38px;
+  border: none;
+  border-left: 1px solid var(--surf3);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.placed-rm:active {
+  color: var(--err);
+  background: rgba(255, 122, 133, 0.12);
+}
+
+.weaver-reorder-hint {
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-align: center;
+}

@@ -2,6 +2,11 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-27
+
+### Added
+- **Clause Weaver Drag & Tap-to-Move Reordering (`modes/clause-weaver.js`, `styles/theme.css`):** Added pointer/touch + HTML5 drag-and-drop reordering, tap-to-select/move swapping, and per-tile `×` removal so learners can fix a single carriage without clearing the whole train.
+
 ## [0.2.1] - 2026-12-27
 
 ### Added

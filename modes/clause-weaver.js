@@ -193,6 +193,9 @@ export function mountClauseWeaver(container, ctx) {
   let cueText = '';
   let cueKind = '';
   let cueSlotIdx = -1;
+  let selectedIdx = -1;
+  let dragIdx = -1;
+  let dragOverIdx = -1;
   let startTs = 0;
   let solvedCount = 0;
   let showGlosses = false;
@@ -227,6 +230,9 @@ export function mountClauseWeaver(container, ctx) {
     hintsUsed = 0;
     cueUsed = false;
     clearCue();
+    selectedIdx = -1;
+    dragIdx = -1;
+    dragOverIdx = -1;
     startTs = performance.now();
     render();
   }
@@ -256,6 +262,20 @@ export function mountClauseWeaver(container, ctx) {
     audio.chime('tap');
     clearCue();
     placed.splice(idx, 1);
+    if (selectedIdx === idx) selectedIdx = -1;
+    else if (selectedIdx > idx) selectedIdx -= 1;
+    render();
+  }
+
+  function movePlacedTile(fromIdx, toIdx) {
+    if (solved || revealed) return;
+    if (fromIdx === toIdx) return;
+    if (fromIdx < 0 || fromIdx >= placed.length || toIdx < 0 || toIdx >= placed.length) return;
+    const [item] = placed.splice(fromIdx, 1);
+    placed.splice(toIdx, 0, item);
+    selectedIdx = -1;
+    clearCue();
+    audio.chime('tap');
     render();
   }
 
@@ -433,13 +453,23 @@ export function mountClauseWeaver(container, ctx) {
               <span class="jp-font" style="font-size:1.35rem;font-weight:800;">${escapeHtml(displaySentence)}</span>
             </div>
           ` : (placed.length ? placed.map((p, idx) => `
-            <button type="button" class="placed-chip jp-font ${p.kind === 'particle' ? 'is-particle' : ''}" data-rm="${idx}" title="Tap to remove">
-              ${escapeHtml(p.surface)}
-            </button>
+            <span class="placed-chip-wrap ${p.kind === 'particle' ? 'is-particle' : ''} ${selectedIdx === idx ? 'is-selected' : ''} ${dragOverIdx === idx ? 'is-drop-target' : ''}" data-drag-idx="${idx}" draggable="true">
+              <button type="button" class="placed-chip jp-font ${p.kind === 'particle' ? 'is-particle' : ''}" data-move-chip="${idx}" title="Drag to reorder, or tap to select &amp; move">
+                ${escapeHtml(p.surface)}
+              </button>
+              <button type="button" class="placed-rm" data-rm="${idx}" aria-label="Remove ${escapeHtml(p.surface)}" title="Remove">×</button>
+            </span>
           `).join('') : `
             <span class="track-placeholder">Tap words &amp; particles below to build the clause</span>
           `)}
         </div>
+        ${!finished && placed.length >= 2 ? `
+          <div class="weaver-reorder-hint">
+            ${selectedIdx >= 0
+              ? `Selected <strong>${escapeHtml(placed[selectedIdx]?.surface || '')}</strong> — tap another tile to move here, or <button type="button" class="inline-link-btn" id="cw-cancel-select">cancel</button>`
+              : `Drag any tile to reorder (or tap a tile to select &amp; move) · × removes one`}
+          </div>
+        ` : ''}
 
         ${cueText && !finished ? `
           <div class="weaver-cue fade-in">${escapeHtml(cueText)}</div>
@@ -577,9 +607,108 @@ export function mountClauseWeaver(container, ctx) {
       });
     });
 
-    container.querySelectorAll('.placed-chip').forEach(btn => {
-      btn.addEventListener('click', () => removeAt(Number(btn.dataset.rm)));
+    container.querySelector('#cw-cancel-select')?.addEventListener('click', () => {
+      selectedIdx = -1;
+      render();
     });
+
+    container.querySelectorAll('.placed-rm').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeAt(Number(btn.dataset.rm));
+      });
+    });
+
+    container.querySelectorAll('[data-move-chip]').forEach(btn => {
+      const idx = Number(btn.dataset.moveChip);
+      btn.addEventListener('click', () => {
+        if (selectedIdx === -1) {
+          selectedIdx = idx;
+          audio.chime('tap');
+          render();
+        } else if (selectedIdx === idx) {
+          selectedIdx = -1;
+          render();
+        } else {
+          movePlacedTile(selectedIdx, idx);
+        }
+      });
+    });
+
+    // HTML5 drag-and-drop (desktop) + pointer-based drag reorder (mobile WebView / touch)
+    let pointerDrag = null;
+    container.querySelectorAll('.placed-chip-wrap').forEach(wrap => {
+      const idx = Number(wrap.dataset.dragIdx);
+      wrap.addEventListener('dragstart', (e) => {
+        dragIdx = idx;
+        wrap.classList.add('is-dragging');
+        try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); } catch (_) {}
+      });
+      wrap.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (dragOverIdx !== idx) {
+          dragOverIdx = idx;
+          container.querySelectorAll('.placed-chip-wrap').forEach(el => {
+            el.classList.toggle('is-drop-target', Number(el.dataset.dragIdx) === idx);
+          });
+        }
+      });
+      wrap.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const from = dragIdx >= 0 ? dragIdx : idx;
+        dragIdx = -1;
+        dragOverIdx = -1;
+        movePlacedTile(from, idx);
+      });
+      wrap.addEventListener('dragend', () => {
+        dragIdx = -1;
+        dragOverIdx = -1;
+        wrap.classList.remove('is-dragging');
+      });
+
+      wrap.addEventListener('pointerdown', (e) => {
+        if (e.target?.closest('.placed-rm')) return;
+        pointerDrag = { fromIdx: idx, startX: e.clientX, startY: e.clientY, active: false, targetIdx: idx };
+      });
+    });
+
+    const onPointerMove = (e) => {
+      if (!pointerDrag) return;
+      const dx = Math.abs(e.clientX - pointerDrag.startX);
+      const dy = Math.abs(e.clientY - pointerDrag.startY);
+      if (!pointerDrag.active && (dx + dy) > 10) {
+        pointerDrag.active = true;
+        dragIdx = pointerDrag.fromIdx;
+      }
+      if (!pointerDrag.active) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.placed-chip-wrap');
+      if (hit) {
+        const tIdx = Number(hit.dataset.dragIdx);
+        pointerDrag.targetIdx = tIdx;
+        dragOverIdx = tIdx;
+        container.querySelectorAll('.placed-chip-wrap').forEach(el => {
+          el.classList.toggle('is-drop-target', Number(el.dataset.dragIdx) === tIdx);
+        });
+      }
+    };
+    const onPointerUp = () => {
+      if (!pointerDrag) return;
+      const pd = pointerDrag;
+      pointerDrag = null;
+      dragIdx = -1;
+      dragOverIdx = -1;
+      if (pd.active && pd.targetIdx !== pd.fromIdx) {
+        movePlacedTile(pd.fromIdx, pd.targetIdx);
+      }
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    const prevDestroy = container.__cwCleanup;
+    if (typeof prevDestroy === 'function') prevDestroy();
+    container.__cwCleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
     container.querySelectorAll('.board-word-btn').forEach(btn => {
       btn.addEventListener('click', () => addTile(btn.dataset.surf, 'word', btn.dataset.wid));
     });
@@ -594,6 +723,10 @@ export function mountClauseWeaver(container, ctx) {
     destroy() {
       destroyed = true;
       window.removeEventListener('keydown', onKeyDown);
+      if (typeof container.__cwCleanup === 'function') {
+        container.__cwCleanup();
+        container.__cwCleanup = null;
+      }
     }
   };
 }
