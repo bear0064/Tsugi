@@ -643,7 +643,7 @@ class TsugiApp {
             <h2>Active 12 Bench</h2>
             <span class="panel-sub">Tap any word to hear &amp; inspect bricks</span>
           </div>
-          <button class="chip-toggle" id="home-manage-deck">${this.dictionary.length} Ladder</button>
+          <button class="chip-toggle" id="home-manage-deck">Dictionary (${this.dictionary.length})</button>
         </div>
         <div class="active-bench">
           ${activeWords.map(w => {
@@ -1005,7 +1005,7 @@ class TsugiApp {
               ${diag.counts.rusty ? `<span class="hm-key" title="Rusty (due for refresh)"><i class="hm-dot is-rusty"></i>${diag.counts.rusty}</span>` : ''}
             </span>
           </div>
-          <div class="heatmap-grid" aria-label="500-word mastery mosaic">
+          <div class="heatmap-grid" aria-label="Mastery mosaic">
             ${diag.heatmap.map(c => `<button type="button" class="hm-cell is-${c.status}" data-hm-id="${c.id}" title="${escapeHtml(c.badge || `#${c.rank}`)} ${escapeHtml(c.kanji)} (${escapeHtml(c.meaning)}) · ${c.status}" aria-label="${escapeHtml(c.badge || `#${c.rank}`)} ${escapeHtml(c.kanji)}"></button>`).join('')}
           </div>
           <div class="axis-strip">
@@ -1156,12 +1156,10 @@ class TsugiApp {
           </div>
 
           <div class="band-chips" id="band-chips">
-            <button class="chip-toggle is-active" data-band="all">All (${this.dictionary.length})</button>
-            <button class="chip-toggle" data-band="1">#1–100</button>
-            <button class="chip-toggle" data-band="2">#101–200</button>
-            <button class="chip-toggle" data-band="3">#201–300</button>
-            <button class="chip-toggle" data-band="4">#301–400</button>
-            <button class="chip-toggle" data-band="5">#401–500</button>
+            <button class="chip-toggle is-active" data-band="all">All (${paneWords.length})</button>
+            ${paneScope !== 'all' ? getBandCoverage(this.state, this.dictionary, paneScope, this.installedPacks).map(b => `
+              <button class="chip-toggle" data-band="${b.rawBand || b.band}">${escapeHtml(b.label)} · ${escapeHtml(b.range)}</button>
+            `).join('') : ''}
             <button class="chip-toggle" data-band="kata">Katakana</button>
             ${this.state.customWords.length ? `<button class="chip-toggle" data-band="custom">Custom (${this.state.customWords.length})</button>` : ''}
           </div>
@@ -1272,8 +1270,7 @@ class TsugiApp {
           if (bandFilter === 'custom' && !w.custom) return false;
           if (!['all', 'kata', 'custom'].includes(bandFilter)) {
             const bNum = getWordBandInScope(w, paneScope);
-            const bandSlot = paneScope === 'freq-2' ? bNum - 5 : bNum;
-            if (String(bandSlot) !== bandFilter && String(bNum) !== bandFilter) return false;
+            if (String(bNum) !== bandFilter) return false;
           }
           if (!q) return true;
           return w.kanji.includes(q) || w.kana.includes(q) || w.meaning.toLowerCase().includes(q) || wordToRomaji(w.kana).includes(q);
@@ -1735,7 +1732,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (52)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (54)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -2401,6 +2398,27 @@ class TsugiApp {
     const f2Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'freq-2');
     const paneCountsOk = f1Diag.heatmap.length === 500 && n5Diag.heatmap.length >= 690 && f2Diag.heatmap.length === 500;
     assert('Per-pack pane isolation (Freq 1 · N5 · Freq 2)', paneCountsOk, `F1:${f1Diag.heatmap.length} · N5:${n5Diag.heatmap.length} · F2:${f2Diag.heatmap.length}`);
+
+    // Check #53: Compound 〜する irregular verbs conjugate across all 6 Engine Shift steps
+    const kakuninW = this.allPacksDictionary.find(w => w.kanji === '確認する');
+    const kakNeg = kakuninW ? conjugateVerb(kakuninW, 'negative', false) : null;
+    const kakPot = kakuninW ? conjugateVerb(kakuninW, 'potential', true) : null;
+    const kakTara = kakuninW ? conjugateVerb(kakuninW, 'conditional', false) : null;
+    const kakMiru = kakuninW ? conjugateVerb(kakuninW, 'te_miru', false) : null;
+    const kakChoices = kakuninW ? buildVerbShiftChoices(kakuninW, 'past', false) : null;
+    const suruCompOk =
+      kakNeg?.jp === '確認しない' &&
+      kakPot?.jp === '確認できます' &&
+      kakTara?.jp === '確認したら' &&
+      kakMiru?.jp === '確認してみる' &&
+      kakChoices?.correct?.jp === '確認した' &&
+      new Set(kakChoices?.choices || []).size === 4;
+    assert('Compound 〜する 6-step Engine Shift & choices', suruCompOk, `${kakNeg?.jp} · ${kakPot?.jp} · ${kakTara?.jp}`);
+
+    // Check #54: Large fixtures/appliances excluded from shop canBuy (zero "buy a refrigerator at the convenience store")
+    const reizoukoW = this.allPacksDictionary.find(w => w.kanji === '冷蔵庫');
+    const fixClean = reizoukoW && reizoukoW.semantics?.canBuy === false && reizoukoW.semantics?.canExistInRoom === true;
+    assert('Large fixture canBuy guard (冷蔵庫)', fixClean, 'canBuy:false · canExistInRoom:true');
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

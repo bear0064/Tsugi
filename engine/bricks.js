@@ -145,7 +145,12 @@ function buildInflectedKanjiForms(w) {
       out.push(ta, ta + 'ら');
     }
   } else if (pos === 'irregular' && kana === 'くる') {
-    out.push('来ます', '来ない', '来た', '来て');
+    out.push('来ます', '来ない', '来た', '来て', '来たら', '来てみる');
+  } else if (pos === 'irregular' && kana.endsWith('する') && surf.endsWith('する') && surf.length > 2) {
+    const pre = surf.slice(0, -2);
+    for (const s of ['します', 'しません', 'ました', 'しない', 'した', 'して', 'している', 'したい', 'できる', 'したら', 'してみる']) {
+      out.push(pre + s);
+    }
   }
   return out;
 }

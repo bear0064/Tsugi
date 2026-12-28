@@ -2,6 +2,16 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-27
+
+### Fixed
+- **Compound `〜する` & `来る` 6-Step Conjugation (`engine/grammar.js`, `engine/bricks.js`):** Extended `conjugateVerb()`, `buildVerbShiftChoices()`, and `buildInflectedKanjiForms()` to support all compound `〜する` verbs (`結婚する`, `散歩する`, `確認する`, `予約する`, `注文する`, etc.) plus `conditional` (`したら`/`来たら`) and `te_miru` (`してみる`/`来てみる`) across Engine Shift, Verb X-Ray, and Tap-to-Inspect.
+- **Large Appliance `canBuy` Context Guard (`data/freq-500.json`, `data/jlpt-n5.json`, `data/freq-2.json`):** Set `canBuy: false` on large `fixture` items (`冷蔵庫`, `洗濯機`, `電子レンジ`, `ベッド`, `本棚`, `机`, `椅子`, `テーブル`) while preserving `canExistInRoom: true` and `canBeCopula: true`, preventing awkward convenience-store prompts.
+
+### Changed
+- **Renamed `500 Ladder` → `Dictionary` with Dynamic Pack Band Chips (`index.html`, `engine/app.js`):** Updated the drawer tab and Home manage-deck button to `Dictionary`, and wired the band filter chips dynamically per active pack pane (`B1–B5`, `N5-1–N5-5`, `B6–B10`) while keeping `+ Add / Import` Custom Words tucked cleanly inside.
+- **54-Point Automated Self-Test (`engine/app.js`):** Added checks `#53–#54` verifying compound `〜する` 6-step Engine Shift conjugation/choices and the large-fixture `canBuy` guard (`Run Self-Test (54)`).
+
 ## [0.5.0] - 2026-12-27
 
 ### Added

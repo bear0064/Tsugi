@@ -166,37 +166,51 @@ export function conjugateVerb(word, targetForm, polite = false) {
   const kLast = kana.slice(-1);
 
   if (pos === 'irregular') {
-    if (kana === 'する') {
+    if (kana === 'する' || (kana.endsWith('する') && surface.endsWith('する'))) {
+      const pre = surface.slice(0, -2);
+      const kPre = kana.slice(0, -2);
+      const tag = pre ? `Compound する (${pre} + する)` : 'Irregular · する';
       const map = {
-        plain:     polite ? { jp:'します', kana:'します', stem:'し', helper:'ます', shift:'Irregular · する → し + ます', lesson:9 }
-                          : { jp:'する', kana:'する', stem:'する', helper:'', shift:'Plain engine', lesson:1 },
-        negative:  polite ? { jp:'しません', kana:'しません', stem:'し', helper:'ません', shift:'Irregular · する → し + ません', lesson:10 }
-                          : { jp:'しない', kana:'しない', stem:'し', helper:'ない', shift:'Irregular · する → し + ない', lesson:10 },
-        past:      polite ? { jp:'しました', kana:'しました', stem:'し', helper:'ました', shift:'Irregular · する → し + ました', lesson:11 }
-                          : { jp:'した', kana:'した', stem:'し', helper:'た', shift:'Irregular · する → し + た', lesson:11 },
-        te_iru:    polite ? { jp:'しています', kana:'しています', stem:'して', helper:'います', shift:'Irregular · する → して + います', lesson:12 }
-                          : { jp:'している', kana:'している', stem:'して', helper:'いる', shift:'Irregular · する → して + いる', lesson:12 },
-        tai:       polite ? { jp:'したいです', kana:'したいです', stem:'し', helper:'たいです', shift:'Irregular · する → し + たいです', lesson:16 }
-                          : { jp:'したい', kana:'したい', stem:'し', helper:'たい', shift:'Irregular · する → し + たい', lesson:16 },
-        potential: polite ? { jp:'できます', kana:'できます', stem:'でき', helper:'ます', shift:'Irregular · する potential is できる', lesson:19 }
-                          : { jp:'できる', kana:'できる', stem:'でき', helper:'る', shift:'Irregular · する potential is できる', lesson:19 }
+        plain:       polite ? { jp:`${pre}します`, kana:`${kPre}します`, stem:`${pre}し`, helper:'ます', shift:`${tag} → し + ます`, lesson:9 }
+                            : { jp:`${pre}する`, kana:`${kPre}する`, stem:`${pre}する`, helper:'', shift:'Plain engine', lesson:1 },
+        negative:    polite ? { jp:`${pre}しません`, kana:`${kPre}しません`, stem:`${pre}し`, helper:'ません', shift:`${tag} → し + ません`, lesson:10 }
+                            : { jp:`${pre}しない`, kana:`${kPre}しない`, stem:`${pre}し`, helper:'ない', shift:`${tag} → し + ない`, lesson:10 },
+        past:        polite ? { jp:`${pre}しました`, kana:`${kPre}しました`, stem:`${pre}し`, helper:'ました', shift:`${tag} → し + ました`, lesson:11 }
+                            : { jp:`${pre}した`, kana:`${kPre}した`, stem:`${pre}し`, helper:'た', shift:`${tag} → し + た`, lesson:11 },
+        te_iru:      polite ? { jp:`${pre}しています`, kana:`${kPre}しています`, stem:`${pre}して`, helper:'います', shift:`${tag} → して + います`, lesson:12 }
+                            : { jp:`${pre}している`, kana:`${kPre}している`, stem:`${pre}して`, helper:'いる', shift:`${tag} → して + いる`, lesson:12 },
+        tai:         polite ? { jp:`${pre}したいです`, kana:`${kPre}したいです`, stem:`${pre}し`, helper:'たいです', shift:`${tag} → し + たいです`, lesson:16 }
+                            : { jp:`${pre}したい`, kana:`${kPre}したい`, stem:`${pre}し`, helper:'たい', shift:`${tag} → し + たい`, lesson:16 },
+        potential:   polite ? { jp:`${pre}できます`, kana:`${kPre}できます`, stem:`${pre}でき`, helper:'ます', shift:`${tag} potential is ${pre}できる`, lesson:19 }
+                            : { jp:`${pre}できる`, kana:`${kPre}できる`, stem:`${pre}でき`, helper:'る', shift:`${tag} potential is ${pre}できる`, lesson:19 },
+        conditional: polite ? { jp:`${pre}しましたら`, kana:`${kPre}しましたら`, stem:`${pre}しました`, helper:'ら', shift:`${tag} → Past + ら (if / when)`, lesson:25 }
+                            : { jp:`${pre}したら`, kana:`${kPre}したら`, stem:`${pre}した`, helper:'ら', shift:`${tag} → Past + ら (if / when)`, lesson:25 },
+        te_miru:     polite ? { jp:`${pre}してみます`, kana:`${kPre}してみます`, stem:`${pre}して`, helper:'みます', shift:`${tag} → て-form + みます (try doing)`, lesson:26 }
+                            : { jp:`${pre}してみる`, kana:`${kPre}してみる`, stem:`${pre}して`, helper:'みる', shift:`${tag} → て-form + みる (try doing)`, lesson:26 }
       };
       return map[targetForm] || map.plain;
     }
-    if (kana === 'くる') {
+    if (kana === 'くる' || (kana.endsWith('くる') && (surface.endsWith('来る') || surface.endsWith('くる')))) {
+      const pre = surface.slice(0, -2);
+      const kPre = kana.slice(0, -2);
+      const kChar = surface.endsWith('来る') ? '来' : 'く';
       const map = {
-        plain:     polite ? { jp:'来ます', kana:'きます', stem:'来(き)', helper:'ます', shift:'Irregular · 来る → き + ます', lesson:9 }
-                          : { jp:'来る', kana:'くる', stem:'来る', helper:'', shift:'Plain engine', lesson:1 },
-        negative:  polite ? { jp:'来ません', kana:'きません', stem:'来(き)', helper:'ません', shift:'Irregular · 来る → き + ません', lesson:10 }
-                          : { jp:'来ない', kana:'こない', stem:'来(こ)', helper:'ない', shift:'Irregular · 来る → こ + ない', lesson:10 },
-        past:      polite ? { jp:'来ました', kana:'きました', stem:'来(き)', helper:'ました', shift:'Irregular · 来る → き + ました', lesson:11 }
-                          : { jp:'来た', kana:'きた', stem:'来(き)', helper:'た', shift:'Irregular · 来る → き + た', lesson:11 },
-        te_iru:    polite ? { jp:'来ています', kana:'きています', stem:'来て', helper:'います', shift:'Irregular · 来る → きて + います', lesson:12 }
-                          : { jp:'来ている', kana:'きている', stem:'来て', helper:'いる', shift:'Irregular · 来る → きて + いる', lesson:12 },
-        tai:       polite ? { jp:'来たいです', kana:'きたいです', stem:'来(き)', helper:'たいです', shift:'Irregular · 来る → き + たいです', lesson:16 }
-                          : { jp:'来たい', kana:'きたい', stem:'来(き)', helper:'たい', shift:'Irregular · 来る → き + たい', lesson:16 },
-        potential: polite ? { jp:'来られます', kana:'こられます', stem:'来(こ)', helper:'られます', shift:'Irregular · 来る → こ + られる', lesson:19 }
-                          : { jp:'来られる', kana:'こられる', stem:'来(こ)', helper:'られる', shift:'Irregular · 来る → こ + られる', lesson:19 }
+        plain:       polite ? { jp:`${pre}${kChar}ます`, kana:`${kPre}きます`, stem:`${pre}${kChar}(き)`, helper:'ます', shift:'Irregular · 来る → き + ます', lesson:9 }
+                            : { jp:`${pre}${kChar}る`, kana:`${kPre}くる`, stem:`${pre}${kChar}る`, helper:'', shift:'Plain engine', lesson:1 },
+        negative:    polite ? { jp:`${pre}${kChar}ません`, kana:`${kPre}きません`, stem:`${pre}${kChar}(き)`, helper:'ません', shift:'Irregular · 来る → き + ません', lesson:10 }
+                            : { jp:`${pre}${kChar}ない`, kana:`${kPre}こない`, stem:`${pre}${kChar}(こ)`, helper:'ない', shift:'Irregular · 来る → こ + ない', lesson:10 },
+        past:        polite ? { jp:`${pre}${kChar}ました`, kana:`${kPre}きました`, stem:`${pre}${kChar}(き)`, helper:'ました', shift:'Irregular · 来る → き + ました', lesson:11 }
+                            : { jp:`${pre}${kChar}た`, kana:`${kPre}きた`, stem:`${pre}${kChar}(き)`, helper:'た', shift:'Irregular · 来る → き + た', lesson:11 },
+        te_iru:      polite ? { jp:`${pre}${kChar}ています`, kana:`${kPre}きています`, stem:`${pre}${kChar}て`, helper:'います', shift:'Irregular · 来る → きて + います', lesson:12 }
+                            : { jp:`${pre}${kChar}ている`, kana:`${kPre}きている`, stem:`${pre}${kChar}て`, helper:'いる', shift:'Irregular · 来る → きて + いる', lesson:12 },
+        tai:         polite ? { jp:`${pre}${kChar}たいです`, kana:`${kPre}きたいです`, stem:`${pre}${kChar}(き)`, helper:'たいです', shift:'Irregular · 来る → き + たいです', lesson:16 }
+                            : { jp:`${pre}${kChar}たい`, kana:`${kPre}きたい`, stem:`${pre}${kChar}(き)`, helper:'たい', shift:'Irregular · 来る → き + たい', lesson:16 },
+        potential:   polite ? { jp:`${pre}${kChar}られます`, kana:`${kPre}こられます`, stem:`${pre}${kChar}(こ)`, helper:'られます', shift:'Irregular · 来る → こ + られる', lesson:19 }
+                            : { jp:`${pre}${kChar}られる`, kana:`${kPre}こられる`, stem:`${pre}${kChar}(こ)`, helper:'られる', shift:'Irregular · 来る → こ + られる', lesson:19 },
+        conditional: polite ? { jp:`${pre}${kChar}ましたら`, kana:`${kPre}きましたら`, stem:`${pre}${kChar}ました`, helper:'ら', shift:'Irregular · 来る → Past + ら (if / when)', lesson:25 }
+                            : { jp:`${pre}${kChar}たら`, kana:`${kPre}きたら`, stem:`${pre}${kChar}た`, helper:'ら', shift:'Irregular · 来る → Past + ら (if / when)', lesson:25 },
+        te_miru:     polite ? { jp:`${pre}${kChar}てみます`, kana:`${kPre}きてみます`, stem:`${pre}${kChar}て`, helper:'みます', shift:'Irregular · 来る → て-form + みます', lesson:26 }
+                            : { jp:`${pre}${kChar}てみる`, kana:`${kPre}きてみる`, stem:`${pre}${kChar}て`, helper:'みる', shift:'Irregular · 来る → て-form + みる', lesson:26 }
       };
       return map[targetForm] || map.plain;
     }
@@ -1855,10 +1869,12 @@ export function buildVerbShiftChoices(word, targetForm, polite = false) {
       addCand(base + (polite ? 'ります' : 'る'));
     }
   } else if (word.pos === 'irregular') {
-    if (kana === 'する') {
-      ['すない', 'すた', 'すている', 'すれる', 'します', 'しません', 'しました'].forEach(addCand);
-    } else if (kana === 'くる') {
-      ['来ない', '来った', '来ている', '来れる', '来ます', '来ません', '来ました'].forEach(addCand);
+    if (kana === 'する' || (kana.endsWith('する') && surface.endsWith('する'))) {
+      const pre = surface.slice(0, -2);
+      [`${pre}すない`, `${pre}すた`, `${pre}すている`, `${pre}すれる`, `${pre}します`, `${pre}しません`, `${pre}しました`].forEach(addCand);
+    } else if (kana === 'くる' || kana.endsWith('くる')) {
+      const pre = surface.slice(0, -2);
+      [`${pre}来ない`, `${pre}来った`, `${pre}来ている`, `${pre}来れる`, `${pre}来ます`, `${pre}来ません`, `${pre}来ました`].forEach(addCand);
     }
   }
 
