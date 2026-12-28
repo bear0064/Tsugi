@@ -182,6 +182,7 @@ export function selectDiverseWeaverPuzzle(buildFn, { recentClauses = [], lastEng
 
 export function mountClauseWeaver(container, ctx) {
   let destroyed = false;
+  const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
   let puzzle = null;
   let placed = [];
   let solved = false;
@@ -211,7 +212,7 @@ export function mountClauseWeaver(container, ctx) {
   function nextPuzzle() {
     const pool = buildWeaverPool(ctx.state, ctx.dictionary, 8);
     const activeSet = new Set(ctx.state.activeIds || []);
-    puzzle = selectDiverseWeaverPuzzle(() => buildWeaverPuzzle(pool, ctx.dictionary), {
+    puzzle = selectDiverseWeaverPuzzle(() => buildWeaverPuzzle(pool, getGlueDict()), {
       recentClauses,
       lastEngine,
       activeIds: activeSet,
@@ -453,7 +454,7 @@ export function mountClauseWeaver(container, ctx) {
               <div class="read-sentence ${isUnspaced ? 'is-unspaced' : ''}" style="background:transparent;padding:4px 0;gap:${isUnspaced ? '0px' : '6px'};">
                 ${activeTokens.map(t => {
                   const text = isKanaOnly ? (t.kana || t.surface) : t.surface;
-                  const resolvedWord = findWordForToken(t, ctx.dictionary);
+                  const resolvedWord = findWordForToken(t, getGlueDict());
                   if (resolvedWord) {
                     return `<button type="button" class="cw-solved-word jp-font ${t.role === 'engine' ? 'is-engine' : ''}" data-inspect-word="${escapeHtml(resolvedWord.id)}" title="Inspect ${escapeHtml(resolvedWord.kanji)} (${escapeHtml(resolvedWord.kana)})">${escapeHtml(text)}</button>`;
                   }
@@ -502,7 +503,7 @@ export function mountClauseWeaver(container, ctx) {
             ${activeCars.map(c => {
               const speakable = c.kind !== 'ghost' && c.jp && !c.jp.includes('→') && !c.jp.includes('+');
               const speakVal = (c.kana || c.jp || '').replace(/\s+/g, '');
-              const carJpHtml = c.kind === 'ghost' ? escapeHtml(c.jp) : linkifyJapaneseWordsHTML(c.jp, ctx.dictionary, 'is-car-link');
+              const carJpHtml = c.kind === 'ghost' ? escapeHtml(c.jp) : linkifyJapaneseWordsHTML(c.jp, getGlueDict(), 'is-car-link');
               return `
                 <div class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-cw-speak="${escapeHtml(speakVal)}" title="Tap word to inspect · tap card to hear"` : ''}>
                   <div class="car-jp jp-font">${carJpHtml}</div>
@@ -511,7 +512,7 @@ export function mountClauseWeaver(container, ctx) {
               `;
             }).join('')}
           </div>
-          <div class="read-note">${linkifyJapaneseWordsHTML(puzzle.explanation, ctx.dictionary)}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(puzzle.explanation, getGlueDict())}</div>
           <div class="read-actions">
             <button type="button" class="btn-tonal" id="cw-hear">
               <span class="material-symbols-rounded">volume_up</span>

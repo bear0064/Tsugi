@@ -2,7 +2,7 @@ import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
 import { refillActiveBucket, switchPackScope, getEffectivePackScope, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
-import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
+import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from './grammar.js';
 import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks, getWordsForPackScope, getWordBadgeInScope, getWordAllPackBadges, getWordRankInScope } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
@@ -357,7 +357,7 @@ class TsugiApp {
       const btn = e.target.closest?.('[data-inspect-word]');
       if (!btn) return;
       const wid = btn.dataset.inspectWord;
-      const word = this.dictionary.find(d => d.id === wid);
+      const word = (this.allPacksDictionary || this.dictionary).find(d => d.id === wid);
       if (!word) return;
       e.stopPropagation();
       audio.chime('tap');
@@ -418,6 +418,7 @@ class TsugiApp {
     const ctx = {
       state: this.state,
       dictionary: this.dictionary,
+      glueDictionary: this.allPacksDictionary?.length ? this.allPacksDictionary : this.dictionary,
       notesData: this.notesData,
       saveState: () => this.saveState(),
       toast: (m) => this.toast(m),
@@ -425,7 +426,8 @@ class TsugiApp {
       openSchematic: (lessonNum) => this.openSchematic(lessonNum),
       openBrickSheet: (brickChar) => this.openBrickSheet(brickChar),
       openWordInspect: (wordOrId) => {
-        const w = typeof wordOrId === 'string' ? this.dictionary.find(d => d.id === wordOrId) : wordOrId;
+        const catalog = this.allPacksDictionary?.length ? this.allPacksDictionary : this.dictionary;
+        const w = typeof wordOrId === 'string' ? catalog.find(d => d.id === wordOrId) : wordOrId;
         if (w) this.openWordInspectSheet(w);
       },
       isOverlayOpen: () => this.isOverlayOpen(),
@@ -911,11 +913,11 @@ class TsugiApp {
       <div class="schem-tag">${note.tag}</div>
       <h3 class="schem-title">${note.title}</h3>
       <div class="schem-formula">${note.formula}</div>
-      <p class="schem-summary">${linkifyJapaneseWordsHTML(note.summary, this.dictionary)}</p>
+      <p class="schem-summary">${linkifyJapaneseWordsHTML(note.summary, this.allPacksDictionary || this.dictionary)}</p>
       <div class="train-diagram">
         ${note.cars.map(c => {
           const speakable = c.kind !== 'ghost' && c.jp && !c.jp.includes('→') && !c.jp.includes('+');
-          const carJpHtml = c.kind === 'ghost' ? escapeHtml(c.jp) : linkifyJapaneseWordsHTML(c.jp, this.dictionary, 'is-car-link');
+          const carJpHtml = c.kind === 'ghost' ? escapeHtml(c.jp) : linkifyJapaneseWordsHTML(c.jp, this.allPacksDictionary || this.dictionary, 'is-car-link');
           return `
             <div class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-speak="${escapeHtml(c.jp.replace(/\s+/g, ''))}" title="Tap highlighted word to inspect · tap card to hear"` : ''}>
               <div class="car-jp jp-font">${carJpHtml}</div>
@@ -927,7 +929,7 @@ class TsugiApp {
       <div class="inspect-micro-hint">Tap any underlined word to expand · tap card edge to hear</div>
       <div class="bricks-box">
         <span class="material-symbols-rounded">lightbulb</span>
-        <span>${linkifyJapaneseWordsHTML(note.tip, this.dictionary)}</span>
+        <span>${linkifyJapaneseWordsHTML(note.tip, this.allPacksDictionary || this.dictionary)}</span>
       </div>
       <div class="schem-ref-label">${note.refLabel || 'External Cure Dolly Reference'}</div>
       <div class="schem-links">
@@ -1732,7 +1734,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (54)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (57)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1943,6 +1945,7 @@ class TsugiApp {
 
   runSelfTest() {
     const checks = [];
+    const testDict = this.allPacksDictionary?.length ? this.allPacksDictionary : testDict;
     const assert = (name, ok, detail = '') => checks.push(`${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`);
 
     assert('Dictionary loaded', this.dictionary.length >= 500, `${this.dictionary.length} entries`);
@@ -1950,9 +1953,9 @@ class TsugiApp {
     assert('Active 12 populated', this.state.activeIds.length === 12, `${this.state.activeIds.length} active`);
     assert('Mora parser (きゃ/っ/ー)', parseMorae('コーヒー').length === 4 && parseMorae('がっこう').length === 4);
 
-    const eatW = this.dictionary.find(w => w.kana === 'たべる');
-    const goW = this.dictionary.find(w => w.kana === 'いく');
-    const readW = this.dictionary.find(w => w.kana === 'よむ');
+    const eatW = testDict.find(w => w.kana === 'たべる');
+    const goW = testDict.find(w => w.kana === 'いく');
+    const readW = testDict.find(w => w.kana === 'よむ');
     const eatNeg = conjugateVerb(eatW, 'negative', false);
     const eatPol = conjugateVerb(eatW, 'negative', true);
     const goPastPol = conjugateVerb(goW, 'past', true);
@@ -1978,10 +1981,10 @@ class TsugiApp {
     const rubyToks = parseRubyTokens('今[いま] から 行く[いく] よ');
     assert('Stage 4 Potential & Ruby Exchange tokens', eatPot?.jp === '食べられる' && readPot?.jp === '読めます' && rubyToks[0]?.kana === 'いま', `${eatPot?.jp} / ${readPot?.jp}`);
 
-    const samplePool = this.dictionary.slice(0, 45);
+    const samplePool = testDict.slice(0, 45);
     let weaverSolvable = true;
     for (let i = 0; i < 30; i++) {
-      const puz = buildWeaverPuzzle(samplePool, this.dictionary);
+      const puz = buildWeaverPuzzle(samplePool, testDict);
       const avail = new Set([...puz.wordTiles.map(w => w.kanji), ...puz.particles]);
       if (!puz.expectedSequence.every(s => avail.has(s))) { weaverSolvable = false; break; }
       const v = validateWeaverBuild(puz.expectedSequence.map(s => ({ surface: s })), puz);
@@ -1989,8 +1992,8 @@ class TsugiApp {
     }
     const simState = createDefaultState();
     simState.activeIds = [eatW.id];
-    const r1 = recordAttempt(simState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1200 });
-    recordAttempt(simState, this.dictionary, eatW.id, 'kanji', { correct: true, responseMs: 1500 });
+    const r1 = recordAttempt(simState, testDict, eatW.id, 'sound', { correct: true, responseMs: 1200 });
+    recordAttempt(simState, testDict, eatW.id, 'kanji', { correct: true, responseMs: 1500 });
     const simRec = simState.progress[eatW.id];
     assert('Weaver 30x solvability & FSRS cross-credit', weaverSolvable && !r1.graduated && simRec.axes.meaning.reps >= 1, '30/30 solvable · no 1-rep grad');
 
@@ -1998,11 +2001,11 @@ class TsugiApp {
     const kanaState = createDefaultState();
     kanaState.settings.scriptMode = 'kana';
     kanaState.activeIds = [eatW.id];
-    recordAttempt(kanaState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1400 });
-    recordAttempt(kanaState, this.dictionary, eatW.id, 'meaning', { correct: true, responseMs: 1400 });
+    recordAttempt(kanaState, testDict, eatW.id, 'sound', { correct: true, responseMs: 1400 });
+    recordAttempt(kanaState, testDict, eatW.id, 'meaning', { correct: true, responseMs: 1400 });
     const kAxis = weakestAxis(eatW, kanaState.progress[eatW.id], 'kana');
-    recordAttempt(kanaState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1400 });
-    const kanaGrad = recordAttempt(kanaState, this.dictionary, eatW.id, 'meaning', { correct: true, responseMs: 1400 });
+    recordAttempt(kanaState, testDict, eatW.id, 'sound', { correct: true, responseMs: 1400 });
+    const kanaGrad = recordAttempt(kanaState, testDict, eatW.id, 'meaning', { correct: true, responseMs: 1400 });
     assert('Kana-mode graduation (zero deadlock)', kAxis !== 'kanji' && kanaGrad.graduated === true, 'Graduates cleanly');
 
     // Check #14: Smart Clause Weaver Hint after valid carriage reordering (zero duplicates!)
@@ -2011,14 +2014,14 @@ class TsugiApp {
 
     // Check #15: Pulse Sweep fallback when < 4 seen words + persisted default scope
     const freshPulse = createDefaultState();
-    freshPulse.activeIds = this.dictionary.slice(0, 12).map(w => w.id);
-    const sweepFallback = selectPulseWord(freshPulse, this.dictionary, 'sweep');
+    freshPulse.activeIds = testDict.slice(0, 12).map(w => w.id);
+    const sweepFallback = selectPulseWord(freshPulse, testDict, 'sweep');
     assert('Pulse Sweep fallback (<4 seen)', freshPulse.settings.pulsePoolScope === 'bench' && sweepFallback.fellBack === true && sweepFallback.effectiveScope === 'bench', 'Falls back to Bench');
 
     // Check #16: Pulse Sweep weighted selection with >= 4 seen/graduated words
     const sweepState = createDefaultState();
-    sweepState.activeIds = this.dictionary.slice(0, 12).map(w => w.id);
-    const seenSlice = this.dictionary.slice(0, 5);
+    sweepState.activeIds = testDict.slice(0, 12).map(w => w.id);
+    const seenSlice = testDict.slice(0, 5);
     for (const sw of seenSlice) {
       const rec = createWordRecord(sw.id);
       rec.graduated = true;
@@ -2026,7 +2029,7 @@ class TsugiApp {
       rec.axes.meaning.s = 1.5;
       sweepState.progress[sw.id] = rec;
     }
-    const sweepPick = selectPulseWord(sweepState, this.dictionary, 'sweep', Date.now(), () => 0.42);
+    const sweepPick = selectPulseWord(sweepState, testDict, 'sweep', Date.now(), () => 0.42);
     assert('Pulse Sweep weighted pool (>=4 seen)', !sweepPick.fellBack && sweepPick.effectiveScope === 'sweep' && seenSlice.some(w => w.id === sweepPick.word.id), `Picked #${sweepPick.word.rank} ${sweepPick.word.kanji}`);
 
     // Check #17: SVG Pitch Accent Contour renderer
@@ -2047,12 +2050,12 @@ class TsugiApp {
 
     // Check #20: Visual style & Seen-count heatmap accounting
     const seenState = createDefaultState();
-    seenState.activeIds = this.dictionary.slice(0, 12).map(w => w.id);
-    const extraW = this.dictionary[20];
+    seenState.activeIds = testDict.slice(0, 12).map(w => w.id);
+    const extraW = testDict[20];
     const extraRec = createWordRecord(extraW.id);
     extraRec.axes.sound.reps = 1;
     seenState.progress[extraW.id] = extraRec;
-    const seenDiag = getProgressDiagnostics(seenState, this.dictionary);
+    const seenDiag = getProgressDiagnostics(seenState, testDict);
     assert('Heatmap Seen accounting & UI styles', seenDiag.counts.seen === 1 && seenDiag.counts.active === 12 && ['editorial', 'braun', 'transit', 'classic'].includes(document.documentElement.dataset.uiStyle), `seen:1 · style:${document.documentElement.dataset.uiStyle}`);
 
     // Check #21: Engine Shift morphological distractors (4 unique choices containing exact target)
@@ -2063,7 +2066,7 @@ class TsugiApp {
     // Check #22: Unspaced Slicer 15x cut-index & re-join accuracy
     let slicerOk = true;
     for (let i = 0; i < 15; i++) {
-      const sp = buildSlicerPuzzle(samplePool, this.dictionary, { polite: i % 2 === 1 });
+      const sp = buildSlicerPuzzle(samplePool, testDict, { polite: i % 2 === 1 });
       if (sp.chunks.length < 2 || sp.cutIndices.length !== sp.chunks.length - 1) { slicerOk = false; break; }
       let prev = 0;
       const rebuilt = [];
@@ -2090,12 +2093,12 @@ class TsugiApp {
     assert('Yoon pitch contour wide step', kyouPitch.includes('--mora-step:28px') && kyouPitch.includes('きょ'), 'きょう → 28px step');
 
     // Check #25: Demonstrative gloss guard (never "This that over there...")
-    const areW = this.dictionary.find(w => w.kana === 'あれ');
-    const iiW = this.dictionary.find(w => w.kana === 'いい');
+    const areW = testDict.find(w => w.kana === 'あれ');
+    const iiW = testDict.find(w => w.kana === 'いい');
     let demClean = true;
     if (areW && iiW) {
       for (let i = 0; i < 12; i++) {
-        const cl = buildClauseFromWords([areW, iiW], [areW, iiW], this.dictionary);
+        const cl = buildClauseFromWords([areW, iiW], [areW, iiW], testDict);
         if (/^This (this|that)/i.test(cl.english || '')) { demClean = false; break; }
       }
     }
@@ -2112,7 +2115,7 @@ class TsugiApp {
 
     // Check #27: Telemetry JSONL snapshot (reps, totalLapses, medianMs, axisSpread)
     const telState = createDefaultState();
-    telState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    telState.activeIds = testDict.slice(0, 3).map(w => w.id);
     const tr0 = createWordRecord(telState.activeIds[0]);
     tr0.axes.sound = { s: 1.8, d: 5, reps: 2, lapses: 1, last: Date.now(), avgMs: 2000 };
     const tr1 = createWordRecord(telState.activeIds[1]);
@@ -2122,36 +2125,36 @@ class TsugiApp {
     telState.progress[telState.activeIds[0]] = tr0;
     telState.progress[telState.activeIds[1]] = tr1;
     telState.progress[telState.activeIds[2]] = tr2;
-    const telSnap = buildTelemetrySnapshot(telState, this.dictionary, APP_VERSION);
+    const telSnap = buildTelemetrySnapshot(telState, testDict, APP_VERSION);
     const telOk = telSnap.reps.sound === 2 && telSnap.reps.meaning === 1 && telSnap.reps.kanji === 3 &&
       telSnap.totalLapses === 3 && telSnap.medianMs === 4000 && typeof telSnap.axisSpread === 'number';
     assert('Telemetry JSONL stats (reps/lapses/medianMs)', telOk, `reps:${telSnap.reps.sound}/${telSnap.reps.meaning}/${telSnap.reps.kanji} · med:${telSnap.medianMs}ms · lapses:${telSnap.totalLapses}`);
 
     // Check #28: Daily snapshot auto-checkpointing (same-day upsert + multi-day preservation)
     const dsState = createDefaultState();
-    dsState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    dsState.activeIds = testDict.slice(0, 3).map(w => w.id);
     const dsDay1 = Date.UTC(2026, 11, 25, 16, 0, 0);
     const dsDay1Later = Date.UTC(2026, 11, 25, 20, 0, 0);
     const dsDay2 = Date.UTC(2026, 11, 27, 16, 0, 0);
-    recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay1);
-    recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay1Later);
-    recordDailySnapshot(dsState, this.dictionary, APP_VERSION, dsDay2);
+    recordDailySnapshot(dsState, testDict, APP_VERSION, dsDay1);
+    recordDailySnapshot(dsState, testDict, APP_VERSION, dsDay1Later);
+    recordDailySnapshot(dsState, testDict, APP_VERSION, dsDay2);
     const dsOk = dsState.dailySnapshots.length === 2 && dsState.dailySnapshots[0].day !== dsState.dailySnapshots[1].day;
     assert('Daily snapshot upsert & multi-day log', dsOk, `${dsState.dailySnapshots.length} distinct days logged`);
 
     // Check #29: Weakest-Axis Mode Nudge (grammar -> weaver, kana skips kanji, balanced -> null)
     const nudgeState = createDefaultState();
-    nudgeState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
+    nudgeState.activeIds = testDict.slice(0, 3).map(w => w.id);
     const nRec0 = createWordRecord(nudgeState.activeIds[0]);
     nRec0.axes.meaning = { s: 1.8, d: 5, reps: 5, lapses: 0, last: Date.now(), avgMs: 2500 };
     nRec0.axes.sound = { s: 1.2, d: 5, reps: 4, lapses: 0, last: Date.now(), avgMs: 2500 };
     nRec0.axes.kanji = { s: 1.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2500 };
     nRec0.axes.grammar = { s: 0.2, d: 5, reps: 2, lapses: 2, last: Date.now(), avgMs: 4000 };
     nudgeState.progress[nudgeState.activeIds[0]] = nRec0;
-    const nudgeRes = getWeakestAxisNudge(nudgeState, this.dictionary);
+    const nudgeRes = getWeakestAxisNudge(nudgeState, testDict);
     const balState = createDefaultState();
-    balState.activeIds = this.dictionary.slice(0, 3).map(w => w.id);
-    const balRes = getWeakestAxisNudge(balState, this.dictionary);
+    balState.activeIds = testDict.slice(0, 3).map(w => w.id);
+    const balRes = getWeakestAxisNudge(balState, testDict);
     const nudgeOk = nudgeRes?.axis === 'grammar' && nudgeRes?.mode === 'weaver' && balRes === null;
     assert('Weakest-axis mode nudge & balance guard', nudgeOk, nudgeRes ? `${nudgeRes.axis} → ${nudgeRes.mode} (spread ${nudgeRes.spread})` : 'failed');
 
@@ -2191,19 +2194,19 @@ class TsugiApp {
 
     // Check #32: Clause Weaver graduated anchor blend & anti-repeat filter (BUG-08)
     const blendState = createDefaultState();
-    blendState.activeIds = this.dictionary.slice(12, 24).map(w => w.id);
-    for (const gw of this.dictionary.slice(0, 10)) {
+    blendState.activeIds = testDict.slice(12, 24).map(w => w.id);
+    for (const gw of testDict.slice(0, 10)) {
       const gRec = createWordRecord(gw.id);
       gRec.graduated = true;
       gRec.axes.meaning.reps = 3;
       gRec.axes.meaning.s = 5;
       blendState.progress[gw.id] = gRec;
     }
-    const blendedPool = buildWeaverPool(blendState, this.dictionary, 6);
+    const blendedPool = buildWeaverPool(blendState, testDict, 6);
     const mockSeq = [
-      { fullJp: '私 が タオル を 見る', tokens: [{ word: this.dictionary[12], surface: 'タオル', role: 'car' }, { surface: '見る', role: 'engine' }] },
-      { fullJp: '友達 が スプーン を 見る', tokens: [{ word: this.dictionary[12], surface: 'スプーン', role: 'car' }, { surface: '見る', role: 'engine' }] },
-      { fullJp: 'カフェ で 本 を 読む', tokens: [{ word: this.dictionary[12], surface: '本', role: 'car' }, { surface: '読む', role: 'engine' }] }
+      { fullJp: '私 が タオル を 見る', tokens: [{ word: testDict[12], surface: 'タオル', role: 'car' }, { surface: '見る', role: 'engine' }] },
+      { fullJp: '友達 が スプーン を 見る', tokens: [{ word: testDict[12], surface: 'スプーン', role: 'car' }, { surface: '見る', role: 'engine' }] },
+      { fullJp: 'カフェ で 本 を 読む', tokens: [{ word: testDict[12], surface: '本', role: 'car' }, { surface: '読む', role: 'engine' }] }
     ];
     let seqIdx = 0;
     const pickedDiverse = selectDiverseWeaverPuzzle(() => mockSeq[seqIdx++ % mockSeq.length], {
@@ -2217,35 +2220,35 @@ class TsugiApp {
 
     // Check #33: v0.2.0 Smart Mode Router (Rusty >=5 -> Pulse Sweep, Grammar -> Lab/Weaver, Sound -> Pulse Ear)
     const v2_rustyState = createDefaultState();
-    v2_rustyState.activeIds = this.dictionary.slice(10, 22).map(w => w.id);
+    v2_rustyState.activeIds = testDict.slice(10, 22).map(w => w.id);
     const v2_oldTs = Date.now() - 10 * 86400000;
-    for (const rw of this.dictionary.slice(0, 6)) {
+    for (const rw of testDict.slice(0, 6)) {
       const rr = createWordRecord(rw.id);
       rr.graduated = true;
       rr.axes.meaning = { s: 1.5, d: 5, reps: 3, lapses: 0, last: v2_oldTs, avgMs: 2200 };
       rr.axes.sound = { s: 1.5, d: 5, reps: 3, lapses: 0, last: v2_oldTs, avgMs: 2200 };
       v2_rustyState.progress[rw.id] = rr;
     }
-    const v2_routeRusty = getSmartModeRoute(v2_rustyState, this.dictionary);
-    const v2_routeGram = getSmartModeRoute(nudgeState, this.dictionary);
+    const v2_routeRusty = getSmartModeRoute(v2_rustyState, testDict);
+    const v2_routeGram = getSmartModeRoute(nudgeState, testDict);
     assert('Smart Hero CTA router (v0.2.0)', v2_routeRusty.mode === 'pulse' && v2_routeRusty.submode?.pulsePoolScope === 'sweep' && v2_routeGram.mode === 'lab', `${v2_routeRusty.label} | ${v2_routeGram.label}`);
 
     // Check #34: Total Graduated + Rusty subset accounting & Split Word vs Clause Pace (IMP-02)
-    const v2_diagRusty = getProgressDiagnostics(v2_rustyState, this.dictionary);
+    const v2_diagRusty = getProgressDiagnostics(v2_rustyState, testDict);
     const v2_paceState = createDefaultState();
     v2_paceState.activeIds = [eatW.id];
     const v2_pr = createWordRecord(eatW.id);
     v2_pr.axes.meaning = { s: 1.4, d: 5, reps: 2, lapses: 0, last: Date.now(), avgMs: 2200 };
     v2_pr.axes.grammar = { s: 0.8, d: 5, reps: 2, lapses: 0, last: Date.now(), avgMs: 11400 };
     v2_paceState.progress[eatW.id] = v2_pr;
-    const v2_paceSnap = buildTelemetrySnapshot(v2_paceState, this.dictionary, APP_VERSION);
+    const v2_paceSnap = buildTelemetrySnapshot(v2_paceState, testDict, APP_VERSION);
     assert('Total Grad+Rusty & Split Word/Clause Pace', v2_diagRusty.counts.graduated === 6 && v2_diagRusty.counts.rusty === 6 && v2_paceSnap.wordMedianMs === 2200 && v2_paceSnap.clauseMedianMs === 11400, `grad:6 rusty:6 · word:2.2s clause:11.4s`);
 
     // Check #35: Pattern-level Grammar FSRS (IMP-03) & independent Ear Listening stats
     const v2_patState = createDefaultState();
     v2_patState.activeIds = [eatW.id];
     recordGrammarPattern(v2_patState, 7, { correct: true, responseMs: 3200, mistakes: 0 });
-    recordAttempt(v2_patState, this.dictionary, eatW.id, 'sound', { correct: true, responseMs: 1900, earMode: true });
+    recordAttempt(v2_patState, testDict, eatW.id, 'sound', { correct: true, responseMs: 1900, earMode: true });
     assert('Pattern Grammar (IMP-03) & Ear stats', (v2_patState.grammarPatterns['7']?.reps || 0) === 1 && (v2_patState.earStats?.reps || 0) === 1, 'L7 pattern + Ear tracked');
 
     // Check #36: Stage 5 Engine Shift forms (たら #25 & てみる #26)
@@ -2282,11 +2285,11 @@ class TsugiApp {
     assert('First-run introDismissed state hydration', v21_def.settings.introDismissed === false && v21_rt.settings.introDismissed === true, 'Default false → persists true');
 
     // Check #41: Homophone-safe semantics & invariant contract (花 vs 鼻, 日本, おかね, じかん)
-    const hanaFlower = this.dictionary.find(w => w.kanji === '花');
-    const hanaNose = this.dictionary.find(w => w.kanji === '鼻');
-    const nihonW = this.dictionary.find(w => w.kanji === '日本');
-    const okaneW = this.dictionary.find(w => w.kanji === 'お金');
-    const jikanW = this.dictionary.find(w => w.kanji === '時間');
+    const hanaFlower = testDict.find(w => w.kanji === '花');
+    const hanaNose = testDict.find(w => w.kanji === '鼻');
+    const nihonW = testDict.find(w => w.kanji === '日本');
+    const okaneW = testDict.find(w => w.kanji === 'お金');
+    const jikanW = testDict.find(w => w.kanji === '時間');
     const semContractOk =
       hanaFlower?.semantics?.domain === 'tangible' &&
       hanaNose?.semantics?.domain === 'body' &&
@@ -2296,7 +2299,7 @@ class TsugiApp {
     assert('Homophone-safe semantics & invariants', semContractOk, '花:tangible · 鼻:body · 日本:proper');
 
     // Check #42: Full lexicon semantics validation (0 schema or gloss defects across all entries)
-    const lexVal = validateLexiconSemantics(this.dictionary);
+    const lexVal = validateLexiconSemantics(testDict);
     assert('Lexicon semantics validator (all entries)', lexVal.ok && lexVal.count >= 500, lexVal.ok ? `${lexVal.count}/500 clean` : lexVal.issues[0]);
 
     // Check #43: 120x Clause Weaver semantic coherence fuzz test across all 500 words
@@ -2304,9 +2307,9 @@ class TsugiApp {
     let fuzzFailMsg = '';
     const badPromptRe = /(?:\s\/\s|\((?:things|my|weather|to touch|weight|polite|intrans\.)\)|\bthe Japan\b|\b(?:a|an) (?:glasses(?!\s+case)|clothes|shoes|chopsticks|vegetables|earphones|water|coffee|bread|ramen|rice(?!\s+ball|bowl|\s+bowl)|money|time|Japanese|English)\b|\b(?:buy|hold) (?:time|money|word|name|Japanese|English|sun|moon|train|airplane)\b|\buse (?:time|name|word|Japanese|English)\b|\bThis is (?:time|money|name|word)\b|\bat the train(?!\s+station)\b)/i;
     for (let i = 0; i < 120; i++) {
-      const start = (i * 11) % Math.max(1, this.dictionary.length - 12);
-      const bench = this.dictionary.slice(start, start + 12);
-      const puz = buildWeaverPuzzle(bench, this.dictionary);
+      const start = (i * 11) % Math.max(1, testDict.length - 12);
+      const bench = testDict.slice(start, start + 12);
+      const puz = buildWeaverPuzzle(bench, testDict);
       if (!puz?.english || badPromptRe.test(puz.english)) {
         fuzzOk = false;
         fuzzFailMsg = puz?.english || 'empty';
@@ -2316,7 +2319,7 @@ class TsugiApp {
     assert('Clause Weaver 120x semantic fuzz check', fuzzOk, fuzzOk ? '120/120 coherent' : `Leak: ${fuzzFailMsg}`);
 
     // Check #44: Tap-to-inspect Japanese word linker (kanji, katakana, kana-only & conjugated forms, zero particle false positives)
-    const linkSample = linkifyJapaneseWordsHTML('カフェで読む / 買わない / 部屋にある / 読んだ', this.dictionary);
+    const linkSample = linkifyJapaneseWordsHTML('カフェで読む / 買わない / 部屋にある / 読んだ', testDict);
     const linkOk =
       linkSample.includes('data-inspect-word="w_054"') && // カフェ
       linkSample.includes('data-inspect-word="w_019"') && // 読む / 読んだ
@@ -2327,8 +2330,8 @@ class TsugiApp {
     assert('Tap-to-inspect Japanese word linker', linkOk, 'カフェ·読む·買わない·部屋·ある linked · に safe');
 
     // Check #45: Token-to-word resolver handles direct words & conjugated surfaces
-    const tokRead = findWordForToken({ surface: '読みます', kana: 'よみます' }, this.dictionary);
-    const tokBeer = findWordForToken({ surface: 'ビール', kana: 'ビール' }, this.dictionary);
+    const tokRead = findWordForToken({ surface: '読みます', kana: 'よみます' }, testDict);
+    const tokBeer = findWordForToken({ surface: 'ビール', kana: 'ビール' }, testDict);
     assert('Token-to-word inspect resolver', tokRead?.id === 'w_019' && tokBeer?.id === 'w_310', `${tokRead?.kanji} · ${tokBeer?.kanji}`);
 
     // Check #46: Switchyard 60x multi-family contrast & circuit-debug invariant check
@@ -2337,9 +2340,9 @@ class TsugiApp {
     const fams = SWITCHYARD_FAMILIES.map(f => f.id).filter(id => id !== 'all');
     for (let i = 0; i < 60; i++) {
       const fam = fams[i % fams.length];
-      const start = (i * 13) % Math.max(1, this.dictionary.length - 12);
-      const bench = this.dictionary.slice(start, start + 12);
-      const puz = buildSwitchyardPuzzle(bench, this.dictionary, { polite: i % 2 === 1, family: fam });
+      const start = (i * 13) % Math.max(1, testDict.length - 12);
+      const bench = testDict.slice(start, start + 12);
+      const puz = buildSwitchyardPuzzle(bench, testDict, { polite: i % 2 === 1, family: fam });
       const hasAns = puz?.choices?.some(c => (puz.answer.isDeletion && c.isDeletion) || (!puz.answer.isDeletion && c.surface === puz.answer.surface));
       if (!puz || puz.faultIndex < 0 || puz.faultIndex >= puz.tokens.length || !hasAns || !puz.targetEnglish || puz.beforeJp === puz.afterJp) {
         swOk = false;
@@ -2420,8 +2423,50 @@ class TsugiApp {
     const fixClean = reizoukoW && reizoukoW.semantics?.canBuy === false && reizoukoW.semantics?.canExistInRoom === true;
     assert('Large fixture canBuy guard (冷蔵庫)', fixClean, 'canBuy:false · canExistInRoom:true');
 
-    const waterHits = findWordsByBrick('氵', this.dictionary).length;
-    const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;
+    // Check #55: Mixed hiragana/katakana ん/ン Sound Decode solvability (電気スタンド & 電子レンジ)
+    const mixOk = ['でんきスタンド', 'でんしレンジ'].every(rawK => {
+      const morae = parseMorae(rawK);
+      const tiles = buildSoundTiles(rawK, 10);
+      return morae.every(m => tiles.some(t => matchesMoraTile(t.kana, m)));
+    });
+    assert('Mixed ん/ン Sound Decode solvability', mixOk, 'でんきスタンド · でんしレンジ 100% solvable');
+
+    // Check #56: Solo Freq 2 grammar resilience (zero crashes when Freq 1 is disabled via glueDictionary)
+    const f2OnlyWords = getWordsForPackScope(testDict, ['freq-2'], 'freq-2');
+    const f2Bench = f2OnlyWords.slice(0, 12);
+    let f2SoloOk = f2Bench.length === 12;
+    for (let i = 0; i < 20 && f2SoloOk; i++) {
+      const wp = buildWeaverPuzzle(f2Bench, testDict);
+      const swp = buildSwitchyardPuzzle(f2Bench, testDict, { polite: i % 2 === 1 });
+      const slp = buildSlicerPuzzle(f2Bench, testDict, { polite: i % 2 === 0 });
+      if (!wp?.english || !swp?.targetEnglish || !slp?.chunks?.length) f2SoloOk = false;
+    }
+    assert('Solo Freq 2 grammar resilience (glue fallback)', f2SoloOk, '20x Weaver·Switchyard·Slicer OK');
+
+    // Check #57: Focus Pulse Sweep strictly respects active pack pane (N5 vs Freq 2 isolation)
+    const paneSweepState = createDefaultState();
+    paneSweepState.settings.activePacks = ['freq-1', 'jlpt-n5', 'freq-2'];
+    paneSweepState.settings.activePackScope = 'freq-2';
+    const f1Seed = getWordsForPackScope(testDict, ['freq-1'], 'freq-1').slice(0, 5);
+    const f2Seed = getWordsForPackScope(testDict, ['freq-2'], 'freq-2').slice(0, 5);
+    paneSweepState.activeIds = f2Seed.map(w => w.id);
+    for (const sw of [...f1Seed, ...f2Seed]) {
+      const rec = createWordRecord(sw.id);
+      rec.graduated = true;
+      rec.axes.meaning.reps = 2;
+      rec.axes.meaning.s = 1.4;
+      paneSweepState.progress[sw.id] = rec;
+    }
+    const f2OnlySet = new Set(f2Seed.map(w => w.id));
+    let sweepPaneOk = true;
+    for (let i = 0; i < 10; i++) {
+      const pickRes = selectPulseWord(paneSweepState, testDict, 'sweep', Date.now(), () => (i + 0.3) / 10);
+      if (pickRes.fellBack || !f2OnlySet.has(pickRes.word?.id)) { sweepPaneOk = false; break; }
+    }
+    assert('Focus Pulse Sweep pack-pane isolation', sweepPaneOk, 'Freq 2 Sweep excludes Freq 1');
+
+    const waterHits = findWordsByBrick('氵', testDict).length;
+    const hanaHomos = findHomophones(testDict.find(w => w.kanji === '花'), testDict).length;
     assert('Kanji brick & homophone index', waterHits >= 5 && hanaHomos >= 1, `氵:${waterHits}, はな:${hanaHomos + 1}`);
     assert('Storage & SemVer cache synced', (store.backend === 'IndexedDB' || store.backend === 'localStorage') && CACHE_NAME.includes(APP_VERSION), `${store.backend} · ${CACHE_NAME}`);
 

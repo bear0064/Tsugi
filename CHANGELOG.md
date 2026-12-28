@@ -2,6 +2,14 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-27
+
+### Fixed
+- **Mixed `ん`/`ン` Sound Decode Solvability (`engine/kana.js`, `modes/snap-run.js`):** Added `matchesMoraTile()` comparing normalized hiragana so mixed-script readings (`電気スタンド` `でんきスタンド`, `電子レンジ` `でんしレンジ`) never deadlock when `ん`/`ン` deduplicate onto one keypad button.
+- **Solo-Pack Grammar & Self-Test Resilience (`engine/app.js`, `modes/snap-run.js`, `modes/clause-weaver.js`, `modes/joinery-lab.js`):** Exposed read-only `ctx.glueDictionary` (`this.allPacksDictionary`) for clause/Switchyard/Slicer fallbacks, Engine Shift verb fallbacks, Why? schematic linking, tap-to-inspect lookups, and self-test anchors so running **Frequency List 2** solo (with `Freq 1` unchecked) never stalls or throws `TypeError`s.
+- **Focus Pulse `Sweep` Pack-Pane Isolation (`modes/focus-pulse.js`):** Filtered `selectPulseWord()` sweep candidates through `getWordsForPackScope()` so locking the pack pane to `N5` or `Freq 2` sweeps strictly within that dictionary.
+- **57-Point Automated Self-Test (`engine/app.js`):** Added checks `#55–#57` verifying mixed `ん`/`ン` Sound Decode solvability, solo `Freq 2` grammar resilience, and Focus Pulse Sweep pack-pane isolation (`Run Self-Test (57)`).
+
 ## [0.5.1] - 2026-12-27
 
 ### Fixed

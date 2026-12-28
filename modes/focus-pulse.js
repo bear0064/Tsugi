@@ -1,4 +1,5 @@
-import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability } from '../engine/fsrs.js';
+import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope } from '../engine/fsrs.js';
+import { getWordsForPackScope } from '../engine/semantics.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -18,7 +19,13 @@ function pickSamePosDistractors(word, dictionary, count = 3) {
 export function selectPulseWord(state, dictionary, requestedScope = 'bench', now = Date.now(), rand = Math.random) {
   const pool = buildSessionPool(state, dictionary, 12);
   if (requestedScope === 'sweep') {
-    const seen = dictionary.filter(w => {
+    const activePacks = Array.isArray(state?.settings?.activePacks) && state.settings.activePacks.length
+      ? state.settings.activePacks
+      : ['freq-1'];
+    const packScope = getEffectivePackScope(state);
+    const scopedPool = getWordsForPackScope(dictionary, activePacks, packScope);
+    const sweepUniverse = scopedPool.length ? scopedPool : dictionary;
+    const seen = sweepUniverse.filter(w => {
       const r = state.progress[w.id];
       return r && (r.graduated || Object.values(r.axes || {}).some(a => (a?.reps || 0) > 0));
     });
@@ -267,7 +274,7 @@ export function mountFocusPulse(container, ctx) {
     const displayWord = card.showKanji ? w.kanji : w.kana;
     const hasKanjiPeek = card.showKanji && w.kanji !== w.kana;
     const pace = ctx.state.settings.pulseSeconds || 9;
-    const homophones = findHomophones(w, ctx.dictionary);
+    const homophones = findHomophones(w, ctx.glueDictionary || ctx.dictionary);
     const hideTextInRing = card.earMode && !card.earRevealed && !card.resolved && !card.recallRevealed;
 
     let bottomHtml = '';

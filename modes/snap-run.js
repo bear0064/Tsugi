@@ -1,4 +1,4 @@
-import { parseMorae, buildSoundTiles, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
+import { parseMorae, buildSoundTiles, matchesMoraTile, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { buildClauseFromWords } from '../engine/grammar.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
@@ -18,6 +18,7 @@ function pickSamePosDistractors(word, dictionary, count = 3) {
 
 export function mountSnapRun(container, ctx) {
   let destroyed = false;
+  const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
   let circuitNum = 1;
   let beat = 1;
   let chargeQueue = [];
@@ -90,7 +91,7 @@ export function mountSnapRun(container, ctx) {
     } else {
       beat = 2;
       const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
-      currentClause = buildClauseFromWords(chargeQueue, pool, ctx.dictionary);
+      currentClause = buildClauseFromWords(chargeQueue, pool, getGlueDict());
       currentClause.startTs = performance.now();
       currentClause.mistakes = 0;
       render();
@@ -102,7 +103,7 @@ export function mountSnapRun(container, ctx) {
     const expected = currentCard.morae[currentCard.moraProgress];
     if (!expected) return;
 
-    if (tileKana === expected.kana) {
+    if (matchesMoraTile(tileKana, expected)) {
       audio.chime('tap');
       currentCard.moraProgress += 1;
       if (currentCard.moraProgress >= currentCard.morae.length) {
@@ -313,7 +314,7 @@ export function mountSnapRun(container, ctx) {
       const isOutput = c.taskType === 'output';
       const displayWord = c.showKanji ? c.word.kanji : c.word.kana;
       const showPeekBar = !isOutput && c.showKanji && c.word.kanji !== c.word.kana;
-      const homophones = findHomophones(c.word, ctx.dictionary);
+      const homophones = findHomophones(c.word, getGlueDict());
 
       let controlsHtml = '';
       if (c.failed) {
@@ -545,7 +546,7 @@ export function mountSnapRun(container, ctx) {
           <div class="read-sentence jp-font ${isUnspaced ? 'is-unspaced' : ''}" id="sr-read-tokens">
             ${activeTokens.map((t, idx) => {
               const hasKanji = t.surface !== t.kana;
-              const resolved = findWordForToken(t, ctx.dictionary);
+              const resolved = findWordForToken(t, getGlueDict());
               return `
                 <button type="button" class="read-tok ${t.role} ${resolved ? 'has-word' : ''}" data-idx="${idx}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasKanji ? '1' : '0'}" title="${hasKanji ? 'Tap to peek reading · tap again to expand' : (resolved ? 'Tap to expand word' : '')}">
                   ${hasKanji ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}
@@ -561,7 +562,7 @@ export function mountSnapRun(container, ctx) {
           <div class="train-diagram">
             ${activeCars.map(car => {
               const speakable = car.kind !== 'ghost' && (car.kana || car.jp);
-              const carJpHtml = car.kind === 'ghost' ? escapeHtml(car.jp) : linkifyJapaneseWordsHTML(car.jp, ctx.dictionary, 'is-car-link');
+              const carJpHtml = car.kind === 'ghost' ? escapeHtml(car.jp) : linkifyJapaneseWordsHTML(car.jp, getGlueDict(), 'is-car-link');
               return `
                 <div class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-speak="${escapeHtml(car.kana || car.jp)}" title="Tap word to inspect · tap card to hear"` : ''}>
                   <div class="car-jp jp-font">${carJpHtml}</div>
@@ -586,7 +587,7 @@ export function mountSnapRun(container, ctx) {
                   <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
                     ${(ex.aTokens || []).map(t => {
                       const hasK = t.surface !== t.kana;
-                      const resolved = findWordForToken(t, ctx.dictionary);
+                      const resolved = findWordForToken(t, getGlueDict());
                       return `<button type="button" class="read-tok ex-tok ${resolved ? 'has-word' : ''}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasK ? '1' : '0'}">${hasK ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}<span>${escapeHtml(t.surface)}</span></button>`;
                     }).join('')}
                   </div>
@@ -599,7 +600,7 @@ export function mountSnapRun(container, ctx) {
                   <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
                     ${(ex.bTokens || []).map(t => {
                       const hasK = t.surface !== t.kana;
-                      const resolved = findWordForToken(t, ctx.dictionary);
+                      const resolved = findWordForToken(t, getGlueDict());
                       return `<button type="button" class="read-tok ex-tok ${t.role || ''} ${resolved ? 'has-word' : ''}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasK ? '1' : '0'}">${hasK ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}<span>${escapeHtml(t.surface)}</span></button>`;
                     }).join('')}
                   </div>
@@ -609,7 +610,7 @@ export function mountSnapRun(container, ctx) {
             </div>
           ` : ''}
 
-          <div class="read-note">${linkifyJapaneseWordsHTML(cl.explanation, ctx.dictionary)}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(cl.explanation, getGlueDict())}</div>
 
           <div class="read-actions">
             <button class="btn-tonal" id="sr-replay-clause">

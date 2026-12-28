@@ -155,6 +155,16 @@ export function shuffle(arr) {
  * Generates a frozen 10-tile sound keypad with confusable distractors
  * so choices NEVER shuffle mid-word and lookalikes get deliberately drilled.
  */
+/**
+ * Compares a tapped keypad tile against an expected mora token using normalized
+ * hiragana so mixed hiragana/katakana readings (e.g. でんきスタンド, でんしレンジ)
+ * never deadlock when deduplicated tiles collapse ん/ン into one key.
+ */
+export function matchesMoraTile(tileKana, expectedMora) {
+  if (!tileKana || !expectedMora) return false;
+  return tileKana === expectedMora.kana || kataToHira(tileKana) === expectedMora.hira;
+}
+
 export function buildSoundTiles(rawKana, tileCount = 10) {
   const morae = parseMorae(rawKana);
   const isKata = /^[ァ-ヶー]+$/.test(rawKana);

@@ -19,6 +19,7 @@ function isVerbPos(pos) {
 
 export function mountJoineryLab(container, ctx) {
   let destroyed = false;
+  const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
 
   // Shared Lab submode persisted in settings: 'shift' | 'slicer'
   const getSubmode = () => (['shift', 'slicer', 'switchyard'].includes(ctx.state.settings.labSubmode) ? ctx.state.settings.labSubmode : 'shift');
@@ -62,7 +63,7 @@ export function mountJoineryLab(container, ctx) {
     audio.stop();
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
     const fam = ctx.state.settings.labSwitchFamily || 'all';
-    swPuzzle = buildSwitchyardPuzzle(pool, ctx.dictionary, {
+    swPuzzle = buildSwitchyardPuzzle(pool, getGlueDict(), {
       polite: isPolite(),
       kanaOnly: ctx.state.settings.scriptMode === 'kana',
       family: fam,
@@ -158,7 +159,10 @@ export function mountJoineryLab(container, ctx) {
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
     let verbs = pool.filter(w => isVerbPos(w.pos));
     if (!verbs.length) {
-      verbs = ctx.dictionary.filter(w => w.rank <= 150 && isVerbPos(w.pos));
+      verbs = ctx.dictionary.filter(w => isVerbPos(w.pos)).slice(0, 60);
+    }
+    if (!verbs.length) {
+      verbs = getGlueDict().filter(w => isVerbPos(w.pos)).slice(0, 40);
     }
     const candidates = verbs.length > 1 ? verbs.filter(v => v.id !== lastVerbId) : verbs;
     const chosen = shuffle(candidates)[0] || verbs[0];
@@ -231,7 +235,7 @@ export function mountJoineryLab(container, ctx) {
   function nextSlicerPuzzle() {
     audio.stop();
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
-    slicerPuzzle = buildSlicerPuzzle(pool, ctx.dictionary, {
+    slicerPuzzle = buildSlicerPuzzle(pool, getGlueDict(), {
       polite: isPolite(),
       kanaOnly: ctx.state.settings.scriptMode === 'kana'
     });
@@ -591,13 +595,13 @@ export function mountJoineryLab(container, ctx) {
           <div class="train-diagram fade-in">
             ${slicerPuzzle.chunks.map(c => `
               <div class="train-car is-${c.kind} is-tappable" role="button" tabindex="0" data-speak-chunk="${escapeHtml(c.kana)}" title="Tap word to inspect · tap card to hear">
-                <div class="car-jp jp-font">${linkifyJapaneseWordsHTML(c.surface, ctx.dictionary, 'is-car-link')}</div>
+                <div class="car-jp jp-font">${linkifyJapaneseWordsHTML(c.surface, getGlueDict(), 'is-car-link')}</div>
                 <div class="car-gloss">${c.kana !== c.surface ? `${escapeHtml(c.kana)} · ` : ''}${escapeHtml(c.gloss)}</div>
               </div>
             `).join('')}
           </div>
           <div class="inspect-micro-hint">Tap any underlined word to expand · tap card edge to hear</div>
-          <div class="muted small-copy">${linkifyJapaneseWordsHTML(slicerPuzzle.explanation, ctx.dictionary)}</div>
+          <div class="muted small-copy">${linkifyJapaneseWordsHTML(slicerPuzzle.explanation, getGlueDict())}</div>
           <div class="read-actions">
             <button class="btn-tonal" id="sl-hear">
               <span class="material-symbols-rounded">volume_up</span>
@@ -684,15 +688,15 @@ export function mountJoineryLab(container, ctx) {
           <div class="sw-track-compare">
             <div class="sw-compare-row is-before">
               <span class="sw-row-tag">${isFault ? 'FAULT' : 'BEFORE'}</span>
-              <span class="jp-font sw-compare-jp">${linkifyJapaneseWordsHTML(swPuzzle.beforeJp, ctx.dictionary)}</span>
+              <span class="jp-font sw-compare-jp">${linkifyJapaneseWordsHTML(swPuzzle.beforeJp, getGlueDict())}</span>
             </div>
             <div class="sw-compare-row is-after">
               <span class="sw-row-tag">${isFault ? 'FIXED' : 'AFTER'}</span>
-              <span class="jp-font sw-compare-jp">${linkifyJapaneseWordsHTML(swPuzzle.afterJp, ctx.dictionary)}</span>
+              <span class="jp-font sw-compare-jp">${linkifyJapaneseWordsHTML(swPuzzle.afterJp, getGlueDict())}</span>
             </div>
           </div>
           <div class="inspect-micro-hint">Tap any underlined word to expand</div>
-          <div class="read-note">${linkifyJapaneseWordsHTML(swPuzzle.deltaSummary, ctx.dictionary)}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(swPuzzle.deltaSummary, getGlueDict())}</div>
           <div class="read-actions">
             <button type="button" class="btn-tonal" id="sw-hear-after">
               <span class="material-symbols-rounded">volume_up</span>
