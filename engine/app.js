@@ -195,6 +195,14 @@ class TsugiApp {
     bar.querySelector('#btn-reload-sw')?.addEventListener('click', () => location.reload());
   }
 
+  syncCurrentPackBench() {
+    if (!this.state.packBenches || typeof this.state.packBenches !== 'object') {
+      this.state.packBenches = {};
+    }
+    const scope = getEffectivePackScope(this.state);
+    this.state.packBenches[scope] = [...(this.state.activeIds || [])];
+  }
+
   async repracticeWord(wordId) {
     const rec = this.state.progress[wordId] || createWordRecord(wordId);
     rec.graduated = false;
@@ -205,6 +213,7 @@ class TsugiApp {
       if (this.state.activeIds.length >= 12) this.state.activeIds.pop();
       this.state.activeIds.unshift(wordId);
     }
+    this.syncCurrentPackBench();
     await this.saveState();
     const w = this.dictionary.find(d => d.id === wordId);
     this.toast(`Returned ${w?.kanji || 'word'} to Active 12 for fresh practice.`);
@@ -261,18 +270,24 @@ class TsugiApp {
 
     if (!newlyGraduated.length) return;
 
+    const curScope = getEffectivePackScope(this.state);
     if (this.sessionTracker) {
       for (const gw of newlyGraduated) {
         if (!this.sessionTracker.graduatedWords.some(item => item.id === gw.id)) {
-          this.sessionTracker.graduatedWords.push({ id: gw.id, kanji: gw.kanji, rank: gw.rank });
+          this.sessionTracker.graduatedWords.push({
+            id: gw.id,
+            kanji: gw.kanji,
+            rank: gw.rank,
+            badge: getWordBadgeInScope(gw, curScope)
+          });
         }
       }
     }
 
     const incoming = newlyActive[0];
-    const incomingText = incoming ? ` → #${incoming.rank} ${incoming.kanji} joined Active 12` : '';
+    const incomingText = incoming ? ` → ${getWordBadgeInScope(incoming, curScope)} ${incoming.kanji} joined Active 12` : '';
     const msg = newlyGraduated.length === 1
-      ? `Mastered: ${newlyGraduated[0].kanji} (#${newlyGraduated[0].rank})${incomingText}`
+      ? `Mastered: ${newlyGraduated[0].kanji} (${getWordBadgeInScope(newlyGraduated[0], curScope)})${incomingText}`
       : `Mastered ${newlyGraduated.length} words (${newlyGraduated.slice(0, 2).map(w => w.kanji).join(' · ')})${incomingText}`;
     this.toast(msg, 4400);
   }
@@ -419,6 +434,7 @@ class TsugiApp {
       state: this.state,
       dictionary: this.dictionary,
       glueDictionary: this.allPacksDictionary?.length ? this.allPacksDictionary : this.dictionary,
+      formatWordBadge: (w) => getWordBadgeInScope(w, getEffectivePackScope(this.state)),
       notesData: this.notesData,
       saveState: () => this.saveState(),
       toast: (m) => this.toast(m),
@@ -513,7 +529,7 @@ class TsugiApp {
         ` : ''}
         ${rcpt.graduatedWords.length ? `
           <div class="receipt-grads">
-            Mastered: ${rcpt.graduatedWords.map(w => `<strong class="jp-font">${escapeHtml(w.kanji)}</strong> (#${w.rank})`).join(' · ')}
+            Mastered: ${rcpt.graduatedWords.map(w => `<strong class="jp-font">${escapeHtml(w.kanji)}</strong> (${escapeHtml(w.badge || `#${w.rank}`)})`).join(' · ')}
           </div>
         ` : ''}
         <div class="receipt-foot">
@@ -569,9 +585,9 @@ class TsugiApp {
           </div>
         </div>
 
-        <div class="band-bar" aria-label="5-Band frequency coverage">
+        <div class="band-bar" style="grid-template-columns:repeat(${Math.max(1, bands.length)}, minmax(0, 1fr));" aria-label="Coverage progress">
           ${bands.map(b => `
-            <div class="band-seg is-b${b.band}" title="Band ${b.band} (${b.range}): ${b.graduated}/${b.total} mastered (${b.pct}%)">
+            <div class="band-seg is-b${b.band}" title="${escapeHtml(b.packId ? b.label : `Band ${b.rawBand || b.band}`)} (${escapeHtml(b.range)}): ${b.graduated}/${b.total} mastered (${b.pct}%)">
               <div class="band-track">
                 <div class="band-fill" style="width:${b.graduated === 0 ? 0 : Math.max(6, b.pct)}%"></div>
               </div>
@@ -652,7 +668,7 @@ class TsugiApp {
             const pips = getWordMasteryPips(this.state.progress[w.id], w, this.state.settings.scriptMode);
             return `
               <button class="bench-chip" data-wid="${w.id}" title="Inspect ${w.kanji}">
-                <span class="bench-rank">#${w.rank}</span>
+                <span class="bench-rank">${escapeHtml(getWordBadgeInScope(w, curScope))}</span>
                 <span class="bench-jp jp-font">${w.kanji}</span>
                 <span class="bench-mean">${w.meaning.split('/')[0]}</span>
                 <span class="pip-row">
@@ -780,6 +796,7 @@ class TsugiApp {
           if (this.state.activeIds.length >= 12) this.state.activeIds.pop();
           this.state.activeIds.unshift(id);
           if (!this.state.progress[id]) this.state.progress[id] = createWordRecord(id);
+          this.syncCurrentPackBench();
           this.saveState();
           this.toast('Pinned into Active 12');
           this.openBrickSheet(brickChar);
@@ -1007,7 +1024,7 @@ class TsugiApp {
               ${diag.counts.rusty ? `<span class="hm-key" title="Rusty (due for refresh)"><i class="hm-dot is-rusty"></i>${diag.counts.rusty}</span>` : ''}
             </span>
           </div>
-          <div class="heatmap-grid" aria-label="Mastery mosaic">
+          <div class="heatmap-grid ${diag.heatmap.length > 500 ? 'is-dense' : ''}" aria-label="Mastery mosaic">
             ${diag.heatmap.map(c => `<button type="button" class="hm-cell is-${c.status}" data-hm-id="${c.id}" title="${escapeHtml(c.badge || `#${c.rank}`)} ${escapeHtml(c.kanji)} (${escapeHtml(c.meaning)}) · ${c.status}" aria-label="${escapeHtml(c.badge || `#${c.rank}`)} ${escapeHtml(c.kanji)}"></button>`).join('')}
           </div>
           <div class="axis-strip">
@@ -1287,7 +1304,7 @@ class TsugiApp {
             <div class="word-row">
               <div class="wr-main">
                 <div class="wr-head">
-                  <span class="wr-rank">#${w.rank}</span>
+                  <span class="wr-rank">${escapeHtml(getWordBadgeInScope(w, paneScope))}</span>
                   <strong class="jp-font">${w.kanji}</strong>
                   <span class="muted">${w.kana}</span>
                   ${isGrad ? '<span class="status-pill ok">Mastered</span>' : isAct ? '<span class="status-pill gold">Active 12</span>' : ''}
@@ -1352,6 +1369,7 @@ class TsugiApp {
               if (!this.state.progress[id]) this.state.progress[id] = createWordRecord(id);
               this.toast('Added to Active 12');
             }
+            this.syncCurrentPackBench();
             this.saveState();
             renderList();
           });
@@ -1545,7 +1563,13 @@ class TsugiApp {
             </div>
 
             <div class="stats-delta-box">
-              ${hasDelta ? `
+              ${paneScope !== 'all' ? (() => {
+                const paneCov = getFrequencyCoverage(this.state, this.dictionary, paneScope);
+                return `
+                  <span class="muted"><strong>${escapeHtml(paneMeta?.name || paneScope)}</strong> · ${paneCov.graduated}/${paneCov.total} mastered (${paneCov.pct}%)</span>
+                  <span class="muted">Frontier ${escapeHtml(paneCov.maxRankLabel)} · switch to All for multi-day Δ</span>
+                `;
+              })() : hasDelta ? `
                 <span class="muted"><strong>Δ vs ${base.day}</strong> (${history.length}d logged)</span>
                 <span class="stats-delta-vals">
                   <span>Grad ${fmtDelta(snap.graduated - baseGrad)}</span>
@@ -1734,7 +1758,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (57)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (58)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -2464,6 +2488,26 @@ class TsugiApp {
       if (pickRes.fellBack || !f2OnlySet.has(pickRes.word?.id)) { sweepPaneOk = false; break; }
     }
     assert('Focus Pulse Sweep pack-pane isolation', sweepPaneOk, 'Freq 2 Sweep excludes Freq 1');
+
+    // Check #58: Pack-local badge formatting & manual pin persistence in packBenches
+    const nekoB = testDict.find(w => w.kanji === '猫' && w.kana === 'ねこ');
+    const pinState = createDefaultState();
+    pinState.settings.activePacks = ['freq-1', 'jlpt-n5'];
+    pinState.settings.activePackScope = 'jlpt-n5';
+    refillActiveBucket(pinState, testDict, 'jlpt-n5');
+    const customPinWord = getWordsForPackScope(testDict, ['freq-1', 'jlpt-n5'], 'jlpt-n5')[40];
+    if (customPinWord && !pinState.activeIds.includes(customPinWord.id)) {
+      pinState.activeIds.pop();
+      pinState.activeIds.unshift(customPinWord.id);
+      pinState.packBenches['jlpt-n5'] = [...pinState.activeIds];
+    }
+    switchPackScope(pinState, testDict, 'freq-1');
+    switchPackScope(pinState, testDict, 'jlpt-n5');
+    const badgeAndPinOk =
+      getWordBadgeInScope(nekoB, 'freq-1') === '#7' &&
+      getWordBadgeInScope(nekoB, 'jlpt-n5').startsWith('N5 #') &&
+      customPinWord && pinState.activeIds.includes(customPinWord.id);
+    assert('Pack-local badges & manual pin persistence', badgeAndPinOk, `猫:${getWordBadgeInScope(nekoB, 'freq-1')}/${getWordBadgeInScope(nekoB, 'jlpt-n5')}`);
 
     const waterHits = findWordsByBrick('氵', testDict).length;
     const hanaHomos = findHomophones(testDict.find(w => w.kanji === '花'), testDict).length;

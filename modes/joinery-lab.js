@@ -20,6 +20,7 @@ function isVerbPos(pos) {
 export function mountJoineryLab(container, ctx) {
   let destroyed = false;
   const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
+  const fmtBadge = (w) => (ctx.formatWordBadge ? ctx.formatWordBadge(w) : (w ? `#${w.rank}` : ''));
 
   // Shared Lab submode persisted in settings: 'shift' | 'slicer'
   const getSubmode = () => (['shift', 'slicer', 'switchyard'].includes(ctx.state.settings.labSubmode) ? ctx.state.settings.labSubmode : 'shift');
@@ -521,7 +522,7 @@ export function mountJoineryLab(container, ctx) {
     return `
       <div class="stage-card fade-in">
         <div class="stage-head">
-          <span class="meta-tag gold">#${shiftVerb.rank} · ${posLabel}</span>
+          <span class="meta-tag gold">${escapeHtml(fmtBadge(shiftVerb))} · ${posLabel}</span>
           <button class="why-chip" id="lb-why">
             <span class="material-symbols-rounded">help</span>
             <span>Why?</span>

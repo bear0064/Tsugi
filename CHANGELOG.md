@@ -2,6 +2,19 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.3] - 2026-12-27
+
+### Fixed
+- **Multi-Pack Game Layout Spacing (`styles/theme.css`):** Styled `#mode-mount-host` as a vertical flex stack (`gap: 12px`) so Snap, Weaver, Pulse, and Lab preserve full spacing when 2+ dictionaries are active.
+- **Dynamic Multi-Pack Hero Bar (`engine/app.js`):** Set `.band-bar` grid columns dynamically to `bands.length` so 2- or 3-pack `All` views span full card width without dead space.
+- **Single-Pack Stats Footer (`engine/app.js`):** Replaced misleading global Day-0 `Δ` comparisons on single-pack Stats panes (`Freq 1`, `N5`, `Freq 2`) with clean pack-specific completion & frontier summaries while keeping multi-day `Δ` on the `All` pane.
+- **Manual Pin & Re-Practice Persistence (`engine/app.js`):** Added `syncCurrentPackBench()` so pinning/unpinning or re-practicing words persists cleanly in `packBenches` across pane switches.
+
+### Changed
+- **Pack-Local Number Badges Everywhere (`engine/app.js`, `modes/snap-run.js`, `modes/focus-pulse.js`, `modes/joinery-lab.js`):** Exposed `ctx.formatWordBadge()` so Bench cards, Dictionary rows, Session Receipts, graduation toasts, Snap & Run, Focus Pulse, and Engine Shift consistently display `N5 #...` / `#501+` badges for the active pane.
+- **Dense Footprint Mosaic Scaling (`styles/theme.css`, `engine/app.js`):** Added `.heatmap-grid.is-dense` (32 columns, `max-height: 220px` scrollable) when viewing 697–1,165 word panes so the Active 12 list stays immediately reachable.
+- **58-Point Automated Self-Test (`engine/app.js`):** Added check `#58` verifying pack-local badge formatting and `packBenches` pin persistence (`Run Self-Test (58)`), and bumped SW cache to `tsugi-jp-0.5.3`.
+
 ## [0.5.2] - 2026-12-27
 
 ### Fixed

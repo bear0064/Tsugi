@@ -19,6 +19,7 @@ function pickSamePosDistractors(word, dictionary, count = 3) {
 export function mountSnapRun(container, ctx) {
   let destroyed = false;
   const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
+  const fmtBadge = (w) => (ctx.formatWordBadge ? ctx.formatWordBadge(w) : (w ? `#${w.rank}` : ''));
   let circuitNum = 1;
   let beat = 1;
   let chargeQueue = [];
@@ -156,7 +157,7 @@ export function mountSnapRun(container, ctx) {
       ctx.state.totalCleared += 1;
       audio.chime(res.graduated ? 'levelup' : 'good');
       if (res.graduated) {
-        ctx.toast(`Graduated ${c.word.kanji} → unlocked #${res.unlockedWord?.rank || ''} ${res.unlockedWord?.kanji || ''}`);
+        ctx.toast(`Graduated ${c.word.kanji} → unlocked ${fmtBadge(res.unlockedWord)} ${res.unlockedWord?.kanji || ''}`);
       }
       ctx.saveState();
       ctx.maybeBackupNudge();
@@ -302,7 +303,7 @@ export function mountSnapRun(container, ctx) {
             <div class="rail-chip ${st}">
               <span class="rail-dot"></span>
               <span class="rail-word jp-font">${hideRailWord ? '???' : w.kanji}</span>
-              <span class="rail-rank">#${w.rank}</span>
+              <span class="rail-rank">${escapeHtml(fmtBadge(w))}</span>
             </div>
           `;
         }).join('')}
@@ -322,7 +323,7 @@ export function mountSnapRun(container, ctx) {
           <div class="repair-card fade-in">
             <div class="repair-top">
               <div>
-                <div class="repair-label">Join Repair · #${c.word.rank} · ${c.word.pos.replace('_', ' ')}</div>
+                <div class="repair-label">Join Repair · ${escapeHtml(fmtBadge(c.word))} · ${c.word.pos.replace('_', ' ')}</div>
                 <div class="repair-reading">
                   ${renderPitchHTML(c.word.kana, c.word.pitch)}
                   <span class="muted">(${wordToRomaji(c.word.kana)})</span>
@@ -388,7 +389,7 @@ export function mountSnapRun(container, ctx) {
         <div class="stage-card fade-in">
           <div class="stage-meta">
             <span class="meta-tag ${isOutput ? 'gold' : ''}">${isOutput ? 'Active Output (EN → JP)' : c.taskType === 'sound' ? 'Sound Decode' : 'Meaning Recall'}</span>
-            <span class="meta-tag">#${c.word.rank} · ${c.word.script}</span>
+            <span class="meta-tag">${escapeHtml(fmtBadge(c.word))} · ${c.word.script}</span>
           </div>
           ${isOutput ? `
             <button class="hero-word-btn" id="sr-peek-word" title="Tap to peek first mora hint">

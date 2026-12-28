@@ -3059,3 +3059,18 @@ html, body {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* === v0.5.3: Multi-Pack Layout & Dense Mosaic Polish === */
+#mode-mount-host {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+}
+.heatmap-grid.is-dense {
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+  max-height: 220px;
+  overflow-y: auto;
+  align-content: start;
+  padding-right: 2px;
+}

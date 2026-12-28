@@ -73,6 +73,7 @@ export function mountFocusPulse(container, ctx) {
   let streak = 0;
   let paused = false;
   const getPoolScope = () => (ctx.state.settings.pulsePoolScope === 'sweep' ? 'sweep' : 'bench');
+  const fmtBadge = (w) => (ctx.formatWordBadge ? ctx.formatWordBadge(w) : (w ? `#${w.rank}` : ''));
 
   const RADIUS = 82;
   const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -192,7 +193,7 @@ export function mountFocusPulse(container, ctx) {
       ctx.state.totalCleared += 1;
       audio.chime(res.graduated ? 'levelup' : 'good');
       if (res.graduated) {
-        ctx.toast(`Graduated ${card.word.kanji} → unlocked #${res.unlockedWord?.rank || ''} ${res.unlockedWord?.kanji || ''}`);
+        ctx.toast(`Graduated ${card.word.kanji} → unlocked ${fmtBadge(res.unlockedWord)} ${res.unlockedWord?.kanji || ''}`);
       }
       ctx.saveState();
       ctx.maybeBackupNudge();
@@ -283,7 +284,7 @@ export function mountFocusPulse(container, ctx) {
         <div class="repair-card fade-in">
           <div class="repair-top">
             <div>
-              <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · #${w.rank} · ${w.pos.replace('_', ' ')}</div>
+              <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · ${escapeHtml(fmtBadge(w))} · ${w.pos.replace('_', ' ')}</div>
               <div class="repair-reading">
                 ${renderPitchHTML(w.kana, w.pitch)}
                 <span class="muted">(${wordToRomaji(w.kana)})</span>
@@ -324,7 +325,7 @@ export function mountFocusPulse(container, ctx) {
           <div class="repair-card fade-in">
             <div class="repair-top">
               <div>
-                <div class="repair-label">Active Recall Check · #${w.rank}</div>
+                <div class="repair-label">Active Recall Check · ${escapeHtml(fmtBadge(w))}</div>
                 <div class="repair-reading">
                   ${renderPitchHTML(w.kana, w.pitch)}
                   <span class="muted">(${wordToRomaji(w.kana)})</span>
@@ -425,7 +426,7 @@ export function mountFocusPulse(container, ctx) {
           </button>
         </div>
         <div class="pulse-submeta">
-          <span>#${w.rank} · ${poolScope === 'sweep' ? 'Sweep' : 'Bench'} · Streak ${streak} · ${cleared} cleared</span>
+          <span>${escapeHtml(fmtBadge(w))} · ${poolScope === 'sweep' ? 'Sweep' : 'Bench'} · Streak ${streak} · ${cleared} cleared</span>
           ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek script</button>` : (hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
           ${card.earMode && !isRecall && !card.resolved ? ` · <button type="button" class="inline-link-btn" id="fp-try-recall">try Recall</button>` : ''}
         </div>
