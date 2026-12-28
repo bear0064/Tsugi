@@ -528,7 +528,7 @@ export function mountClauseWeaver(container, ctx) {
           ${puzzle.wordTiles.map(w => `
             <button type="button" class="board-word-btn ${usedWordIds.has(w.id) ? 'is-used' : ''}" data-wid="${w.id}" data-surf="${escapeHtml(w.kanji)}">
               <span class="bw-jp jp-font">${escapeHtml(w.kanji)}</span>
-              <span class="bw-kana">${escapeHtml(showGlosses ? w.meaning.split('/')[0] : (w.kana !== w.kanji ? w.kana : w.pos.replace('_', ' ')))}</span>
+              <span class="bw-kana">${escapeHtml(showGlosses ? (w.semantics?.gloss || w.meaning.split('/')[0]) : (w.kana !== w.kanji ? w.kana : w.pos.replace('_', ' ')))}</span>
             </button>
           `).join('')}
         </div>

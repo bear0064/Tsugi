@@ -4,6 +4,7 @@ import { audio } from './audio.js';
 import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
+import { normalizeLexiconSemantics, validateLexiconSemantics } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
@@ -84,7 +85,7 @@ class TsugiApp {
   }
 
   rebuildDictionary() {
-    this.dictionary = [...this.baseDictionary, ...(this.state.customWords || [])];
+    this.dictionary = normalizeLexiconSemantics([...this.baseDictionary, ...(this.state.customWords || [])]);
   }
 
   registerSW() {
@@ -2037,6 +2038,40 @@ class TsugiApp {
     const v21_def = createDefaultState();
     const v21_rt = store.importSyncCode(store.exportSyncCode({ ...v21_def, settings: { ...v21_def.settings, introDismissed: true } }));
     assert('First-run introDismissed state hydration', v21_def.settings.introDismissed === false && v21_rt.settings.introDismissed === true, 'Default false → persists true');
+
+    // Check #41: Homophone-safe semantics & invariant contract (花 vs 鼻, 日本, おかね, じかん)
+    const hanaFlower = this.dictionary.find(w => w.kanji === '花');
+    const hanaNose = this.dictionary.find(w => w.kanji === '鼻');
+    const nihonW = this.dictionary.find(w => w.kanji === '日本');
+    const okaneW = this.dictionary.find(w => w.kanji === 'お金');
+    const jikanW = this.dictionary.find(w => w.kanji === '時間');
+    const semContractOk =
+      hanaFlower?.semantics?.domain === 'tangible' &&
+      hanaNose?.semantics?.domain === 'body' &&
+      nihonW?.semantics?.article === 'proper' && nihonW?.semantics?.canBeDest === true &&
+      okaneW?.semantics?.canBuy === false && okaneW?.semantics?.canUse === true &&
+      jikanW?.semantics?.canBuy === false && jikanW?.semantics?.canHold === false && jikanW?.semantics?.canUse === false;
+    assert('Homophone-safe semantics & invariants', semContractOk, '花:tangible · 鼻:body · 日本:proper');
+
+    // Check #42: Full lexicon semantics validation (0 schema or gloss defects across all entries)
+    const lexVal = validateLexiconSemantics(this.dictionary);
+    assert('Lexicon semantics validator (all entries)', lexVal.ok && lexVal.count >= 500, lexVal.ok ? `${lexVal.count}/500 clean` : lexVal.issues[0]);
+
+    // Check #43: 120x Clause Weaver semantic coherence fuzz test across all 500 words
+    let fuzzOk = true;
+    let fuzzFailMsg = '';
+    const badPromptRe = /(?:\s\/\s|\((?:things|my|weather|to touch|weight|polite|intrans\.)\)|\bthe Japan\b|\b(?:a|an) (?:glasses|clothes|shoes|chopsticks|vegetables|earphones|water|coffee|bread|ramen|rice|money|time|Japanese|English)\b|\b(?:buy|hold) (?:time|money|word|name|Japanese|English|sun|moon|train|airplane)\b|\buse (?:time|name|word|Japanese|English)\b|\bThis is (?:time|money|name|word)\b|\bat the train(?!\s+station)\b)/i;
+    for (let i = 0; i < 120; i++) {
+      const start = (i * 11) % Math.max(1, this.dictionary.length - 12);
+      const bench = this.dictionary.slice(start, start + 12);
+      const puz = buildWeaverPuzzle(bench, this.dictionary);
+      if (!puz?.english || badPromptRe.test(puz.english)) {
+        fuzzOk = false;
+        fuzzFailMsg = puz?.english || 'empty';
+        break;
+      }
+    }
+    assert('Clause Weaver 120x semantic fuzz check', fuzzOk, fuzzOk ? '120/120 coherent' : `Leak: ${fuzzFailMsg}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

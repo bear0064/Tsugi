@@ -1,31 +1,48 @@
+# Changelog
+
+All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
+
+## [0.3.3] - 2026-12-27
+
+### Added
+- **Expandable Semantics Engine (`engine/semantics.js`):** Schema v2 (`SEMANTICS_SCHEMA_VERSION = 2`) with homophone-safe `kanji|kana` overrides, plural/mass/proper/location/subject English formatters, `adjClass` × `domain` compatibility matrix (`isAdjCompatibleWithNoun()`), hard invariant guards, and runtime normalization for future 500–1,000 word packs and custom words.
+- **Lexicon CLI Validator & Fuzz Harness (`scripts/validate-lexicon.mjs`):** Zero-dependency Node script that validates/migrates any frequency JSON (`--write`) and runs a 500-iteration Clause Weaver & Snap & Run semantic coherence fuzz check.
+- **43-Point Automated Self-Test (`engine/app.js`):** Added checks `#41–#43` verifying homophone isolation (`花` vs `鼻`), full 500-word schema validation, and a 120-iteration Clause Weaver fuzz check.
+
+### Changed
+- **Complete `data/freq-500.json` Metadata Audit:** Rebuilt all 500 entries cleanly from canonical tags with Schema v2 `semantics` metadata, fixing homophone collisions (`花`/`鼻`, `箸`/`橋`), plural/mass articles (`眼鏡`, `服`, `靴`, `箸`, `野菜`, `ラーメン`, `ケーキ`, `ネット`), non-buyable/non-room items (`太陽`, `月`, `電車`, `飛行機`, `メール`, `レシート`), and explicit `adjClass` labels on all 59 adjectives.
+- **Zero-Fallback Clause Weaver Gating (`engine/grammar.js`, `modes/clause-weaver.js`):** Replaced all unfiltered object fallbacks and raw `.meaning` string leaks across every template, fixed the `existObj` breakdown/opener mismatch, removed `でんしゃ` from read arenas, restored `日本` as a proper-noun destination (`"to Japan"`), and enforced `adjClass` compatibility on all `i_adj` clauses.
+- **Runtime Normalization & Offline Cache (`engine/app.js`, `sw.js`):** Normalized base + custom dictionaries in `rebuildDictionary()` and added `./engine/semantics.js` to `CORE_ASSETS` under `tsugi-jp-0.3.3`.
+
 ## [0.3.2] - 2026-12-27
 
 ### Added
-- **Lexicon `semantics` Metadata (`data/freq-500.json`):** Generated per-entry `domain`, `article`, `gloss`, `canBuy`, `canUse`, `canHold`, `canExistInPlace`, and `canBeArena` metadata with targeted overrides for `おかね`, `じかん`, `ことば`, `なまえ`, `にほんご`, `にほん`, and `でんしゃ`.
-
-### Changed
-- **Zero-Fallback Gate Reads (`engine/grammar.js`):** Wired `isBuyableObject()`, `isUsableObject()`, `isHoldableObject()`, `isExistableInRoom()`, `isArenaPlace()`, and `formatEnNounPhrase()` to read `w.semantics` directly.
+- **Initial Lexicon `semantics` Metadata (`data/freq-500.json`, `engine/grammar.js`):** Embedded per-entry `semantics` flags and initial overrides for `おかね`, `じかん`, `ことば`, `なまえ`, `にほんご`, `にほん`, and `でんしゃ`.
 
 ## [0.3.1] - 2026-12-27
 
 ### Fixed
-- **Proper-Noun & Definite Article Guard (`engine/grammar.js`, `data/freq-500.json`):** Added `proper_noun` / `NO_THE_KANA` handling so `日本` renders as "Japan" instead of "the Japan."
-- **Mass-Noun Buyability & Predicate Glosses:** Removed `tangible` from uncountable mass/abstract nouns (`おかね`, `じかん`, `にほんご`, `ことば`, `なまえ`), tightened `買う` pairing, and added `cleanAdjGloss()` to strip parentheticals like `(things)`.
+- **Proper-Noun & Predicate Gloss Guards (`engine/grammar.js`, `data/freq-500.json`):** Added initial `proper_noun` handling for `日本` and parenthetical stripping for adjective glosses.
 
 ## [0.3.0] - 2026-12-27
 
 ### Changed
-- **Lexicon Semantic Re-Tagging (`data/freq-500.json`):** Re-tagged 214 nouns with capability/category tags (`tangible`, `mass`, `abstract`, `pronoun`, `number`, `body`, `color`, `event`) so future 1,000-word additions follow the same schema without per-word code branches.
-- **Zero-Fallback Clause Weaver Gating (`engine/grammar.js`):** Enforced strict `isBuyableObject()` and `isExistableInRoom()` eligibility on `買う` and `ある` templates, stripping parentheticals and articles via `formatEnNounPhrase()`.
+- **Initial Lexicon Semantic Re-Tagging (`data/freq-500.json`, `engine/grammar.js`):** Split generic noun `object` tags into semantic role buckets (`tangible`, `mass`, `abstract`, `pronoun`, `number`, `body`, `color`, `event`).
 
 ## [0.2.5] - 2026-12-27
 
 ### Fixed
-- **Semantic Role Gating & Article Formatting (`engine/grammar.js`):** Added mass/uncountable noun detection (`formatEnNounPhrase`), excluded abstract/time/language nouns from `ある` existence starters, and gated `買う` object pairing (`isBuyableObject`) to prevent prompts like "This is a money" or "I buy a Japanese language."
+- **Initial Article & Clause Formatting Pass (`engine/grammar.js`):** Added initial uncountable noun article suppression and `買う`/`ある` checks.
 
-# Changelog
+## [0.2.4] - 2026-12-27
 
-All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
+### Fixed
+- **Focus Pulse Transition Pacing (`modes/focus-pulse.js`):** Extended post-answer reveal pause (1,250ms Ear / 800ms visual) with clean timer cancellation.
+
+## [0.2.3] - 2026-12-27
+
+### Fixed
+- **Bench Rotation & Telemetry Guards (`engine/fsrs.js`):** Prevented axis-balance zero-collapse during full bench rotation, clamped legacy `avgMs`, and protected same-day daily snapshots.
 
 ## [0.2.2] - 2026-12-27
 

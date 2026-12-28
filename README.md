@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.3.2` (Lexicon Semantics Metadata & Zero-Fallback Gating)
+> **Status:** `v0.3.3` (Schema v2 Semantics Engine, Zero-Fallback Clause Weaver & Expandable Lexicon Validator)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
