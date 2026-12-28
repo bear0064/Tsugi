@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.5.4` (Modular Dictionary Packs & Clean Read-Only Dictionary Browser)
+> **Status:** `v0.5.5` (Clause Weaver activeTokens Hotfix & Modular Dictionary Packs)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 

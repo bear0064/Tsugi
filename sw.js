@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tsugi-jp-0.5.4';
+const CACHE_NAME = 'tsugi-jp-0.5.5';
 const CORE_ASSETS = [
   './',
   './index.html',

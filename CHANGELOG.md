@@ -2,6 +2,11 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.5] - 2026-12-27
+
+### Fixed
+- **Clause Weaver Solved-Banner `ReferenceError` (`modes/clause-weaver.js`):** Defined `activeTokens` in `render()` before the solved-clause token loop so completing a clause no longer throws `Uncaught ReferenceError: activeTokens is not defined` or locks tiles in place.
+
 ## [0.5.4] - 2026-12-27
 
 ### Removed

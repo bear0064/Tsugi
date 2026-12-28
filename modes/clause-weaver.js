@@ -409,6 +409,7 @@ export function mountClauseWeaver(container, ctx) {
     const isUnspaced = !!ctx.state.settings.unspacedReading;
     const usedWordIds = new Set(placed.filter(p => p.wordId).map(p => p.wordId));
     const activeCars = (isPolite && puzzle.politeCars) ? puzzle.politeCars : (puzzle.cars || []);
+    const activeTokens = isPolite ? (puzzle.politeTokens || puzzle.tokens) : puzzle.tokens;
     const activeSentence = (isPolite && puzzle.politeJp) ? puzzle.politeJp : puzzle.fullJp;
     const displaySentence = isUnspaced ? activeSentence.replace(/\s+/g, '') : activeSentence;
 
