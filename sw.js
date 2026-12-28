@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tsugi-jp-0.5.6';
+const CACHE_NAME = 'tsugi-jp-0.5.8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const CORE_ASSETS = [
   './assets/icon.svg',
   './assets/icon-192.png',
   './assets/icon-512.png',
+  './assets/logo-lockup.png',
+  './assets/mark-transparent.png',
   './data/packs.json',
   './data/freq-500.json',
   './data/jlpt-n5.json',

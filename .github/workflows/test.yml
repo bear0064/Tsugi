@@ -1,0 +1,41 @@
+name: Tsugi CI Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  unit-and-e2e:
+    name: Unit (Node) + Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run zero-dependency Node unit & real-backup regression tests
+        run: npm run test:unit
+
+      - name: Install Playwright & Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright headless Chromium click-through E2E suite
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

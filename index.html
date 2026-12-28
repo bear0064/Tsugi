@@ -9,6 +9,7 @@
   <title>Tsugi · 継ぎ — Japanese Joinery Lab</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="apple-touch-icon" href="./assets/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,10 +17,21 @@
   <link rel="stylesheet" href="./styles/theme.css" />
 </head>
 <body>
+  <!-- Lightweight Editorial Boot Splash (tracks live initialization & 4-point boot probe) -->
+  <div class="boot-splash" id="boot-splash" role="status" aria-live="polite" aria-label="Starting Tsugi">
+    <div class="boot-splash-inner">
+      <img class="boot-lockup" src="./assets/logo-lockup.png" alt="Tsugi — White marble kintsugi kyusu" width="184" height="184" />
+      <div class="boot-progress" aria-hidden="true">
+        <div class="boot-progress-fill" id="boot-bar-fill"></div>
+      </div>
+      <div class="boot-status" id="boot-status">Initializing Tsugi…</div>
+    </div>
+  </div>
+
   <div class="app-shell">
     <header class="top-bar">
       <div class="brand-wrap">
-        <img class="brand-icon" src="./assets/icon.svg" alt="Tsugi emblem" />
+        <img class="brand-icon" src="./assets/icon-192.png" alt="Tsugi emblem" />
         <div>
           <div class="brand-title">
             <span>Tsugi</span>
@@ -27,7 +39,7 @@
           </div>
           <div class="brand-sub">
             <span>Kanji · Reading · Structure</span>
-            <span class="version-pill" id="version-badge">v0.5.6</span>
+            <span class="version-pill" id="version-badge">v0.5.8</span>
           </div>
         </div>
       </div>
@@ -121,6 +133,8 @@
 
   <script>
     window.addEventListener('error', function (ev) {
+      var splash = document.getElementById('boot-splash');
+      if (splash) splash.remove();
       var st = document.getElementById('app-stage');
       if (st && !st.children.length) {
         st.innerHTML = '<div class="stage-card"><strong>Boot Error</strong><p>' + (ev.message || 'Module failed to load') + '</p><p class="muted">' + (ev.filename ? ev.filename.split('/').pop() + ':' + ev.lineno : '') + '</p></div>';
