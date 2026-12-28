@@ -1,14 +1,48 @@
 {
-  "schemaVersion": 1,
-  "strategy": "single-canonical-ladder",
-  "description": "Ordered lexicon packs merged into one shared Active 12 ladder via mergeLexiconPacks(). Future packs (e.g. core-1000, jlpt-n5-bridge) append cleanly without isolated SRS queues or ID collisions.",
+  "schemaVersion": 2,
+  "strategy": "canonical-memory-pack-panes",
+  "description": "Dictionary Packs linked by homophone-safe kanji|kana to one shared FSRS memory record while preserving pack-local numbering and dedicated panes.",
   "packs": [
     {
-      "id": "core-500",
-      "name": "Core Frequency #1–500",
+      "id": "freq-1",
+      "name": "Frequency List 1",
+      "shortName": "Freq 1",
+      "subtitle": "#1–500 Core Everyday Japanese",
+      "prefix": "#",
       "path": "./data/freq-500.json",
+      "defaultEnabled": true,
       "enabled": true,
-      "rankOffset": 0,
+      "bandOffset": 0,
+      "tags": [
+        "core",
+        "frequency"
+      ]
+    },
+    {
+      "id": "jlpt-n5",
+      "name": "JLPT N5 Core",
+      "shortName": "N5",
+      "subtitle": "N5 #1–697 Curated Modern N5",
+      "prefix": "N5 #",
+      "path": "./data/jlpt-n5.json",
+      "defaultEnabled": false,
+      "enabled": true,
+      "bandOffset": 0,
+      "tags": [
+        "jlpt",
+        "n5"
+      ]
+    },
+    {
+      "id": "freq-2",
+      "name": "Frequency List 2",
+      "shortName": "Freq 2",
+      "subtitle": "#501–1,000 Modern Everyday",
+      "prefix": "#",
+      "path": "./data/freq-2.json",
+      "defaultEnabled": false,
+      "enabled": true,
+      "bandOffset": 5,
       "tags": [
         "core",
         "frequency"

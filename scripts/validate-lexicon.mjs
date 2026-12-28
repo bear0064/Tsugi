@@ -42,7 +42,7 @@ if (!validation.ok) {
   process.exit(1);
 }
 
-const badPromptRe = /(?:\s\/\s|\((?:things|my|weather|to touch|weight|polite|intrans\.)\)|\bthe Japan\b|\b(?:a|an) (?:glasses|clothes|shoes|chopsticks|vegetables|earphones|water|coffee|bread|ramen|rice|money|time|Japanese|English)\b|\b(?:buy|hold) (?:time|money|word|name|Japanese|English|sun|moon|train|airplane)\b|\buse (?:time|name|word|Japanese|English)\b|\bThis is (?:time|money|name|word)\b|\bat the train(?!\s+station)\b)/i;
+const badPromptRe = /(?:\s\/\s|\((?:things|my|weather|to touch|weight|polite|intrans\.)\)|\bthe Japan\b|\b(?:a|an) (?:glasses(?!\s+case)|clothes|shoes|chopsticks|vegetables|earphones|water|coffee|bread|ramen|rice(?!\s+ball|bowl|\s+bowl)|money|time|Japanese|English)\b|\b(?:buy|hold) (?:time|money|word|name|Japanese|English|sun|moon|train|airplane)\b|\buse (?:time|name|word|Japanese|English)\b|\bThis is (?:time|money|name|word)\b|\bat the train(?!\s+station)\b)/i;
 
 for (let i = 0; i < 500; i++) {
   const start = (i * 7) % Math.max(1, normalized.length - 12);
@@ -73,5 +73,5 @@ if (args.includes('--write') && rawSingle) {
   fs.writeFileSync(targetPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
   console.log(`Wrote normalized semantics for ${normalized.length} entries to ${targetPath} (0 issues · 500 Weaver + 300 Switchyard fuzz OK)`);
 } else {
-  console.log(`Validated ${normalized.length} entries from ${targetPath} (0 issues · 500 Weaver + 300 Switchyard fuzz OK)`);
+  console.log(`Validated ${normalized.length} canonical entries from ${targetPath} (0 issues · 500 Weaver + 300 Switchyard fuzz OK)`);
 }

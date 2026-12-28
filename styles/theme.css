@@ -2989,3 +2989,73 @@ html, body {
   font-size: 1.05rem;
   font-weight: 720;
 }
+
+/* === v0.5.0: Dictionary Packs, Pane Switcher & Settings Multi-Select === */
+.pack-pane-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.pack-pane-pill {
+  border: 1px solid var(--border);
+  background: var(--surf2);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 720;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.pack-pane-pill.is-active {
+  background: color-mix(in srgb, var(--pri) 20%, var(--surf2));
+  color: var(--pri);
+  border-color: color-mix(in srgb, var(--pri) 58%, transparent);
+}
+.pack-pane-pill:active {
+  transform: scale(0.96);
+}
+
+.pack-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+.pack-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.pack-check-row.is-on {
+  border-color: color-mix(in srgb, var(--pri) 50%, transparent);
+  background: color-mix(in srgb, var(--pri) 8%, var(--surf2));
+}
+.pack-check-row input[type="checkbox"] {
+  margin-top: 3px;
+  accent-color: var(--pri);
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.pack-check-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.pack-check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

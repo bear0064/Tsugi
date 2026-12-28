@@ -69,6 +69,7 @@ export function createDefaultState() {
     schemaVersion: 1,
     appVersion: APP_VERSION,
     activeIds: [],
+    packBenches: {},
     progress: {},
     solvedLessons: {},
     grammarPatterns: {},
@@ -101,7 +102,9 @@ export function createDefaultState() {
       hapticsEnabled: true,
       speechRate: 1.0,
       pulseSeconds: 9,
-      introDismissed: false
+      introDismissed: false,
+      activePacks: ['freq-1'],
+      activePackScope: 'all'
     },
     updatedAt: Date.now()
   };
@@ -128,8 +131,15 @@ function hydrate(raw) {
   return {
     ...def,
     ...raw,
-    settings: { ...def.settings, ...(raw.settings || {}) },
+    settings: {
+      ...def.settings,
+      ...(raw.settings || {}),
+      activePacks: Array.isArray(raw.settings?.activePacks) && raw.settings.activePacks.length
+        ? [...new Set(raw.settings.activePacks)]
+        : ['freq-1']
+    },
     activeIds: Array.isArray(raw.activeIds) ? raw.activeIds : [],
+    packBenches: raw.packBenches && typeof raw.packBenches === 'object' ? raw.packBenches : {},
     progress: raw.progress && typeof raw.progress === 'object' ? raw.progress : {},
     solvedLessons: raw.solvedLessons && typeof raw.solvedLessons === 'object' ? raw.solvedLessons : {},
     grammarPatterns: raw.grammarPatterns && typeof raw.grammarPatterns === 'object' ? raw.grammarPatterns : {},

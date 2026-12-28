@@ -431,52 +431,177 @@ export function validateLexiconSemantics(words) {
 }
 
 /**
- * Merges one or more lexicon packs plus user custom words into a single canonical
- * dictionary with strict ID deduplication, sequential rank fallback, pack tagging,
- * and automatic Schema v2 semantic normalization.
+ * Merges one or more Dictionary Packs plus user custom words into a single canonical
+ * dictionary with homophone-safe `kanji|kana` cross-pack linking:
+ *  - Overlapping words (e.g. 猫|ねこ in Freq 1 and JLPT N5) share ONE canonical FSRS record ID
+ *    while preserving separate pack-local numbers (`#7` vs `N5 #12`) in `packMemberships`.
+ *  - True homophones (花|はな vs 鼻|はな) stay distinct because the key includes both kanji & kana.
  */
 export function mergeLexiconPacks(packs = [], customWords = [], overrides = DEFAULT_SEMANTIC_OVERRIDES) {
   const merged = [];
   const seenIds = new Set();
+  const byLexemeKey = new Map();
   const duplicateIds = [];
+  const packMetaMap = {};
+  let linkedOverlaps = 0;
   let maxRank = 0;
 
   for (const pack of (packs || [])) {
     if (!pack || !Array.isArray(pack.words)) continue;
-    const packId = pack.id || 'core';
+    const packId = pack.id || 'freq-1';
     const rankOffset = Number.isFinite(pack.rankOffset) ? pack.rankOffset : 0;
+    const bandOffset = Number.isFinite(pack.bandOffset) ? pack.bandOffset : 0;
+    const prefix = typeof pack.prefix === 'string' ? pack.prefix : '#';
     const packTags = Array.isArray(pack.tags) ? pack.tags : [];
+    packMetaMap[packId] = {
+      id: packId,
+      name: pack.name || packId,
+      shortName: pack.shortName || pack.name || packId,
+      subtitle: pack.subtitle || '',
+      prefix,
+      bandOffset,
+      total: pack.words.length
+    };
 
+    let localSeq = 0;
     for (const rawWord of pack.words) {
       if (!rawWord || !rawWord.id) continue;
+      localSeq += 1;
+      const localRank = Number.isFinite(rawWord.rank) ? rawWord.rank + rankOffset : localSeq;
+      const localBand = Number.isFinite(rawWord.band) ? rawWord.band : (bandOffset + Math.ceil(localSeq / Math.max(1, Math.ceil(pack.words.length / 5))));
+      const lexKey = `${rawWord.kanji || rawWord.kana}|${rawWord.kana || ''}`;
+
+      // Exact ID duplicate within or across packs
       if (seenIds.has(rawWord.id)) {
         duplicateIds.push(rawWord.id);
         continue;
       }
+
+      // Cross-pack canonical lexeme link (same kanji|kana in another pack -> share ONE FSRS record)
+      const existing = byLexemeKey.get(lexKey);
+      if (existing && !existing.packMemberships[packId]) {
+        existing.packMemberships[packId] = {
+          id: rawWord.id,
+          rank: localRank,
+          band: localBand,
+          prefix
+        };
+        if (!existing.packs.includes(packId)) existing.packs.push(packId);
+        if (packTags.length) {
+          existing.packTags = [...new Set([...(existing.packTags || []), ...packTags])];
+        }
+        linkedOverlaps += 1;
+        continue;
+      }
+
       seenIds.add(rawWord.id);
-      const rank = Number.isFinite(rawWord.rank) ? rawWord.rank + rankOffset : maxRank + 1;
-      if (rank > maxRank) maxRank = rank;
-      merged.push({
+      if (localRank > maxRank) maxRank = localRank;
+      const entry = {
         ...rawWord,
-        rank,
+        rank: localRank,
+        band: localBand,
         pack: rawWord.pack || packId,
+        packs: [packId],
+        packMemberships: {
+          [packId]: {
+            id: rawWord.id,
+            rank: localRank,
+            band: localBand,
+            prefix
+          }
+        },
         packTags: rawWord.packTags || packTags
-      });
+      };
+      byLexemeKey.set(lexKey, entry);
+      merged.push(entry);
     }
   }
 
+  let customIdx = 0;
   for (const cw of (customWords || [])) {
     if (!cw || !cw.id || seenIds.has(cw.id)) continue;
+    customIdx += 1;
     seenIds.add(cw.id);
     const rank = Number.isFinite(cw.rank) ? cw.rank : maxRank + 1;
     if (rank > maxRank) maxRank = rank;
     merged.push({
       ...cw,
       rank,
-      pack: cw.pack || 'custom'
+      custom: true,
+      pack: cw.pack || 'custom',
+      packs: ['custom'],
+      packMemberships: {
+        custom: { id: cw.id, rank: customIdx, band: 0, prefix: 'C#' }
+      }
     });
   }
 
   const normalized = normalizeLexiconSemantics(merged, overrides);
-  return { words: normalized, duplicateIds, packCount: (packs || []).length };
+  return {
+    words: normalized,
+    duplicateIds,
+    linkedOverlaps,
+    packCount: (packs || []).length,
+    packMetaMap
+  };
+}
+
+export function wordBelongsToPack(word, packId) {
+  if (!word) return false;
+  if (!packId || packId === 'all') return true;
+  if (packId === 'custom') return Boolean(word.custom || word.pack === 'custom');
+  if (Array.isArray(word.packs)) return word.packs.includes(packId);
+  return word.pack === packId;
+}
+
+export function getWordRankInScope(word, scopePackId = 'all') {
+  if (!word) return 9999;
+  if (scopePackId && scopePackId !== 'all' && word.packMemberships?.[scopePackId]) {
+    return word.packMemberships[scopePackId].rank;
+  }
+  return Number.isFinite(word.rank) ? word.rank : 9999;
+}
+
+export function getWordBandInScope(word, scopePackId = 'all') {
+  if (!word) return 1;
+  if (scopePackId && scopePackId !== 'all' && word.packMemberships?.[scopePackId]) {
+    return word.packMemberships[scopePackId].band;
+  }
+  return Number.isFinite(word.band) ? word.band : 1;
+}
+
+export function getWordBadgeInScope(word, scopePackId = 'all') {
+  if (!word) return '';
+  if (scopePackId && scopePackId !== 'all' && word.packMemberships?.[scopePackId]) {
+    const m = word.packMemberships[scopePackId];
+    return `${m.prefix ?? '#'}${m.rank}`;
+  }
+  const primary = word.pack && word.packMemberships?.[word.pack];
+  if (primary) return `${primary.prefix ?? '#'}${primary.rank}`;
+  return `#${word.rank}`;
+}
+
+export function getWordAllPackBadges(word) {
+  if (!word) return [];
+  const mem = word.packMemberships;
+  if (!mem || typeof mem !== 'object') return [`#${word.rank}`];
+  return Object.entries(mem).map(([, m]) => `${m.prefix ?? '#'}${m.rank}`);
+}
+
+export function getWordsForPackScope(dictionary, activePacks = null, scopePackId = 'all') {
+  if (!Array.isArray(dictionary)) return [];
+  const enabledSet = Array.isArray(activePacks) && activePacks.length ? new Set(activePacks) : null;
+  let list;
+  if (scopePackId && scopePackId !== 'all') {
+    list = dictionary.filter(w => wordBelongsToPack(w, scopePackId));
+  } else if (enabledSet) {
+    list = dictionary.filter(w => {
+      if (w.custom || w.pack === 'custom') return true;
+      if (Array.isArray(w.packs)) return w.packs.some(pid => enabledSet.has(pid));
+      return enabledSet.has(w.pack || 'freq-1');
+    });
+  } else {
+    list = [...dictionary];
+  }
+  return [...list].sort((a, b) => getWordRankInScope(a, scopePackId) - getWordRankInScope(b, scopePackId));
 }

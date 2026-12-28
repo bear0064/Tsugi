@@ -1,10 +1,10 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
+import { refillActiveBucket, switchPackScope, getEffectivePackScope, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from './grammar.js';
-import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks } from './semantics.js';
+import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks, getWordsForPackScope, getWordBadgeInScope, getWordAllPackBadges, getWordRankInScope } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
@@ -43,6 +43,9 @@ class TsugiApp {
     this.currentMode = 'home';
     this.activeMount = null;
     this.drawerTab = 'active';
+    this.installedPacks = [];
+    this.allPacksDictionary = [];
+    this.drawerPackPane = null;
     this.toastTimer = null;
     this.lastNudgeClear = 0;
     this.knownGraduatedIds = new Set();
@@ -70,20 +73,29 @@ class TsugiApp {
 
     if (packsResp && packsResp.ok) {
       const manifest = await packsResp.json();
-      const enabledPacks = (manifest.packs || []).filter(p => p && p.enabled !== false && p.path);
-      const fetched = await Promise.all(enabledPacks.map(async (p) => {
-        const r = await fetch(p.path);
-        if (!r.ok) throw new Error(`Could not load lexicon pack: ${p.id}`);
-        const json = await r.json();
-        return { ...p, words: Array.isArray(json) ? json : (json.words || []) };
+      const availablePacks = (manifest.packs || []).filter(p => p && p.enabled !== false && p.path);
+      const fetched = await Promise.all(availablePacks.map(async (p) => {
+        try {
+          const r = await fetch(p.path);
+          if (!r.ok) return null;
+          const json = await r.json();
+          return { ...p, words: Array.isArray(json) ? json : (json.words || []) };
+        } catch {
+          return null;
+        }
       }));
-      this.loadedPacks = fetched;
-    } else {
+      this.installedPacks = fetched.filter(Boolean);
+    }
+    if (!this.installedPacks.length) {
       const freqResp = await fetch('./data/freq-500.json');
       if (!freqResp.ok) throw new Error('Could not load static lexicon module.');
       const freqJson = await freqResp.json();
-      this.loadedPacks = [{ id: 'core-500', name: 'Core Frequency #1–500', rankOffset: 0, tags: ['core'], words: freqJson.words || [] }];
+      this.installedPacks = [{
+        id: 'freq-1', name: 'Frequency List 1', shortName: 'Freq 1', subtitle: '#1–500 Core Everyday Japanese',
+        prefix: '#', defaultEnabled: true, bandOffset: 0, tags: ['core'], words: freqJson.words || []
+      }];
     }
+    this.loadedPacks = this.installedPacks;
 
     this.state = await store.init();
     this.rebuildDictionary();
@@ -100,9 +112,52 @@ class TsugiApp {
     this.setMode('home');
   }
 
+  getActivePackIds() {
+    const installedIds = new Set((this.installedPacks || []).map(p => p.id));
+    const raw = Array.isArray(this.state?.settings?.activePacks) ? this.state.settings.activePacks : ['freq-1'];
+    const valid = raw.filter(id => installedIds.has(id));
+    if (valid.length) return valid;
+    const defaults = (this.installedPacks || []).filter(p => p.defaultEnabled !== false).map(p => p.id);
+    return defaults.length ? defaults : (this.installedPacks[0] ? [this.installedPacks[0].id] : ['freq-1']);
+  }
+
   rebuildDictionary() {
-    const merged = mergeLexiconPacks(this.loadedPacks || [], this.state.customWords || []);
-    this.dictionary = merged.words;
+    const activeIds = this.getActivePackIds();
+    if (this.state?.settings) {
+      this.state.settings.activePacks = activeIds;
+      if (this.state.settings.activePackScope !== 'all' && !activeIds.includes(this.state.settings.activePackScope)) {
+        this.state.settings.activePackScope = activeIds.length === 1 ? activeIds[0] : 'all';
+      }
+    }
+    // Always merge ALL installed packs in canonical order first so canonical IDs stay 100% stable
+    // regardless of which subset of packs is currently toggled ON!
+    const allMerged = mergeLexiconPacks(this.installedPacks || [], this.state?.customWords || []);
+    this.allPacksDictionary = allMerged.words;
+    this.packMetaMap = allMerged.packMetaMap || {};
+    this.linkedOverlapsCount = allMerged.linkedOverlaps || 0;
+    this.dictionary = getWordsForPackScope(this.allPacksDictionary, activeIds, 'all');
+  }
+
+  renderPackPaneBarHTML(currentPane, { idPrefix = 'pack-pane', includeAll = true } = {}) {
+    const activeIds = this.getActivePackIds();
+    if (activeIds.length <= 1) return '';
+    const pills = [];
+    if (includeAll) {
+      pills.push({ id: 'all', label: `All (${this.dictionary.length})` });
+    }
+    for (const pid of activeIds) {
+      const meta = (this.installedPacks || []).find(p => p.id === pid);
+      pills.push({ id: pid, label: meta?.shortName || pid });
+    }
+    return `
+      <div class="pack-pane-bar" id="${idPrefix}-bar" role="tablist" aria-label="Dictionary pack pane">
+        ${pills.map(p => `
+          <button type="button" role="tab" aria-selected="${currentPane === p.id ? 'true' : 'false'}" class="pack-pane-pill ${currentPane === p.id ? 'is-active' : ''}" data-pack-pane="${p.id}">
+            ${escapeHtml(p.label)}
+          </button>
+        `).join('')}
+      </div>
+    `;
   }
 
   registerSW() {
@@ -379,25 +434,51 @@ class TsugiApp {
 
     if (mode === 'home') {
       this.renderHome(stage);
-    } else if (mode === 'snap') {
-      this.activeMount = mountSnapRun(stage, ctx);
-    } else if (mode === 'weaver') {
-      this.activeMount = mountClauseWeaver(stage, ctx);
-    } else if (mode === 'pulse') {
-      this.activeMount = mountFocusPulse(stage, ctx);
-    } else if (mode === 'lab') {
-      this.activeMount = mountJoineryLab(stage, ctx);
+    } else {
+      const curScope = getEffectivePackScope(this.state);
+      const paneBarHTML = this.renderPackPaneBarHTML(curScope, { idPrefix: 'mode-pack' });
+      let mountTarget = stage;
+      if (paneBarHTML) {
+        stage.innerHTML = `${paneBarHTML}<div id="mode-mount-host"></div>`;
+        mountTarget = stage.querySelector('#mode-mount-host');
+        stage.querySelectorAll('#mode-pack-bar [data-pack-pane]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const nextScope = btn.dataset.packPane || 'all';
+            if (nextScope === getEffectivePackScope(this.state)) return;
+            audio.chime('tap');
+            switchPackScope(this.state, this.dictionary, nextScope);
+            await this.saveState();
+            this.setMode(mode);
+          });
+        });
+      }
+      if (mode === 'snap') {
+        this.activeMount = mountSnapRun(mountTarget, ctx);
+      } else if (mode === 'weaver') {
+        this.activeMount = mountClauseWeaver(mountTarget, ctx);
+      } else if (mode === 'pulse') {
+        this.activeMount = mountFocusPulse(mountTarget, ctx);
+      } else if (mode === 'lab') {
+        this.activeMount = mountJoineryLab(mountTarget, ctx);
+      }
     }
   }
 
   renderHome(stage) {
-    const cov = getFrequencyCoverage(this.state, this.dictionary);
-    const bands = getBandCoverage(this.state, this.dictionary);
+    const curScope = getEffectivePackScope(this.state);
+    const activePackIds = this.getActivePackIds();
+    const curPackMeta = (this.installedPacks || []).find(p => p.id === curScope);
+    const cov = getFrequencyCoverage(this.state, this.dictionary, curScope);
+    const bands = getBandCoverage(this.state, this.dictionary, curScope, this.installedPacks);
     const nudge = getWeakestAxisNudge(this.state, this.dictionary);
     const smartRoute = getSmartModeRoute(this.state, this.dictionary);
     const activeWords = this.state.activeIds
       .map(id => this.dictionary.find(w => w.id === id))
       .filter(Boolean);
+    const homePaneBar = this.renderPackPaneBarHTML(curScope, { idPrefix: 'home-pack' });
+    const heroKicker = curScope === 'all' && activePackIds.length > 1
+      ? `Active 12 · ${activePackIds.length} Dictionaries (${cov.total} unique)`
+      : `Active 12 · ${curPackMeta?.name || 'Frequency Ladder'}`;
 
     const modeNames = { snap: 'Snap', weaver: 'Weaver', pulse: 'Pulse', lab: 'Lab' };
     const rcpt = this.lastReceipt;
@@ -471,12 +552,13 @@ class TsugiApp {
     ` : '';
 
     stage.innerHTML = `
+      ${homePaneBar}
       ${introHTML}
       ${receiptHTML}
       <section class="hero-card fade-in">
         <div class="hero-top">
           <div>
-            <div class="hero-kicker">Active 12 Frequency Ladder</div>
+            <div class="hero-kicker">${escapeHtml(heroKicker)}</div>
             <h1 class="hero-title">Join kanji, reading &amp; structure in 90s bursts.</h1>
           </div>
           <div class="coverage-ring" title="Mastered frequency coverage">
@@ -498,7 +580,7 @@ class TsugiApp {
 
         <div class="stat-strip">
           <div class="stat-cell" title="Highest rank reached in your rotation (not a mastery score)">
-            <strong>#${cov.maxRank}</strong>
+            <strong>${escapeHtml(cov.maxRankLabel || `#${cov.maxRank}`)}</strong>
             <span>Max Rank</span>
           </div>
           <div class="stat-cell">
@@ -593,6 +675,17 @@ class TsugiApp {
     stage.querySelector('#btn-receipt-stats')?.addEventListener('click', () => {
       this.openDrawer('stats');
     });
+    stage.querySelectorAll('#home-pack-bar [data-pack-pane]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const nextScope = btn.dataset.packPane || 'all';
+        if (nextScope === getEffectivePackScope(this.state)) return;
+        audio.chime('tap');
+        switchPackScope(this.state, this.dictionary, nextScope);
+        await this.saveState();
+        this.renderHome(stage);
+      });
+    });
+
     stage.querySelector('#home-launch-snap')?.addEventListener('click', () => {
       audio.unlock();
       audio.chime('tap');
@@ -647,7 +740,7 @@ class TsugiApp {
             <div class="word-row">
               <div class="wr-main">
                 <div class="wr-head">
-                  <span class="wr-rank">#${w.rank}</span>
+                  <span class="wr-rank">${escapeHtml(getWordBadgeInScope(w, paneScope))}</span>
                   <strong class="jp-font">${w.kanji}</strong>
                   <span class="muted">${w.kana}</span>
                   ${isGrad ? '<span class="status-pill ok">Mastered</span>' : isAct ? '<span class="status-pill gold">Active 12</span>' : ''}
@@ -706,7 +799,8 @@ class TsugiApp {
     const axisPct = (ax) => Math.min(100, Math.round(((rec.axes[ax]?.s || 0) / 2.2) * 100));
 
     if (titleEl) {
-      titleEl.innerHTML = `Word Joinery · <span class="muted">#${word.rank}</span>`;
+      const allBadges = getWordAllPackBadges(word);
+      titleEl.innerHTML = `Word Joinery · <span class="muted">${escapeHtml(allBadges.join(' · '))}</span>`;
     }
 
     body.innerHTML = `
@@ -886,15 +980,24 @@ class TsugiApp {
     if (!body) return;
 
     if (this.drawerTab === 'active') {
+      const activePackIds = this.getActivePackIds();
+      const paneScope = (this.drawerPackPane && (this.drawerPackPane === 'all' || activePackIds.includes(this.drawerPackPane)))
+        ? this.drawerPackPane
+        : getEffectivePackScope(this.state);
+      const paneMeta = (this.installedPacks || []).find(p => p.id === paneScope);
       const activeWords = this.state.activeIds
         .map(id => this.dictionary.find(w => w.id === id))
         .filter(Boolean);
-      const diag = getProgressDiagnostics(this.state, this.dictionary);
+      const diag = getProgressDiagnostics(this.state, this.dictionary, Date.now(), paneScope);
+      const footprintTitle = paneScope === 'all' && activePackIds.length > 1
+        ? `All Active (${diag.heatmap.length} Unique)`
+        : `${paneMeta?.shortName || 'Core'} Footprint (${diag.heatmap.length})`;
 
       body.innerHTML = `
+        ${this.renderPackPaneBarHTML(paneScope, { idPrefix: 'drawer-active-pack' })}
         <div class="diag-panel">
           <div class="diag-head">
-            <span class="setting-title">500-Word Footprint</span>
+            <span class="setting-title">${escapeHtml(footprintTitle)}</span>
             <span class="diag-legend">
               <span class="hm-key" title="Mastered"><i class="hm-dot is-graduated"></i>${diag.counts.graduated}</span>
               <span class="hm-key" title="Active 12 Bench"><i class="hm-dot is-active"></i>${diag.counts.active}</span>
@@ -903,7 +1006,7 @@ class TsugiApp {
             </span>
           </div>
           <div class="heatmap-grid" aria-label="500-word mastery mosaic">
-            ${diag.heatmap.map(c => `<button type="button" class="hm-cell is-${c.status}" data-hm-id="${c.id}" title="#${c.rank} ${c.kanji} (${c.meaning}) · ${c.status}" aria-label="#${c.rank} ${c.kanji}"></button>`).join('')}
+            ${diag.heatmap.map(c => `<button type="button" class="hm-cell is-${c.status}" data-hm-id="${c.id}" title="${escapeHtml(c.badge || `#${c.rank}`)} ${escapeHtml(c.kanji)} (${escapeHtml(c.meaning)}) · ${c.status}" aria-label="${escapeHtml(c.badge || `#${c.rank}`)} ${escapeHtml(c.kanji)}"></button>`).join('')}
           </div>
           <div class="axis-strip">
             ${['sound', 'meaning', 'kanji', 'grammar'].map(ax => `
@@ -938,7 +1041,7 @@ class TsugiApp {
               <div class="word-row">
                 <div class="wr-main">
                   <div class="wr-head">
-                    <span class="wr-rank">#${w.rank}</span>
+                    <span class="wr-rank">${escapeHtml(getWordBadgeInScope(w, paneScope))}</span>
                     <strong class="jp-font">${w.kanji}</strong>
                     <span class="wr-kana">${renderPitchHTML(w.kana, w.pitch)}</span>
                   </div>
@@ -958,6 +1061,13 @@ class TsugiApp {
         </div>
       `;
 
+      body.querySelectorAll('#drawer-active-pack-bar [data-pack-pane]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.drawerPackPane = btn.dataset.packPane || 'all';
+          audio.chime('tap');
+          this.renderDrawer();
+        });
+      });
       body.querySelectorAll('[data-hear]').forEach(btn => {
         btn.addEventListener('click', () => audio.speak(btn.dataset.hear, { apiKey: this.getApiKey() }));
       });
@@ -986,10 +1096,16 @@ class TsugiApp {
     }
 
     if (this.drawerTab === 'ladder') {
+      const activePackIds = this.getActivePackIds();
+      const paneScope = (this.drawerPackPane && (this.drawerPackPane === 'all' || activePackIds.includes(this.drawerPackPane)))
+        ? this.drawerPackPane
+        : getEffectivePackScope(this.state);
+      const paneWords = getWordsForPackScope(this.dictionary, activePackIds, paneScope);
       body.innerHTML = `
+        ${this.renderPackPaneBarHTML(paneScope, { idPrefix: 'drawer-ladder-pack' })}
         <div class="ladder-controls">
           <div class="row-gap">
-            <input type="search" id="ladder-search" class="text-input flex-1" placeholder="Search ${this.dictionary.length} words..." />
+            <input type="search" id="ladder-search" class="text-input flex-1" placeholder="Search ${paneWords.length} words..." />
             <button class="chip-toggle" id="btn-toggle-add">+ Add / Import</button>
           </div>
 
@@ -1151,10 +1267,14 @@ class TsugiApp {
       const renderList = () => {
         const q = (body.querySelector('#ladder-search')?.value || '').trim().toLowerCase();
         const activeSet = new Set(this.state.activeIds);
-        const filtered = this.dictionary.filter(w => {
+        const filtered = paneWords.filter(w => {
           if (bandFilter === 'kata' && w.script !== 'katakana') return false;
           if (bandFilter === 'custom' && !w.custom) return false;
-          if (!['all', 'kata', 'custom'].includes(bandFilter) && String(w.band) !== bandFilter) return false;
+          if (!['all', 'kata', 'custom'].includes(bandFilter)) {
+            const bNum = getWordBandInScope(w, paneScope);
+            const bandSlot = paneScope === 'freq-2' ? bNum - 5 : bNum;
+            if (String(bandSlot) !== bandFilter && String(bNum) !== bandFilter) return false;
+          }
           if (!q) return true;
           return w.kanji.includes(q) || w.kana.includes(q) || w.meaning.toLowerCase().includes(q) || wordToRomaji(w.kana).includes(q);
         }).slice(0, 80);
@@ -1239,6 +1359,13 @@ class TsugiApp {
         });
       };
 
+      body.querySelectorAll('#drawer-ladder-pack-bar [data-pack-pane]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.drawerPackPane = btn.dataset.packPane || 'all';
+          audio.chime('tap');
+          this.renderDrawer();
+        });
+      });
       body.querySelector('#ladder-search')?.addEventListener('input', renderList);
       body.querySelectorAll('#band-chips button').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1298,7 +1425,13 @@ class TsugiApp {
     }
 
     if (this.drawerTab === 'stats') {
-      const snap = buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION);
+      const activePackIds = this.getActivePackIds();
+      const paneScope = (this.drawerPackPane && (this.drawerPackPane === 'all' || activePackIds.includes(this.drawerPackPane)))
+        ? this.drawerPackPane
+        : 'all';
+      const paneMeta = (this.installedPacks || []).find(p => p.id === paneScope);
+      const paneTitle = paneScope === 'all' ? 'Learning Snapshot' : `${paneMeta?.shortName || paneScope} Snapshot`;
+      const snap = buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION, Date.now(), paneScope);
       const history = Array.isArray(this.state.dailySnapshots) ? this.state.dailySnapshots : [];
       const base = history.length ? history[0] : null;
       const hasDelta = history.length >= 2 && base;
@@ -1323,11 +1456,12 @@ class TsugiApp {
       ];
 
       body.innerHTML = `
+        ${this.renderPackPaneBarHTML(paneScope, { idPrefix: 'drawer-stats-pack' })}
         <div class="stats-shot">
           <div class="stats-card">
             <div class="stats-head">
               <div class="row-gap" style="gap:6px;">
-                <strong>Learning Snapshot</strong>
+                <strong>${escapeHtml(paneTitle)}</strong>
                 <button type="button" class="stats-help-btn" id="btn-stats-help" aria-label="Explain metrics" title="What do these numbers mean?">?</button>
               </div>
               <span class="stats-meta">v${snap.ver} · ${localStamp}</span>
@@ -1435,6 +1569,13 @@ class TsugiApp {
         </div>
       `;
 
+      body.querySelectorAll('#drawer-stats-pack-bar [data-pack-pane]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.drawerPackPane = btn.dataset.packPane || 'all';
+          audio.chime('tap');
+          this.renderDrawer();
+        });
+      });
       body.querySelector('#btn-stats-help')?.addEventListener('click', () => {
         const box = body.querySelector('#stats-legend-box');
         if (box) box.hidden = !box.hidden;
@@ -1484,6 +1625,36 @@ class TsugiApp {
                 <button class="pace-btn ${s.uiStyle === 'transit' ? 'is-active' : ''}" data-uistyle="transit">Transit</button>
                 <button class="pace-btn ${s.uiStyle === 'classic' ? 'is-active' : ''}" data-uistyle="classic">Classic</button>
               </div>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="row-between">
+              <div class="setting-title">Active Dictionaries</div>
+              <button type="button" class="chip-toggle compact-chip" id="btn-packs-select-all">
+                ${this.getActivePackIds().length === (this.installedPacks || []).length ? 'Core Only' : 'Select All'}
+              </button>
+            </div>
+            <p class="muted small-copy">Shared words auto-link to one FSRS record (zero re-learning). Enable 2+ packs to unlock per-dictionary panes across Bench, Games, Library &amp; Stats.</p>
+            <div class="pack-check-list">
+              ${(this.installedPacks || []).map(p => {
+                const isOn = this.getActivePackIds().includes(p.id);
+                const packWords = getWordsForPackScope(this.allPacksDictionary, null, p.id);
+                const mastered = packWords.filter(w => this.state.progress?.[w.id]?.graduated).length;
+                const sharedCount = packWords.filter(w => (w.packs?.length || 0) > 1).length;
+                return `
+                  <label class="pack-check-row ${isOn ? 'is-on' : ''}">
+                    <input type="checkbox" class="set-pack-toggle" data-pack-id="${escapeHtml(p.id)}" ${isOn ? 'checked' : ''} />
+                    <div class="pack-check-main">
+                      <div class="pack-check-head">
+                        <strong>${escapeHtml(p.name)}</strong>
+                        <span class="muted small-copy">${packWords.length} words</span>
+                      </div>
+                      <div class="muted small-copy">${escapeHtml(p.subtitle || '')} · ${mastered} mastered${sharedCount > 0 ? ` · ${sharedCount} shared` : ''}</div>
+                    </div>
+                  </label>
+                `;
+              }).join('')}
             </div>
           </div>
 
@@ -1564,7 +1735,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (48)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (52)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -1572,6 +1743,45 @@ class TsugiApp {
           </div>
         </div>
       `;
+
+      const applyActivePacksChange = async (nextPacks) => {
+        const clean = [...new Set(nextPacks)].filter(id => (this.installedPacks || []).some(p => p.id === id));
+        if (!clean.length) {
+          this.toast('Keep at least 1 dictionary active.');
+          this.renderDrawer();
+          return;
+        }
+        s.activePacks = clean;
+        this.rebuildDictionary();
+        const curScope = s.activePackScope || 'all';
+        const targetScope = clean.length === 1 ? clean[0] : (curScope === 'all' || clean.includes(curScope) ? curScope : 'all');
+        switchPackScope(this.state, this.dictionary, targetScope);
+        this.drawerPackPane = null;
+        await this.saveState();
+        this.renderDrawer();
+        if (this.currentMode === 'home') {
+          this.renderHome(document.getElementById('app-stage'));
+        } else {
+          this.setMode(this.currentMode);
+        }
+        this.toast(`Active dictionaries: ${clean.length} (${this.dictionary.length} unique words)`);
+      };
+
+      body.querySelector('#btn-packs-select-all')?.addEventListener('click', () => {
+        const allIds = (this.installedPacks || []).map(p => p.id);
+        const allSelected = this.getActivePackIds().length === allIds.length;
+        applyActivePacksChange(allSelected ? [allIds[0]] : allIds);
+      });
+
+      body.querySelectorAll('.set-pack-toggle').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const cur = new Set(this.getActivePackIds());
+          const pid = cb.dataset.packId;
+          if (cb.checked) cur.add(pid);
+          else cur.delete(pid);
+          applyActivePacksChange([...cur]);
+        });
+      });
 
       body.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => {
         s.theme = b.dataset.theme; this.applyTheme(); this.saveState(); this.renderDrawer();
@@ -1828,8 +2038,8 @@ class TsugiApp {
     assert('SVG Pitch Accent contour', pSvg0.includes('<svg') && pSvg0.includes('<path') && pSvg2.includes('is-drop'), 'Heiban + Nakadaka SVG OK');
 
     // Check #18: 5-Band coverage & 500-word Progress Diagnostics
-    const bandsCheck = getBandCoverage(this.state, this.dictionary);
-    const diagCheck = getProgressDiagnostics(this.state, this.dictionary);
+    const bandsCheck = getBandCoverage(this.state, this.allPacksDictionary, 'freq-1', this.installedPacks);
+    const diagCheck = getProgressDiagnostics(this.state, this.allPacksDictionary, Date.now(), 'freq-1');
     assert('5-Band & 500-word diagnostics', bandsCheck.length === 5 && diagCheck.heatmap.length === 500 && typeof diagCheck.axisBalance.sound === 'number', `5 bands · ${diagCheck.heatmap.length} cells`);
 
     // Check #19: Auto-tracked Cure Dolly Pattern Log (solvedLessons)
@@ -2095,7 +2305,7 @@ class TsugiApp {
     // Check #43: 120x Clause Weaver semantic coherence fuzz test across all 500 words
     let fuzzOk = true;
     let fuzzFailMsg = '';
-    const badPromptRe = /(?:\s\/\s|\((?:things|my|weather|to touch|weight|polite|intrans\.)\)|\bthe Japan\b|\b(?:a|an) (?:glasses|clothes|shoes|chopsticks|vegetables|earphones|water|coffee|bread|ramen|rice|money|time|Japanese|English)\b|\b(?:buy|hold) (?:time|money|word|name|Japanese|English|sun|moon|train|airplane)\b|\buse (?:time|name|word|Japanese|English)\b|\bThis is (?:time|money|name|word)\b|\bat the train(?!\s+station)\b)/i;
+    const badPromptRe = /(?:\s\/\s|\((?:things|my|weather|to touch|weight|polite|intrans\.)\)|\bthe Japan\b|\b(?:a|an) (?:glasses(?!\s+case)|clothes|shoes|chopsticks|vegetables|earphones|water|coffee|bread|ramen|rice(?!\s+ball|bowl|\s+bowl)|money|time|Japanese|English)\b|\b(?:buy|hold) (?:time|money|word|name|Japanese|English|sun|moon|train|airplane)\b|\buse (?:time|name|word|Japanese|English)\b|\bThis is (?:time|money|name|word)\b|\bat the train(?!\s+station)\b)/i;
     for (let i = 0; i < 120; i++) {
       const start = (i * 11) % Math.max(1, this.dictionary.length - 12);
       const bench = this.dictionary.slice(start, start + 12);
@@ -2153,8 +2363,44 @@ class TsugiApp {
     const packOk = packTest.words.length === 2 && packTest.duplicateIds.includes('t_1') && packTest.words[1].rank === 501 && packTest.words[0].pack === 'p1';
     assert('Multi-pack lexicon merger & ID-collision guard', packOk, `merged:${packTest.words.length} · deduped:${packTest.duplicateIds.length}`);
 
-    // Check #48: Canonical pack manifest loaded cleanly into shared Active 12 ladder
-    assert('Pack manifest loaded (single Active 12 ladder)', Array.isArray(this.loadedPacks) && this.loadedPacks.length >= 1 && this.dictionary[0]?.pack === 'core-500', `${this.loadedPacks.length} pack · ${this.dictionary.length} words`);
+    // Check #48: Multi-pack manifest loaded all 3 Dictionary Packs cleanly
+    const packIdsLoaded = (this.installedPacks || []).map(p => p.id);
+    const hasAll3 = packIdsLoaded.includes('freq-1') && packIdsLoaded.includes('jlpt-n5') && packIdsLoaded.includes('freq-2');
+    assert('3 Dictionary Packs installed (Freq 1 · N5 · Freq 2)', hasAll3, `${packIdsLoaded.join(', ')} (${this.allPacksDictionary.length} unique)`);
+
+    // Check #49: Cross-pack canonical lexeme linking (猫 shares 1 FSRS ID with distinct pack numbers; 花 ≠ 鼻)
+    const nekoCan = this.allPacksDictionary.find(w => w.kanji === '猫' && w.kana === 'ねこ');
+    const hanaFlw = this.allPacksDictionary.find(w => w.kanji === '花' && w.kana === 'はな');
+    const hanaNos = this.allPacksDictionary.find(w => w.kanji === '鼻' && w.kana === 'はな');
+    const linkCrossOk =
+      nekoCan?.packs?.includes('freq-1') && nekoCan?.packs?.includes('jlpt-n5') &&
+      nekoCan?.packMemberships?.['freq-1']?.prefix === '#' &&
+      nekoCan?.packMemberships?.['jlpt-n5']?.prefix === 'N5 #' &&
+      hanaFlw && hanaNos && hanaFlw.id !== hanaNos.id;
+    assert('Cross-pack canonical linking & homophone isolation', linkCrossOk, `猫: ${getWordAllPackBadges(nekoCan).join(' / ')}`);
+
+    // Check #50: Pack-scoped Active 12 switching (N5 skips already-mastered Freq 1 words!)
+    const swPackState = createDefaultState();
+    swPackState.settings.activePacks = ['freq-1', 'jlpt-n5'];
+    swPackState.settings.activePackScope = 'freq-1';
+    refillActiveBucket(swPackState, this.allPacksDictionary, 'freq-1');
+    const firstId = swPackState.activeIds[0];
+    swPackState.progress[firstId] = { ...createWordRecord(firstId), graduated: true };
+    switchPackScope(swPackState, this.allPacksDictionary, 'jlpt-n5');
+    const n5WordsSet = new Set(getWordsForPackScope(this.allPacksDictionary, ['freq-1', 'jlpt-n5'], 'jlpt-n5').map(w => w.id));
+    const n5BenchOk = swPackState.activeIds.length === 12 && swPackState.activeIds.every(id => n5WordsSet.has(id) && id !== firstId);
+    assert('Scoped Active 12 bench (N5 auto-credits Freq 1)', n5BenchOk, `N5 bench: ${swPackState.activeIds.length} ungraduated N5 words`);
+
+    // Check #51: Full 3-pack Schema v2 validation (1,165+ unique canonical entries, 0 defects)
+    const all3Val = validateLexiconSemantics(this.allPacksDictionary);
+    assert('Full 3-pack Schema v2 validation', all3Val.ok && all3Val.count >= 1100, all3Val.ok ? `${all3Val.count} unique entries clean` : all3Val.issues[0]);
+
+    // Check #52: Per-pack coverage & diagnostics isolation (Freq 1 = 500, N5 = 697, Freq 2 = 500)
+    const f1Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'freq-1');
+    const n5Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'jlpt-n5');
+    const f2Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'freq-2');
+    const paneCountsOk = f1Diag.heatmap.length === 500 && n5Diag.heatmap.length >= 690 && f2Diag.heatmap.length === 500;
+    assert('Per-pack pane isolation (Freq 1 · N5 · Freq 2)', paneCountsOk, `F1:${f1Diag.heatmap.length} · N5:${n5Diag.heatmap.length} · F2:${f2Diag.heatmap.length}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

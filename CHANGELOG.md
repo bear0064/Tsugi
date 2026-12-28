@@ -2,6 +2,21 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-27
+
+### Added
+- **Modular Dictionary Packs (`data/packs.json`, `data/jlpt-n5.json`, `data/freq-2.json`):** Shipped 3 installable Dictionary Packs totaling **1,165 unique canonical words** with Schema v2 semantics:
+  - **Frequency List 1 (`freq-1`):** `#1–#500` Core Everyday Japanese (default ON).
+  - **JLPT N5 Core (`jlpt-n5`):** `N5 #1–N5 #697` curated modern N5 list (412 auto-linked to `Freq 1` + 285 net-new N5 words covering days of the week, dates/counters, question words, and missing transitive/intransitive verb twins like `開く`/`閉まる`/`消える`/`つく`; 1990s exam fossils excluded).
+  - **Frequency List 2 (`freq-2`):** `#501–#1,000` Modern Everyday Japanese (500 net-new words across Bands `B6–B10`, zero overlap with `Freq 1`, 120 auto-linked with `JLPT N5`).
+- **Canonical Memory + Pack-Local Numbering (`engine/semantics.js`):** Upgraded `mergeLexiconPacks()` to link overlapping words across packs by homophone-safe `kanji|kana` (so `猫` shares one FSRS record across `#7` and `N5 #12` with instant cross-pack mastery credit, while `花` and `鼻` stay isolated) and exported pack-scope formatting/filtering helpers.
+- **Settings → Active Dictionaries & Dedicated Per-Pack Panes (`engine/app.js`, `engine/fsrs.js`, `engine/store.js`, `styles/theme.css`):**
+  - Multi-select checkboxes for every installed dictionary pack + 1-tap **Select All / Core Only** toggle in Settings.
+  - Automatic **Pack Pane Switcher** (`All | Freq 1 | N5 | Freq 2`) across **Bench**, **Footprint**, **Library**, **Stats**, and all **4 game modes** (auto-hidden when only 1 pack is active so fresh users see zero clutter).
+  - Scoped Active 12 benches (`packBenches` + `switchPackScope()`) preserve your 12-word working cap per dictionary without multiplying review debt.
+  - Word Joinery inspection sheets now display every pack badge a word belongs to (e.g., `#7 · N5 #12`).
+- **52-Point Automated Self-Test (`engine/app.js`):** Expanded to `Run Self-Test (52)`, adding checks `#48–#52` for 3-pack loading, canonical cross-pack linking & homophone isolation, scoped Active 12 auto-crediting, full 1,165-word Schema v2 validation, and per-pack pane isolation.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

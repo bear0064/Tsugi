@@ -1,4 +1,5 @@
 import { ACTIVE_BUCKET_SIZE, APP_VERSION } from './version.js';
+import { getWordsForPackScope, getWordRankInScope, getWordBandInScope, getWordBadgeInScope } from './semantics.js';
 
 const DAY_MS = 86400000;
 const AXES = ['sound', 'meaning', 'kanji', 'grammar'];
@@ -179,14 +180,33 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
   return { graduated, unlockedWord, grade };
 }
 
-export function refillActiveBucket(state, dictionary) {
+export function getEffectivePackScope(state) {
+  const activePacks = Array.isArray(state?.settings?.activePacks) && state.settings.activePacks.length
+    ? state.settings.activePacks
+    : ['freq-1'];
+  const rawScope = state?.settings?.activePackScope || 'all';
+  if (rawScope === 'all') {
+    return activePacks.length === 1 ? activePacks[0] : 'all';
+  }
+  return activePacks.includes(rawScope) ? rawScope : (activePacks.length === 1 ? activePacks[0] : 'all');
+}
+
+export function refillActiveBucket(state, dictionary, scopeOverride = null) {
+  const scope = scopeOverride || getEffectivePackScope(state);
+  const activePacks = state?.settings?.activePacks || ['freq-1'];
+  const scoped = getWordsForPackScope(dictionary, activePacks, scope);
+  const byRank = scoped.length ? scoped : [...dictionary].sort((a, b) => a.rank - b.rank);
+  const scopedIdSet = new Set(byRank.map(w => w.id));
+
+  // Prune IDs that no longer exist in the dictionary
+  const allIdSet = new Set(dictionary.map(w => w.id));
+  state.activeIds = (state.activeIds || []).filter(id => allIdSet.has(id));
+
   const activeSet = new Set(state.activeIds);
   const graduatedSet = new Set(
-    Object.values(state.progress).filter(r => r.graduated).map(r => r.id)
+    Object.values(state.progress || {}).filter(r => r.graduated).map(r => r.id)
   );
   let lastUnlocked = null;
-
-  const byRank = [...dictionary].sort((a, b) => a.rank - b.rank);
   const katakanaLane = !!state.settings?.katakanaLane;
 
   while (state.activeIds.length < ACTIVE_BUCKET_SIZE) {
@@ -210,15 +230,59 @@ export function refillActiveBucket(state, dictionary) {
     lastUnlocked = candidate;
   }
 
+  if (!state.packBenches || typeof state.packBenches !== 'object') {
+    state.packBenches = {};
+  }
+  // Persist current bench under its scope key if all members belong to this scope
+  if (state.activeIds.every(id => scopedIdSet.has(id))) {
+    state.packBenches[scope] = [...state.activeIds];
+  }
   return lastUnlocked;
+}
+
+export function switchPackScope(state, dictionary, nextScope) {
+  if (!state.packBenches || typeof state.packBenches !== 'object') {
+    state.packBenches = {};
+  }
+  const prevScope = getEffectivePackScope(state);
+  const activePacks = Array.isArray(state.settings?.activePacks) && state.settings.activePacks.length
+    ? state.settings.activePacks
+    : ['freq-1'];
+  const validNext = (nextScope === 'all' || activePacks.includes(nextScope))
+    ? nextScope
+    : (activePacks.length === 1 ? activePacks[0] : 'all');
+
+  if (Array.isArray(state.activeIds) && state.activeIds.length) {
+    state.packBenches[prevScope] = [...state.activeIds];
+  }
+  state.settings.activePackScope = validNext;
+
+  const effNext = getEffectivePackScope(state);
+  const scopedWords = getWordsForPackScope(dictionary, activePacks, effNext);
+  const scopedIds = new Set(scopedWords.map(w => w.id));
+  const graduatedSet = new Set(Object.values(state.progress || {}).filter(r => r.graduated).map(r => r.id));
+
+  const savedBench = Array.isArray(state.packBenches[effNext]) ? state.packBenches[effNext] : [];
+  const restored = savedBench.filter(id => scopedIds.has(id) && !graduatedSet.has(id)).slice(0, ACTIVE_BUCKET_SIZE);
+  // If switching to 'all' and no saved 'all' bench exists yet, seed with current valid activeIds first
+  if (!restored.length && effNext === 'all') {
+    state.activeIds = (state.activeIds || []).filter(id => scopedIds.has(id) && !graduatedSet.has(id)).slice(0, ACTIVE_BUCKET_SIZE);
+  } else {
+    state.activeIds = restored;
+  }
+  refillActiveBucket(state, dictionary, effNext);
+  return effNext;
 }
 
 export function buildSessionPool(state, dictionary, desiredCount = 12) {
   const now = Date.now();
+  const scope = getEffectivePackScope(state);
+  const activePacks = state?.settings?.activePacks || ['freq-1'];
+  const scopedIds = new Set(getWordsForPackScope(dictionary, activePacks, scope).map(w => w.id));
   const byId = new Map(dictionary.map(w => [w.id, w]));
 
   const rustyGraduated = Object.values(state.progress)
-    .filter(r => r.graduated && byId.has(r.id))
+    .filter(r => r.graduated && byId.has(r.id) && (!scopedIds.size || scopedIds.has(r.id)))
     .map(r => {
       const rMean = retrievability(r.axes.meaning, now);
       const rSound = retrievability(r.axes.sound, now);
@@ -237,39 +301,101 @@ export function buildSessionPool(state, dictionary, desiredCount = 12) {
   return combined.slice(0, Math.max(desiredCount, activeWords.length));
 }
 
-export function getFrequencyCoverage(state, dictionary) {
-  const total = dictionary.length || 1;
-  const graduated = Object.values(state.progress).filter(r => r.graduated).length;
-  const active = state.activeIds.length;
-  const touched = Object.values(state.progress).filter(r =>
-    AXES.some(ax => r.axes[ax]?.reps > 0)
-  ).length;
-  const maxRank = state.activeIds.reduce((acc, id) => {
-    const w = dictionary.find(d => d.id === id);
-    return w ? Math.max(acc, w.rank) : acc;
-  }, 12);
+export function getFrequencyCoverage(state, dictionary, scopeOverride = null) {
+  const scope = scopeOverride || getEffectivePackScope(state);
+  const activePacks = state?.settings?.activePacks || ['freq-1'];
+  const scoped = getWordsForPackScope(dictionary, activePacks, scope);
+  const total = scoped.length || 1;
+  const scopedSet = new Set(scoped.map(w => w.id));
 
-  return { total, graduated, active, touched, maxRank, pct: Math.round((graduated / total) * 100) };
+  let graduated = 0;
+  let touched = 0;
+  for (const w of scoped) {
+    const r = state.progress?.[w.id];
+    if (r?.graduated) graduated += 1;
+    if (r && AXES.some(ax => (r.axes?.[ax]?.reps || 0) > 0)) touched += 1;
+  }
+
+  const activeInScope = (state.activeIds || []).filter(id => scopedSet.has(id));
+  const active = activeInScope.length;
+  let maxRank = 0;
+  for (const id of activeInScope) {
+    const w = dictionary.find(d => d.id === id);
+    if (w) maxRank = Math.max(maxRank, getWordRankInScope(w, scope));
+  }
+  if (!maxRank && scoped.length) {
+    maxRank = getWordRankInScope(scoped[Math.min(11, scoped.length - 1)], scope);
+  }
+  const firstBadge = scoped[0] ? getWordBadgeInScope(scoped[0], scope) : '#1';
+  const prefix = firstBadge.replace(/\d+$/, '') || '#';
+
+  return {
+    scope,
+    total: scoped.length,
+    graduated,
+    active,
+    touched,
+    maxRank,
+    maxRankLabel: `${prefix}${maxRank}`,
+    pct: Math.round((graduated / total) * 100)
+  };
 }
 
-export function getBandCoverage(state, dictionary) {
+export function getBandCoverage(state, dictionary, scopeOverride = null, installedPacks = null) {
+  const scope = scopeOverride || getEffectivePackScope(state);
+  const activePacks = Array.isArray(state?.settings?.activePacks) && state.settings.activePacks.length
+    ? state.settings.activePacks
+    : ['freq-1'];
   const activeSet = new Set(state.activeIds || []);
-  const bands = [1, 2, 3, 4, 5].map(b => {
-    const words = dictionary.filter(w => w.band === b);
+
+  // Multi-pack 'all' view: render one clear progress segment per enabled Dictionary Pack!
+  if (scope === 'all' && activePacks.length > 1) {
+    return activePacks.map((pid, idx) => {
+      const words = getWordsForPackScope(dictionary, activePacks, pid);
+      const total = words.length || 1;
+      const graduated = words.filter(w => state.progress?.[w.id]?.graduated).length;
+      const active = words.filter(w => activeSet.has(w.id)).length;
+      const meta = Array.isArray(installedPacks) ? installedPacks.find(p => p.id === pid) : null;
+      const shortLbl = meta?.shortName || pid;
+      return {
+        band: (idx % 5) + 1,
+        packId: pid,
+        label: shortLbl,
+        range: meta?.subtitle || `${words.length} words`,
+        total: words.length,
+        graduated,
+        active,
+        pct: Math.round((graduated / total) * 100)
+      };
+    });
+  }
+
+  const targetPack = scope === 'all' ? activePacks[0] : scope;
+  const scoped = getWordsForPackScope(dictionary, activePacks, targetPack);
+  const bandNums = [...new Set(scoped.map(w => getWordBandInScope(w, targetPack)).filter(b => b > 0))].sort((a, b) => a - b);
+  const listBands = bandNums.length ? bandNums.slice(0, 5) : [1, 2, 3, 4, 5];
+  const meta = Array.isArray(installedPacks) ? installedPacks.find(p => p.id === targetPack) : null;
+  const bandPrefix = targetPack === 'jlpt-n5' ? 'N5-' : 'B';
+
+  return listBands.map((b, idx) => {
+    const words = scoped.filter(w => getWordBandInScope(w, targetPack) === b);
     const total = words.length || 1;
-    const graduated = words.filter(w => state.progress[w.id]?.graduated).length;
+    const graduated = words.filter(w => state.progress?.[w.id]?.graduated).length;
     const active = words.filter(w => activeSet.has(w.id)).length;
+    const firstR = words.length ? getWordBadgeInScope(words[0], targetPack) : `#${(b - 1) * 100 + 1}`;
+    const lastR = words.length ? getWordBadgeInScope(words[words.length - 1], targetPack) : `#${b * 100}`;
     return {
-      band: b,
-      label: `B${b}`,
-      range: `#${(b - 1) * 100 + 1}–${b * 100}`,
+      band: (idx % 5) + 1,
+      rawBand: b,
+      label: `${bandPrefix}${b}`,
+      range: `${firstR}–${lastR.replace(/^[^0-9]+/, '')}`,
+      packName: meta?.shortName || targetPack,
       total: words.length,
       graduated,
       active,
       pct: Math.round((graduated / total) * 100)
     };
   });
-  return bands;
 }
 
 function computeMedian(values) {
@@ -281,15 +407,15 @@ function computeMedian(values) {
   );
 }
 
-export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
+export function getProgressDiagnostics(state, dictionary, now = Date.now(), scopeOverride = null) {
+  const scope = scopeOverride || getEffectivePackScope(state);
+  const activePacks = state?.settings?.activePacks || ['freq-1'];
   const activeSet = new Set(state.activeIds || []);
-  const core500 = dictionary.filter(w => w.rank >= 1 && w.rank <= 500).sort((a, b) => a.rank - b.rank);
-  // v0.2.0: counts.graduated tracks TOTAL graduated (fresh + rusty) so Δ Grad never goes negative from normal decay.
-  // counts.rusty tracks the decaying subset (R < 0.88) inside graduated words.
+  const scopedWords = getWordsForPackScope(dictionary, activePacks, scope);
   const counts = { graduated: 0, graduatedFresh: 0, rusty: 0, active: 0, seen: 0, unseen: 0 };
 
-  const heatmap = core500.map(w => {
-    const r = state.progress[w.id];
+  const heatmap = scopedWords.map(w => {
+    const r = state.progress?.[w.id];
     let status = 'unseen';
     if (r?.graduated) {
       const rM = retrievability(r.axes?.meaning, now);
@@ -309,7 +435,14 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now()) {
     } else {
       counts.unseen += 1;
     }
-    return { id: w.id, rank: w.rank, kanji: w.kanji, meaning: w.meaning, status };
+    return {
+      id: w.id,
+      rank: getWordRankInScope(w, scope),
+      badge: getWordBadgeInScope(w, scope),
+      kanji: w.kanji,
+      meaning: w.meaning,
+      status
+    };
   });
 
   // 4-Axis balance across Active 12
@@ -395,14 +528,21 @@ export function recordLessonSolved(state, lessonNum, unassisted = true, zeroMist
  * v0.2.0: Splits wordMedianMs (recall) vs clauseMedianMs (assembly), reports total graduated +
  * rusty subset, independent Ear listening stats, and pattern-level grammar coverage.
  */
-export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSION, now = Date.now()) {
-  const diag = getProgressDiagnostics(state, dictionary, now);
+export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSION, now = Date.now(), scopeOverride = null) {
+  const scope = scopeOverride || 'all';
+  const diag = getProgressDiagnostics(state, dictionary, now, scopeOverride);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   const axisLapses = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   let totalReps = 0;
   let totalLapses = 0;
 
+  const activePacks = state?.settings?.activePacks || ['freq-1'];
+  const scopedIds = scopeOverride && scopeOverride !== 'all'
+    ? new Set(getWordsForPackScope(dictionary, activePacks, scopeOverride).map(w => w.id))
+    : null;
+
   for (const rec of Object.values(state.progress || {})) {
+    if (scopedIds && !scopedIds.has(rec?.id)) continue;
     for (const ax of AXES) {
       const a = rec?.axes?.[ax];
       if (!a) continue;

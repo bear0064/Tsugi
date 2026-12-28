@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.4.0` (Switchyard Contrast & Blind-Switch Lab + Multi-Pack Word-Set Architecture)
+> **Status:** `v0.5.0` (Modular Dictionary Packs: Frequency List 1, JLPT N5 Core & Frequency List 2 with Separate Panes)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
