@@ -1,5 +1,5 @@
 import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
-import { conjugateVerb, buildVerbShiftChoices, buildSlicerPuzzle } from '../engine/grammar.js';
+import { conjugateVerb, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from '../engine/grammar.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { escapeHtml, linkifyJapaneseWordsHTML } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -21,7 +21,7 @@ export function mountJoineryLab(container, ctx) {
   let destroyed = false;
 
   // Shared Lab submode persisted in settings: 'shift' | 'slicer'
-  const getSubmode = () => (ctx.state.settings.labSubmode === 'slicer' ? 'slicer' : 'shift');
+  const getSubmode = () => (['shift', 'slicer', 'switchyard'].includes(ctx.state.settings.labSubmode) ? ctx.state.settings.labSubmode : 'shift');
   const isPolite = () => ctx.state.settings.register === 'polite';
 
   // --- Engine Shift state ---
@@ -46,6 +46,113 @@ export function mountJoineryLab(container, ctx) {
   let slicerStartTs = 0;
   let slicerCompleted = 0;
   let showSlicerEnglish = false;
+
+  // --- Switchyard (Contrast & Circuit-Debug) state ---
+  let swPuzzle = null;
+  let swPhase = 'locate'; // 'locate' | 'flip' | 'solved'
+  let swMistakes = 0;
+  let swWrongBoltIdx = -1;
+  let swBlindRevealed = false;
+  let swSolvedClean = true;
+  let swStartTs = 0;
+  let swCompleted = 0;
+  let swLastFamily = null;
+
+  function nextSwitchyardPuzzle() {
+    audio.stop();
+    const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
+    const fam = ctx.state.settings.labSwitchFamily || 'all';
+    swPuzzle = buildSwitchyardPuzzle(pool, ctx.dictionary, {
+      polite: isPolite(),
+      kanaOnly: ctx.state.settings.scriptMode === 'kana',
+      family: fam,
+      lastFamily: swLastFamily
+    });
+    swLastFamily = swPuzzle?.family || null;
+    swPhase = 'locate';
+    swMistakes = 0;
+    swWrongBoltIdx = -1;
+    swBlindRevealed = false;
+    swSolvedClean = true;
+    swStartTs = performance.now();
+    render();
+  }
+
+  function handleSwitchyardBoltTap(idx) {
+    if (!swPuzzle || swPhase !== 'locate') return;
+    if (idx === swPuzzle.faultIndex) {
+      swWrongBoltIdx = -1;
+      swPhase = 'flip';
+      audio.chime('good');
+      render();
+    } else {
+      swMistakes += 1;
+      swSolvedClean = false;
+      swWrongBoltIdx = idx;
+      audio.chime('miss');
+      render();
+      const track = container.querySelector('#sw-track');
+      if (track) {
+        track.classList.remove('shake');
+        void track.offsetWidth;
+        track.classList.add('shake');
+      }
+    }
+  }
+
+  function resolveSwitchyard(correct) {
+    if (!swPuzzle || swPhase === 'solved') return;
+    const elapsed = performance.now() - swStartTs;
+    const clean = correct && swMistakes === 0;
+    swSolvedClean = clean;
+    swPhase = 'solved';
+
+    for (const w of (swPuzzle.words || [])) {
+      recordAttempt(ctx.state, ctx.dictionary, w.id, 'grammar', {
+        correct,
+        responseMs: elapsed,
+        mistakes: swMistakes + (correct ? 0 : 1),
+        peeked: !clean
+      });
+    }
+    recordGrammarPattern(ctx.state, swPuzzle.lesson || 6, {
+      correct,
+      responseMs: elapsed,
+      mistakes: swMistakes + (correct ? 0 : 1),
+      peeked: !clean
+    });
+    recordLessonSolved(ctx.state, swPuzzle.lesson || 6, clean, clean);
+
+    if (correct) {
+      swCompleted += 1;
+      ctx.state.clausesBuilt += 1;
+      audio.chime('join');
+    } else {
+      audio.chime('miss');
+    }
+    ctx.saveState();
+    render();
+    audio.speak(swPuzzle.afterKana || swPuzzle.afterJp, { apiKey: ctx.getApiKey() });
+  }
+
+  function handleSwitchyardChoice(choiceIdx) {
+    if (!swPuzzle || swPhase !== 'flip') return;
+    const ch = swPuzzle.choices[choiceIdx];
+    if (!ch) return;
+    const isRight = Boolean(
+      (swPuzzle.answer.isDeletion && ch.isDeletion) ||
+      (!swPuzzle.answer.isDeletion && !ch.isDeletion && ch.surface === swPuzzle.answer.surface)
+    );
+    if (isRight) {
+      resolveSwitchyard(true);
+    } else {
+      swMistakes += 1;
+      swSolvedClean = false;
+      audio.chime('miss');
+      ctx.toast(`Not ${ch.display} — look closely at the joint role.`);
+      render();
+    }
+  }
 
   function pickNextVerb() {
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
@@ -250,11 +357,33 @@ export function mountJoineryLab(container, ctx) {
         const idx = Number(e.key) - 1;
         if (btns[idx]) btns[idx].click();
       }
-    } else {
+    } else if (getSubmode() === 'slicer') {
       if (e.key === 'Enter') {
         e.preventDefault();
         if (slicerSolved) nextSlicerPuzzle();
         else checkSlicer();
+      }
+    } else if (getSubmode() === 'switchyard') {
+      const isBlind = ctx.state.settings.labSwitchInput === 'blind';
+      if (swPhase === 'solved' && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        nextSwitchyardPuzzle();
+      } else if (swPhase === 'flip') {
+        if (isBlind) {
+          if (!swBlindRevealed && (e.key === ' ' || e.key === 'Enter')) {
+            e.preventDefault();
+            swBlindRevealed = true;
+            audio.chime('tap');
+            render();
+            if (swPuzzle) audio.speak(swPuzzle.afterKana || swPuzzle.afterJp, { apiKey: ctx.getApiKey() });
+          } else if (swBlindRevealed) {
+            if (e.key === '1' || e.key === 'ArrowLeft') resolveSwitchyard(false);
+            if (e.key === '2' || e.key === 'Enter' || e.key === 'ArrowRight') resolveSwitchyard(true);
+          }
+        } else if (['1', '2', '3'].includes(e.key)) {
+          const idx = Number(e.key) - 1;
+          if (swPuzzle?.choices?.[idx]) handleSwitchyardChoice(idx);
+        }
       }
     }
   }
@@ -262,12 +391,14 @@ export function mountJoineryLab(container, ctx) {
 
   function renderHeader(submode) {
     const polite = isPolite();
+    const curFam = ctx.state.settings.labSwitchFamily || 'all';
     return `
       <div class="pulse-controls">
         <div class="pulse-ctrl-row">
           <div class="pace-group" role="group" aria-label="Lab drill">
-            <button class="pace-btn ${submode === 'shift' ? 'is-active' : ''}" data-lab="shift">Engine Shift</button>
+            <button class="pace-btn ${submode === 'shift' ? 'is-active' : ''}" data-lab="shift">Shift</button>
             <button class="pace-btn ${submode === 'slicer' ? 'is-active' : ''}" data-lab="slicer">Slicer</button>
+            <button class="pace-btn ${submode === 'switchyard' ? 'is-active' : ''}" data-lab="switchyard">Switchyard</button>
           </div>
           <div class="pace-group" role="group" aria-label="Register">
             <button class="pace-btn ${!polite ? 'is-active' : ''}" data-reg="plain">Plain</button>
@@ -282,10 +413,23 @@ export function mountJoineryLab(container, ctx) {
             </div>
             <span class="circuit-badge">Shifted ${shiftCompleted}</span>
           </div>
-        ` : `
+        ` : submode === 'slicer' ? `
           <div class="pulse-ctrl-row">
             <span class="muted small-copy">Tap gaps between characters to slice carriages</span>
             <span class="circuit-badge">Sliced ${slicerCompleted}</span>
+          </div>
+        ` : `
+          <div class="pulse-ctrl-row">
+            <div class="pace-group" role="group" aria-label="Switchyard mode">
+              <button class="pace-btn ${ctx.state.settings.labSwitchInput !== 'blind' ? 'is-active' : ''}" data-swinput="contrast">Contrast</button>
+              <button class="pace-btn ${ctx.state.settings.labSwitchInput === 'blind' ? 'is-active' : ''}" data-swinput="blind">Blind Recall</button>
+            </div>
+            <span class="circuit-badge">Switched ${swCompleted}</span>
+          </div>
+          <div class="sw-family-bar" role="group" aria-label="Contrast family filter">
+            ${SWITCHYARD_FAMILIES.map(f => `
+              <button type="button" class="sw-fam-pill ${curFam === f.id ? 'is-active' : ''}" data-swfam="${f.id}">${escapeHtml(f.label)}</button>
+            `).join('')}
           </div>
         `}
       </div>
@@ -466,21 +610,157 @@ export function mountJoineryLab(container, ctx) {
     `;
   }
 
+  function renderSwitchyardBody() {
+    if (!swPuzzle) return '';
+    const isBlind = ctx.state.settings.labSwitchInput === 'blind';
+    const isFault = swPuzzle.kind === 'fault';
+    const faultTok = swPuzzle.tokens[swPuzzle.faultIndex];
+
+    let actionHtml = '';
+    if (swPhase === 'locate') {
+      actionHtml = `
+        <div class="sw-phase-card">
+          <div class="sw-step-pill">Step 1 · Diagnose (No Word Bank)</div>
+          <div class="muted small-copy">${escapeHtml(swPuzzle.prompt)}</div>
+          ${swWrongBoltIdx >= 0 ? `
+            <div class="sw-wrong-note">
+              <strong class="jp-font">${escapeHtml(swPuzzle.tokens[swWrongBoltIdx]?.display || '')}</strong> is intact — check which joint breaks under the target meaning.
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (swPhase === 'flip') {
+      if (isBlind) {
+        actionHtml = !swBlindRevealed ? `
+          <div class="recall-prompt-box fade-in">
+            <div class="sw-step-pill is-ready">Step 2 · Blind Switch on 「${escapeHtml(faultTok?.display || '')}」</div>
+            <div class="muted small-copy">Produce the exact switched bolt in your head (zero choices), then reveal.</div>
+            <button type="button" class="btn-primary full-width" id="sw-reveal-blind">
+              <span class="material-symbols-rounded">visibility</span>
+              <span>Reveal Switch</span>
+            </button>
+          </div>
+        ` : `
+          <div class="repair-card fade-in">
+            <div class="repair-top">
+              <div>
+                <div class="repair-label">Blind Switch Check · ${escapeHtml(swPuzzle.familyLabel)}</div>
+                <div class="shift-answer-jp jp-font">${escapeHtml(faultTok?.display || '')} → ${escapeHtml(swPuzzle.answer.display)}</div>
+                <div class="muted small-copy">${escapeHtml(swPuzzle.afterJp)}</div>
+              </div>
+              <button type="button" class="icon-pill" id="sw-hear-after">
+                <span class="material-symbols-rounded">volume_up</span>
+                <span>Hear</span>
+              </button>
+            </div>
+            <div class="read-actions">
+              <button type="button" class="btn-tonal flex-1 btn-err-outline" id="sw-grade-miss">Missed</button>
+              <button type="button" class="btn-primary flex-1" id="sw-grade-good">Nailed It</button>
+            </div>
+          </div>
+        `;
+      } else {
+        actionHtml = `
+          <div class="sw-switch-tray fade-in">
+            <div class="sw-step-pill is-ready">Step 2 · Flip 「${escapeHtml(faultTok?.display || '')}」 to the right switch</div>
+            <div class="sw-choice-grid">
+              ${swPuzzle.choices.map((ch, idx) => `
+                <button type="button" class="choice-btn sw-choice-btn" data-sw-choice="${idx}">
+                  <span class="kbd-hint">${idx + 1}</span>
+                  <span class="choice-text jp-font">${escapeHtml(ch.label)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+    } else {
+      actionHtml = `
+        <div class="sw-delta-card fade-in">
+          <div class="sw-delta-head">
+            <span class="meta-tag ${swSolvedClean ? '' : 'gold'}">${swSolvedClean ? 'Clean Switch ✓' : 'Circuit Repaired'}</span>
+            <span class="muted small-copy">${escapeHtml(swPuzzle.familyLabel)}</span>
+          </div>
+          <div class="sw-track-compare">
+            <div class="sw-compare-row is-before">
+              <span class="sw-row-tag">${isFault ? 'FAULT' : 'BEFORE'}</span>
+              <span class="jp-font sw-compare-jp">${linkifyJapaneseWordsHTML(swPuzzle.beforeJp, ctx.dictionary)}</span>
+            </div>
+            <div class="sw-compare-row is-after">
+              <span class="sw-row-tag">${isFault ? 'FIXED' : 'AFTER'}</span>
+              <span class="jp-font sw-compare-jp">${linkifyJapaneseWordsHTML(swPuzzle.afterJp, ctx.dictionary)}</span>
+            </div>
+          </div>
+          <div class="inspect-micro-hint">Tap any underlined word to expand</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(swPuzzle.deltaSummary, ctx.dictionary)}</div>
+          <div class="read-actions">
+            <button type="button" class="btn-tonal" id="sw-hear-after">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear Fixed</span>
+            </button>
+            <button type="button" class="btn-primary flex-1" id="sw-next">Next Circuit →</button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="stage-card fade-in">
+        <div class="stage-head">
+          <span class="meta-tag ${isFault ? 'err' : 'gold'}">${escapeHtml(swPuzzle.badge)} · ${escapeHtml(swPuzzle.familyLabel)}</span>
+          <button type="button" class="why-chip" id="sw-why">
+            <span class="material-symbols-rounded">help</span>
+            <span>Why?</span>
+          </button>
+        </div>
+
+        ${swPuzzle.contextCue ? `<div class="spotlight-tag">${escapeHtml(swPuzzle.contextCue)}</div>` : ''}
+
+        ${swPuzzle.beforeEnglish ? `
+          <div class="sw-shift-brief">
+            <div class="sw-brief-before"><span class="muted">From:</span> “${escapeHtml(swPuzzle.beforeEnglish)}”</div>
+            <div class="sw-brief-target">→ “${escapeHtml(swPuzzle.targetEnglish)}”</div>
+          </div>
+        ` : `
+          <div class="weaver-target">“${escapeHtml(swPuzzle.targetEnglish)}”</div>
+        `}
+
+        <div class="sw-circuit-track ${swPhase === 'solved' ? 'is-solved' : ''}" id="sw-track" aria-label="Live Japanese circuit">
+          ${(swPhase === 'solved' ? swPuzzle.fixedTokens : swPuzzle.tokens).map((t, idx) => {
+            const isTargetBolt = swPhase === 'flip' && idx === swPuzzle.faultIndex;
+            const isWrong = swPhase === 'locate' && idx === swWrongBoltIdx;
+            const isFixedHighlight = swPhase === 'solved' && !swPuzzle.answer.isDeletion && idx === swPuzzle.faultIndex;
+            if (swPhase === 'solved') {
+              return `<span class="sw-bolt is-locked ${t.role === 'particle' ? 'is-particle' : t.role === 'engine' ? 'is-engine' : ''} ${isFixedHighlight ? 'is-mutated' : ''} jp-font">${escapeHtml(t.display)}</span>`;
+            }
+            return `
+              <button type="button" class="sw-bolt jp-font ${t.role === 'particle' ? 'is-particle' : t.role === 'engine' ? 'is-engine' : ''} ${isTargetBolt ? 'is-selected-fault' : ''} ${isWrong ? 'is-wrong-bolt' : ''}" data-sw-bolt="${idx}" ${swPhase !== 'locate' ? 'disabled' : ''}>
+                ${escapeHtml(t.display)}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      ${actionHtml}
+    `;
+  }
+
   function render() {
     if (destroyed) return;
     const submode = getSubmode();
-    container.innerHTML = renderHeader(submode) + (submode === 'shift' ? renderShiftBody() : renderSlicerBody());
+    container.innerHTML = renderHeader(submode) + (submode === 'shift' ? renderShiftBody() : submode === 'slicer' ? renderSlicerBody() : renderSwitchyardBody());
 
     // Header listeners
     container.querySelectorAll('[data-lab]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const next = btn.dataset.lab === 'slicer' ? 'slicer' : 'shift';
+        const next = ['shift', 'slicer', 'switchyard'].includes(btn.dataset.lab) ? btn.dataset.lab : 'shift';
         if (next === getSubmode()) return;
         ctx.state.settings.labSubmode = next;
         ctx.saveState();
         audio.chime('tap');
         if (next === 'shift' && !shiftVerb) pickNextVerb();
         else if (next === 'slicer' && !slicerPuzzle) nextSlicerPuzzle();
+        else if (next === 'switchyard' && !swPuzzle) nextSwitchyardPuzzle();
         else render();
       });
     });
@@ -491,7 +771,8 @@ export function mountJoineryLab(container, ctx) {
         ctx.saveState();
         audio.chime('tap');
         if (getSubmode() === 'shift') loadShiftStep();
-        else nextSlicerPuzzle();
+        else if (getSubmode() === 'slicer') nextSlicerPuzzle();
+        else nextSwitchyardPuzzle();
       });
     });
 
@@ -559,9 +840,48 @@ export function mountJoineryLab(container, ctx) {
         audio.speak(btn.dataset.speakChunk, { apiKey: ctx.getApiKey() });
       });
     });
+    // Switchyard listeners
+    container.querySelectorAll('[data-swinput]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ctx.state.settings.labSwitchInput = btn.dataset.swinput === 'blind' ? 'blind' : 'contrast';
+        ctx.saveState();
+        audio.chime('tap');
+        render();
+      });
+    });
+    container.querySelectorAll('[data-swfam]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        ctx.state.settings.labSwitchFamily = btn.dataset.swfam || 'all';
+        ctx.saveState();
+        audio.chime('tap');
+        nextSwitchyardPuzzle();
+      });
+    });
+    container.querySelector('#sw-why')?.addEventListener('click', () => {
+      ctx.openSchematic(swPuzzle?.lesson || 6);
+    });
+    container.querySelectorAll('[data-sw-bolt]').forEach(btn => {
+      btn.addEventListener('click', () => handleSwitchyardBoltTap(Number(btn.dataset.swBolt)));
+    });
+    container.querySelectorAll('[data-sw-choice]').forEach(btn => {
+      btn.addEventListener('click', () => handleSwitchyardChoice(Number(btn.dataset.swChoice)));
+    });
+    container.querySelector('#sw-reveal-blind')?.addEventListener('click', () => {
+      swBlindRevealed = true;
+      audio.chime('tap');
+      render();
+      if (swPuzzle) audio.speak(swPuzzle.afterKana || swPuzzle.afterJp, { apiKey: ctx.getApiKey() });
+    });
+    container.querySelector('#sw-grade-miss')?.addEventListener('click', () => resolveSwitchyard(false));
+    container.querySelector('#sw-grade-good')?.addEventListener('click', () => resolveSwitchyard(true));
+    container.querySelector('#sw-hear-after')?.addEventListener('click', () => {
+      if (swPuzzle) audio.speak(swPuzzle.afterKana || swPuzzle.afterJp, { apiKey: ctx.getApiKey() });
+    });
+    container.querySelector('#sw-next')?.addEventListener('click', () => nextSwitchyardPuzzle());
   }
 
   if (getSubmode() === 'slicer') nextSlicerPuzzle();
+  else if (getSubmode() === 'switchyard') nextSwitchyardPuzzle();
   else pickNextVerb();
 
   return {

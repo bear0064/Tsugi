@@ -429,3 +429,54 @@ export function validateLexiconSemantics(words) {
 
   return { ok: issues.length === 0, issues, count: normalized.length };
 }
+
+/**
+ * Merges one or more lexicon packs plus user custom words into a single canonical
+ * dictionary with strict ID deduplication, sequential rank fallback, pack tagging,
+ * and automatic Schema v2 semantic normalization.
+ */
+export function mergeLexiconPacks(packs = [], customWords = [], overrides = DEFAULT_SEMANTIC_OVERRIDES) {
+  const merged = [];
+  const seenIds = new Set();
+  const duplicateIds = [];
+  let maxRank = 0;
+
+  for (const pack of (packs || [])) {
+    if (!pack || !Array.isArray(pack.words)) continue;
+    const packId = pack.id || 'core';
+    const rankOffset = Number.isFinite(pack.rankOffset) ? pack.rankOffset : 0;
+    const packTags = Array.isArray(pack.tags) ? pack.tags : [];
+
+    for (const rawWord of pack.words) {
+      if (!rawWord || !rawWord.id) continue;
+      if (seenIds.has(rawWord.id)) {
+        duplicateIds.push(rawWord.id);
+        continue;
+      }
+      seenIds.add(rawWord.id);
+      const rank = Number.isFinite(rawWord.rank) ? rawWord.rank + rankOffset : maxRank + 1;
+      if (rank > maxRank) maxRank = rank;
+      merged.push({
+        ...rawWord,
+        rank,
+        pack: rawWord.pack || packId,
+        packTags: rawWord.packTags || packTags
+      });
+    }
+  }
+
+  for (const cw of (customWords || [])) {
+    if (!cw || !cw.id || seenIds.has(cw.id)) continue;
+    seenIds.add(cw.id);
+    const rank = Number.isFinite(cw.rank) ? cw.rank : maxRank + 1;
+    if (rank > maxRank) maxRank = rank;
+    merged.push({
+      ...cw,
+      rank,
+      pack: cw.pack || 'custom'
+    });
+  }
+
+  const normalized = normalizeLexiconSemantics(merged, overrides);
+  return { words: normalized, duplicateIds, packCount: (packs || []).length };
+}

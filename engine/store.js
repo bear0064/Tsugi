@@ -94,6 +94,8 @@ export function createDefaultState() {
       pulsePoolScope: 'bench',
       labSubmode: 'shift',
       labShiftInput: 'quiz',
+      labSwitchInput: 'contrast',
+      labSwitchFamily: 'all',
       katakanaLane: true,
       sfxEnabled: true,
       hapticsEnabled: true,

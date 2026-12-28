@@ -2,6 +2,17 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- **Switchyard — Interleaved Contrast & Circuit-Debug Game (`engine/grammar.js`, `modes/joinery-lab.js`, `styles/theme.css`):** Added a 3rd Joinery Lab mode built specifically for systems thinkers to close the word-bank elimination loophole:
+  - **Phase 1 (Zero-Bank Diagnosis):** Tap the exact faulty or shifting bolt directly on the live Japanese track with no multiple-choice clues.
+  - **Phase 2 (Contrast or Blind Recall):** Flip the joint using 2–3 razor-sharp minimal-pair switches, or toggle **Blind Recall** to produce the fix unaided from memory before revealing.
+  - **6 Interleaved Contrast Families:** `に vs で` (pinpoint vs. action arena), `ある vs いる` (inanimate vs. living existence), `は vs が / も` (spotlight & inclusive shifts), `が vs を · 自他` (role & transitive/intransitive agency), `い-Adj & だ` (self-powered い-adj trap & copula negation), and `Engine Shift` (live sentence polarity/aspect mutations).
+  - **Before → After Track Delta:** Side-by-side comparison with audio, universal tap-to-inspect word links, Cure Dolly **Why?** schematic lookup, and shared FSRS grammar + pattern credit.
+- **Canonical Multi-Pack Word-Set Architecture (`data/packs.json`, `engine/semantics.js`, `engine/app.js`, `scripts/validate-lexicon.mjs`):** Added `data/packs.json` pack manifest and `mergeLexiconPacks()` with ID-collision guards and automatic Schema v2 normalization so future `#501–1,000` or JLPT N5/N4 packs merge seamlessly into the single shared Active 12 ladder without fragmenting SRS queues.
+- **48-Point Automated Self-Test (`engine/app.js`):** Added checks `#46–#48` verifying 60x Switchyard multi-family generation, multi-pack ID deduplication, and pack manifest loading (`Run Self-Test (48)`).
+
 ## [0.3.4] - 2026-12-27
 
 ### Added

@@ -3,8 +3,8 @@ import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGOR
 import { audio } from './audio.js';
 import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
-import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
-import { normalizeLexiconSemantics, validateLexiconSemantics } from './semantics.js';
+import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from './grammar.js';
+import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
@@ -58,16 +58,32 @@ class TsugiApp {
     this.bindShellEvents();
     this.registerSW();
 
-    const [freqResp, notesResp] = await Promise.all([
-      fetch('./data/freq-500.json'),
+    const [packsResp, notesResp] = await Promise.all([
+      fetch('./data/packs.json').catch(() => null),
       fetch('./data/structural-notes.json')
     ]);
-    if (!freqResp.ok || !notesResp.ok) {
-      throw new Error('Could not load static data modules.');
+    if (!notesResp.ok) {
+      throw new Error('Could not load structural notes module.');
     }
-    const freqJson = await freqResp.json();
     this.notesData = await notesResp.json();
-    this.baseDictionary = freqJson.words || [];
+    this.loadedPacks = [];
+
+    if (packsResp && packsResp.ok) {
+      const manifest = await packsResp.json();
+      const enabledPacks = (manifest.packs || []).filter(p => p && p.enabled !== false && p.path);
+      const fetched = await Promise.all(enabledPacks.map(async (p) => {
+        const r = await fetch(p.path);
+        if (!r.ok) throw new Error(`Could not load lexicon pack: ${p.id}`);
+        const json = await r.json();
+        return { ...p, words: Array.isArray(json) ? json : (json.words || []) };
+      }));
+      this.loadedPacks = fetched;
+    } else {
+      const freqResp = await fetch('./data/freq-500.json');
+      if (!freqResp.ok) throw new Error('Could not load static lexicon module.');
+      const freqJson = await freqResp.json();
+      this.loadedPacks = [{ id: 'core-500', name: 'Core Frequency #1–500', rankOffset: 0, tags: ['core'], words: freqJson.words || [] }];
+    }
 
     this.state = await store.init();
     this.rebuildDictionary();
@@ -85,7 +101,8 @@ class TsugiApp {
   }
 
   rebuildDictionary() {
-    this.dictionary = normalizeLexiconSemantics([...this.baseDictionary, ...(this.state.customWords || [])]);
+    const merged = mergeLexiconPacks(this.loadedPacks || [], this.state.customWords || []);
+    this.dictionary = merged.words;
   }
 
   registerSW() {
@@ -1547,7 +1564,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (45)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (48)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -2106,6 +2123,38 @@ class TsugiApp {
     const tokRead = findWordForToken({ surface: '読みます', kana: 'よみます' }, this.dictionary);
     const tokBeer = findWordForToken({ surface: 'ビール', kana: 'ビール' }, this.dictionary);
     assert('Token-to-word inspect resolver', tokRead?.id === 'w_019' && tokBeer?.id === 'w_310', `${tokRead?.kanji} · ${tokBeer?.kanji}`);
+
+    // Check #46: Switchyard 60x multi-family contrast & circuit-debug invariant check
+    let swOk = true;
+    let swFail = '';
+    const fams = SWITCHYARD_FAMILIES.map(f => f.id).filter(id => id !== 'all');
+    for (let i = 0; i < 60; i++) {
+      const fam = fams[i % fams.length];
+      const start = (i * 13) % Math.max(1, this.dictionary.length - 12);
+      const bench = this.dictionary.slice(start, start + 12);
+      const puz = buildSwitchyardPuzzle(bench, this.dictionary, { polite: i % 2 === 1, family: fam });
+      const hasAns = puz?.choices?.some(c => (puz.answer.isDeletion && c.isDeletion) || (!puz.answer.isDeletion && c.surface === puz.answer.surface));
+      if (!puz || puz.faultIndex < 0 || puz.faultIndex >= puz.tokens.length || !hasAns || !puz.targetEnglish || puz.beforeJp === puz.afterJp) {
+        swOk = false;
+        swFail = `${fam}:${puz?.beforeJp || 'null'}`;
+        break;
+      }
+    }
+    assert('Switchyard 60x contrast & blind-switch engine', swOk, swOk ? '60/60 across all 6 families' : swFail);
+
+    // Check #47: Multi-pack canonical lexicon merger (ID collision guard + auto-normalization)
+    const packTest = mergeLexiconPacks([
+      { id: 'p1', rankOffset: 0, words: [{ id: 't_1', rank: 1, kana: 'ほん', kanji: '本', meaning: 'book', pos: 'noun', tags: ['readable', 'object'] }] },
+      { id: 'p2', rankOffset: 500, words: [
+        { id: 't_1', rank: 1, kana: 'ほん', kanji: '本', meaning: 'duplicate', pos: 'noun', tags: ['object'] },
+        { id: 't_501', rank: 1, kana: 'ねこ', kanji: '猫', meaning: 'cat', pos: 'noun', tags: ['animate'] }
+      ] }
+    ], []);
+    const packOk = packTest.words.length === 2 && packTest.duplicateIds.includes('t_1') && packTest.words[1].rank === 501 && packTest.words[0].pack === 'p1';
+    assert('Multi-pack lexicon merger & ID-collision guard', packOk, `merged:${packTest.words.length} · deduped:${packTest.duplicateIds.length}`);
+
+    // Check #48: Canonical pack manifest loaded cleanly into shared Active 12 ladder
+    assert('Pack manifest loaded (single Active 12 ladder)', Array.isArray(this.loadedPacks) && this.loadedPacks.length >= 1 && this.dictionary[0]?.pack === 'core-500', `${this.loadedPacks.length} pack · ${this.dictionary.length} words`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

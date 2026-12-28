@@ -1939,3 +1939,654 @@ export function buildSlicerPuzzle(pool, allDictionary, { polite = false, kanaOnl
     polite
   };
 }
+
+// =========================================================================
+// v0.4.0: SWITCHYARD — Interleaved Minimal-Pair Contrast & Circuit-Debug Game
+// Closes the word-bank elimination loophole with a 2-phase mechanical loop:
+//   Phase 1: Diagnose & tap the exact fault/pivot bolt on the live Japanese track (zero choices shown)
+//   Phase 2: Flip the switch via minimal-pair contrast OR Blind unaided recall
+// =========================================================================
+
+export const SWITCHYARD_FAMILIES = [
+  { id: 'all',          label: 'All · Interleaved' },
+  { id: 'ni_de',        label: 'に vs で' },
+  { id: 'aru_iru',      label: 'ある vs いる' },
+  { id: 'wa_ga',        label: 'は vs が / も' },
+  { id: 'ga_wo',        label: 'が vs を · 自他' },
+  { id: 'adj_copula',   label: 'い-Adj & だ' },
+  { id: 'engine_shift', label: 'Engine Shift' }
+];
+
+function formatVerbPastEn(vBase) {
+  const irreg = {
+    eat: 'ate', drink: 'drank', read: 'read', buy: 'bought',
+    go: 'went', come: 'came', see: 'saw', make: 'made',
+    hold: 'held', take: 'took', write: 'wrote', speak: 'spoke',
+    meet: 'met', find: 'found', leave: 'left', sleep: 'slept'
+  };
+  if (irreg[vBase]) return irreg[vBase];
+  if (vBase.endsWith('e')) return `${vBase}d`;
+  if (/[^aeiou]y$/i.test(vBase)) return `${vBase.slice(0, -1)}ied`;
+  return `${vBase}ed`;
+}
+
+function formatVerbIngEn(vBase) {
+  const special = {
+    eat: 'eating', drink: 'drinking', read: 'reading', buy: 'buying',
+    go: 'going', see: 'seeing', hold: 'holding', run: 'running',
+    sit: 'sitting', swim: 'swimming', stop: 'stopping'
+  };
+  if (special[vBase]) return special[vBase];
+  if (vBase.endsWith('e') && !vBase.endsWith('ee')) return `${vBase.slice(0, -1)}ing`;
+  return `${vBase}ing`;
+}
+
+function makeSwitchChoice(surface, kana, label, isDeletion = false) {
+  return { surface, kana: kana || surface, label: label || surface, isDeletion };
+}
+
+function finalizeSwitchyardPuzzle(spec, kanaOnly = false) {
+  const renderTok = (t) => ({
+    ...t,
+    display: kanaOnly ? (t.kana || t.surface) : t.surface
+  });
+  const tokens = spec.tokens.map(renderTok);
+  const fixedTokens = spec.fixedTokens.map(renderTok);
+  const beforeJp = tokens.map(t => t.display).join(' ');
+  const beforeKana = tokens.map(t => t.kana || t.surface).join('');
+  const afterJp = fixedTokens.map(t => t.display).join(' ');
+  const afterKana = fixedTokens.map(t => t.kana || t.surface).join('');
+  const choices = shuffle(spec.choices).map(c => ({
+    ...c,
+    display: c.isDeletion ? c.label : (kanaOnly ? (c.kana || c.surface) : c.surface)
+  }));
+  const answer = {
+    ...spec.answer,
+    display: spec.answer.isDeletion ? spec.answer.label : (kanaOnly ? (spec.answer.kana || spec.answer.surface) : spec.answer.surface)
+  };
+  const words = [];
+  const seenW = new Set();
+  for (const t of [...tokens, ...fixedTokens]) {
+    if (t.word && t.word.id && !seenW.has(t.word.id)) {
+      seenW.add(t.word.id);
+      words.push(t.word);
+    }
+  }
+  return {
+    ...spec,
+    tokens,
+    fixedTokens,
+    beforeJp,
+    beforeKana,
+    afterJp,
+    afterKana,
+    choices,
+    answer,
+    words
+  };
+}
+
+export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kanaOnly = false, family = 'all', lastFamily = null } = {}) {
+  const universe = [...(pool || []), ...(allDictionary || []).slice(0, 140)];
+  const findM = (fn) => {
+    const pHit = (pool || []).filter(fn);
+    if (pHit.length) return pick(pHit);
+    const uHit = universe.filter(fn);
+    if (uHit.length) return pick(uHit);
+    return pick((allDictionary || []).filter(fn));
+  };
+  const byKana = (k) => universe.find(w => w.kana === k) || (allDictionary || []).find(w => w.kana === k);
+  const vTok = (verb, form = 'plain') => {
+    const c = conjugateVerb(verb, form, polite);
+    return {
+      word: verb,
+      surface: c ? c.jp : verb.kanji,
+      kana: c ? c.kana : verb.kana,
+      role: 'engine',
+      gloss: getGloss(verb)
+    };
+  };
+  const nTok = (w, role = 'car') => ({
+    word: w,
+    surface: w.kanji,
+    kana: w.kana,
+    role,
+    gloss: getGloss(w)
+  });
+  const pTok = (p, gloss = 'particle') => ({
+    surface: p,
+    kana: p,
+    role: 'particle',
+    gloss
+  });
+
+  const builders = {
+    ni_de: () => {
+      const variant = pick(['arena_read', 'arena_buy', 'exist_pin', 'dest_pin']);
+      if (variant === 'arena_read') {
+        const place = findM(isReadArena) || byKana('カフェ') || byKana('いえ');
+        const book = findM(isReadable) || byKana('ほん');
+        const readV = byKana('よむ');
+        if (!place || !book || !readV) return null;
+        const vt = vTok(readV, 'plain');
+        const loc = formatEnLocation(place);
+        return {
+          kind: 'fault',
+          family: 'ni_de',
+          familyLabel: 'に vs で · Arena/Pinpoint',
+          badge: 'Signal Fault',
+          lesson: 6,
+          contextCue: 'Action unfolding inside a place boundary',
+          beforeEnglish: null,
+          targetEnglish: `I read ${formatEnNounPhrase(book, 'indef')} ${loc}.`,
+          prompt: 'One bolt on this track breaks the grammar. Tap the faulty bolt, then flip it.',
+          tokens: [nTok(place), pTok('に', 'pinpoint'), nTok(book), pTok('を', 'target'), vt],
+          fixedTokens: [nTok(place), pTok('で', 'arena'), nTok(book), pTok('を', 'target'), vt],
+          faultIndex: 1,
+          answer: makeSwitchChoice('で', 'で', 'で · action arena'),
+          choices: [
+            makeSwitchChoice('で', 'で', 'で · action arena'),
+            makeSwitchChoice('を', 'を', 'を · direct target'),
+            makeSwitchChoice('が', 'が', 'が · subject')
+          ],
+          deltaSummary: `Reading (${readV.kanji}) is an active event unfolding inside ${place.kanji}, so the arena marker must be で (not pinpoint に).`
+        };
+      }
+      if (variant === 'arena_buy') {
+        const shop = findM(isShopPlace) || byKana('みせ');
+        const item = findM(isBuyableObject) || byKana('ほん');
+        const buyV = byKana('かう');
+        if (!shop || !item || !buyV) return null;
+        const vt = vTok(buyV, 'plain');
+        const loc = formatEnLocation(shop);
+        return {
+          kind: 'fault',
+          family: 'ni_de',
+          familyLabel: 'に vs で · Arena/Pinpoint',
+          badge: 'Signal Fault',
+          lesson: 6,
+          contextCue: 'Active shopping event inside a store',
+          beforeEnglish: null,
+          targetEnglish: `I buy ${formatEnNounPhrase(item, 'indef')} ${loc}.`,
+          prompt: 'Locate the mismatched particle bolt on this track and switch it.',
+          tokens: [nTok(shop), pTok('に', 'pinpoint'), nTok(item), pTok('を', 'target'), vt],
+          fixedTokens: [nTok(shop), pTok('で', 'arena'), nTok(item), pTok('を', 'target'), vt],
+          faultIndex: 1,
+          answer: makeSwitchChoice('で', 'で', 'で · action arena'),
+          choices: [
+            makeSwitchChoice('で', 'で', 'で · action arena'),
+            makeSwitchChoice('は', 'は', 'は · topic flag'),
+            makeSwitchChoice('の', 'の', 'の · modifier')
+          ],
+          deltaSummary: `Buying (${buyV.kanji}) happens actively inside ${shop.kanji}, which requires arena marker で rather than static に.`
+        };
+      }
+      if (variant === 'exist_pin') {
+        const room = findM(isRoomExistPlace) || byKana('へや') || byKana('いえ');
+        const item = findM(isExistableInRoom) || byKana('ほん');
+        const existV = byKana('ある');
+        if (!room || !item || !existV) return null;
+        const vt = vTok(existV, 'plain');
+        const isPl = getSem(item)?.article === 'plural';
+        return {
+          kind: 'fault',
+          family: 'ni_de',
+          familyLabel: 'に vs で · Arena/Pinpoint',
+          badge: 'Signal Fault',
+          lesson: 5,
+          contextCue: 'Static existence (no action happening)',
+          beforeEnglish: null,
+          targetEnglish: `There ${isPl ? 'are' : 'is'} ${formatEnNounPhrase(item, 'indef')} ${formatEnLocation(room, 'in')}.`,
+          prompt: 'Static existence uses a pinpoint, not an action arena. Tap the faulty bolt.',
+          tokens: [nTok(room), pTok('で', 'arena'), nTok(item), pTok('が', 'subject'), vt],
+          fixedTokens: [nTok(room), pTok('に', 'pinpoint'), nTok(item), pTok('が', 'subject'), vt],
+          faultIndex: 1,
+          answer: makeSwitchChoice('に', 'に', 'に · static pinpoint'),
+          choices: [
+            makeSwitchChoice('に', 'に', 'に · static pinpoint'),
+            makeSwitchChoice('を', 'を', 'を · direct target'),
+            makeSwitchChoice('の', 'の', 'の · modifier')
+          ],
+          deltaSummary: `Static existence (${existV.kanji}) pins location with に — never で, because nothing is being actively performed.`
+        };
+      }
+      const dest = findM(isRealDestPlace) || byKana('えき');
+      const goV = byKana('いく');
+      if (!dest || !goV) return null;
+      const vt = vTok(goV, 'plain');
+      return {
+        kind: 'fault',
+        family: 'ni_de',
+        familyLabel: 'に vs で · Arena/Pinpoint',
+        badge: 'Signal Fault',
+        lesson: 5,
+        contextCue: 'Pinpoint destination of motion',
+        beforeEnglish: null,
+        targetEnglish: `I'm going ${formatEnDest(dest)}.`,
+        prompt: 'Motion toward a destination needs a pinpoint bolt. Find and flip the fault.',
+        tokens: [nTok(dest), pTok('で', 'arena'), vt],
+        fixedTokens: [nTok(dest), pTok('に', 'pinpoint'), vt],
+        faultIndex: 1,
+        answer: makeSwitchChoice('に', 'に', 'に · destination'),
+        choices: [
+          makeSwitchChoice('に', 'に', 'に · destination'),
+          makeSwitchChoice('を', 'を', 'を · direct target'),
+          makeSwitchChoice('が', 'が', 'が · subject')
+        ],
+        deltaSummary: `${goV.kanji} points at a destination (${dest.kanji}), so it locks onto pinpoint に instead of action-arena で.`
+      };
+    },
+
+    aru_iru: () => {
+      const room = findM(isRoomExistPlace) || byKana('へや') || byKana('いえ');
+      const aruV = byKana('ある');
+      const iruV = byKana('いる');
+      const suruV = byKana('する');
+      const miruV = byKana('みる');
+      if (!room || !aruV || !iruV) return null;
+      const aruTok = vTok(aruV, 'plain');
+      const iruTok = vTok(iruV, 'plain');
+      const suruTok = suruV ? vTok(suruV, 'plain') : null;
+      const miruTok = miruV ? vTok(miruV, 'plain') : null;
+
+      if (Math.random() < 0.55) {
+        const living = findM(w => isAnimalSubject(w) || (isHumanSubject(w) && w.kana !== 'わたし')) || byKana('ねこ');
+        if (!living) return null;
+        return {
+          kind: 'fault',
+          family: 'aru_iru',
+          familyLabel: 'ある vs いる · Existence',
+          badge: 'Signal Fault',
+          lesson: 5,
+          contextCue: 'Living / animate existence engine',
+          beforeEnglish: null,
+          targetEnglish: `There is ${formatEnNounPhrase(living, 'indef')} ${formatEnLocation(room, 'in')}.`,
+          prompt: 'The cargo is a living being, but the existence engine is mismatched. Tap & fix it.',
+          tokens: [nTok(room), pTok('に', 'pinpoint'), nTok(living), pTok('が', 'subject'), aruTok],
+          fixedTokens: [nTok(room), pTok('に', 'pinpoint'), nTok(living), pTok('が', 'subject'), iruTok],
+          faultIndex: 4,
+          answer: makeSwitchChoice(iruTok.surface, iruTok.kana, `${iruTok.surface} · living exists`),
+          choices: [
+            makeSwitchChoice(iruTok.surface, iruTok.kana, `${iruTok.surface} · living exists`),
+            ...(miruTok ? [makeSwitchChoice(miruTok.surface, miruTok.kana, `${miruTok.surface} · sees`)] : []),
+            ...(suruTok ? [makeSwitchChoice(suruTok.surface, suruTok.kana, `${suruTok.surface} · does`)] : [])
+          ],
+          deltaSummary: `${living.kanji} is animate (living), so existence requires ${iruTok.surface} — never inanimate ${aruTok.surface}.`
+        };
+      }
+      const item = findM(isExistableInRoom) || byKana('ほん');
+      if (!item) return null;
+      const isPl = getSem(item)?.article === 'plural';
+      return {
+        kind: 'fault',
+        family: 'aru_iru',
+        familyLabel: 'ある vs いる · Existence',
+        badge: 'Signal Fault',
+        lesson: 5,
+        contextCue: 'Inanimate object existence engine',
+        beforeEnglish: null,
+        targetEnglish: `There ${isPl ? 'are' : 'is'} ${formatEnNounPhrase(item, 'indef')} ${formatEnLocation(room, 'in')}.`,
+        prompt: 'The cargo is an inanimate object, but the engine expects a living being. Fix it.',
+        tokens: [nTok(room), pTok('に', 'pinpoint'), nTok(item), pTok('が', 'subject'), iruTok],
+        fixedTokens: [nTok(room), pTok('に', 'pinpoint'), nTok(item), pTok('が', 'subject'), aruTok],
+        faultIndex: 4,
+        answer: makeSwitchChoice(aruTok.surface, aruTok.kana, `${aruTok.surface} · thing exists`),
+        choices: [
+          makeSwitchChoice(aruTok.surface, aruTok.kana, `${aruTok.surface} · thing exists`),
+          ...(miruTok ? [makeSwitchChoice(miruTok.surface, miruTok.kana, `${miruTok.surface} · sees`)] : []),
+          ...(suruTok ? [makeSwitchChoice(suruTok.surface, suruTok.kana, `${suruTok.surface} · does`)] : [])
+        ],
+        deltaSummary: `${item.kanji} is inanimate, so existence locks onto ${aruTok.surface} rather than living-thing ${iruTok.surface}.`
+      };
+    },
+
+    wa_ga: () => {
+      const subj = findM(w => isHumanSubject(w) && w.kana !== 'わたし') || byKana('ともだち') || byKana('ねこ');
+      const isDrink = Math.random() < 0.5;
+      const item = isDrink ? (findM(isDrinkable) || byKana('コーヒー')) : (findM(isEdible) || byKana('パン'));
+      const verb = byKana(isDrink ? 'のむ' : 'たべる');
+      if (!subj || !item || !verb) return null;
+      const vt = vTok(verb, 'plain');
+      const subjStr = formatEnSubject(subj);
+      const vBase = getVerbBase(verb);
+      const v3 = subjStr === 'I' ? vBase : thirdPersonVerb(vBase);
+      const itemNp = formatEnNounPhrase(item, 'indef');
+      const variant = pick(['wa_to_ga', 'ga_to_wa', 'wa_to_mo']);
+
+      if (variant === 'wa_to_ga') {
+        return {
+          kind: 'shift',
+          family: 'wa_ga',
+          familyLabel: 'は vs が / も · Spotlight',
+          badge: 'Meaning Shift',
+          lesson: 3,
+          contextCue: `New context: Answering "WHO ${thirdPersonVerb(vBase)} ${itemNp}?" ← spotlight backward`,
+          beforeEnglish: `As for ${subjStr.toLowerCase()}, they ${vBase} ${itemNp}.`,
+          targetEnglish: `${subjStr.toUpperCase()} ${v3} ${itemNp} (identifying who).`,
+          prompt: 'Flip the spotlight backward onto the doer. Tap the bolt that must shift.',
+          tokens: [nTok(subj), pTok('は', 'topic flag'), nTok(item), pTok('を', 'target'), vt],
+          fixedTokens: [nTok(subj), pTok('が', 'subject'), nTok(item), pTok('を', 'target'), vt],
+          faultIndex: 1,
+          answer: makeSwitchChoice('が', 'が', 'が · spotlight backward'),
+          choices: [
+            makeSwitchChoice('が', 'が', 'が · spotlight backward'),
+            makeSwitchChoice('も', 'も', 'も · also / too'),
+            makeSwitchChoice('を', 'を', 'を · direct target')
+          ],
+          deltaSummary: `Switching は → が pulls the spotlight backward onto ${subj.kanji} to answer "Who?" rather than setting a general topic.`
+        };
+      }
+      if (variant === 'ga_to_wa') {
+        return {
+          kind: 'shift',
+          family: 'wa_ga',
+          familyLabel: 'は vs が / も · Spotlight',
+          badge: 'Meaning Shift',
+          lesson: 3,
+          contextCue: `New context: General statement about ${subjStr.toLowerCase()} → spotlight forward`,
+          beforeEnglish: `${subjStr.toUpperCase()} ${v3} ${itemNp} (identifying who).`,
+          targetEnglish: `As for ${subjStr.toLowerCase()}, ${subjStr === 'I' ? 'I' : subjStr.toLowerCase()} ${v3} ${itemNp}.`,
+          prompt: 'Shift the spotlight forward onto what happens next. Tap the bolt to flip.',
+          tokens: [nTok(subj), pTok('が', 'subject'), nTok(item), pTok('を', 'target'), vt],
+          fixedTokens: [nTok(subj), pTok('は', 'topic flag'), nTok(item), pTok('を', 'target'), vt],
+          faultIndex: 1,
+          answer: makeSwitchChoice('は', 'は', 'は · topic flag'),
+          choices: [
+            makeSwitchChoice('は', 'は', 'は · topic flag'),
+            makeSwitchChoice('も', 'も', 'も · also / too'),
+            makeSwitchChoice('に', 'に', 'に · pinpoint')
+          ],
+          deltaSummary: `Switching が → は turns ${subj.kanji} into the outer topic banner so the spotlight lands forward on ${item.kanji}を${vt.surface}.`
+        };
+      }
+      return {
+        kind: 'shift',
+        family: 'wa_ga',
+        familyLabel: 'は vs が / も · Spotlight',
+        badge: 'Meaning Shift',
+        lesson: 14,
+        contextCue: 'Inclusive shift ("also / too")',
+        beforeEnglish: `${subjStr} ${v3} ${itemNp}.`,
+        targetEnglish: `${subjStr} ALSO ${v3} ${itemNp}.`,
+        prompt: 'Make this an inclusive "ALSO" statement with one bolt switch.',
+        tokens: [nTok(subj), pTok('は', 'topic flag'), nTok(item), pTok('を', 'target'), vt],
+        fixedTokens: [nTok(subj), pTok('も', 'also'), nTok(item), pTok('を', 'target'), vt],
+        faultIndex: 1,
+        answer: makeSwitchChoice('も', 'も', 'も · also / too'),
+        choices: [
+          makeSwitchChoice('も', 'も', 'も · also / too'),
+          makeSwitchChoice('が', 'が', 'が · subject'),
+          makeSwitchChoice('と', 'と', 'と · and')
+        ],
+        deltaSummary: `も ("also / too") replaces は or が directly in a single slot without stacking.`
+      };
+    },
+
+    ga_wo: () => {
+      const variant = pick(['obj_ga_to_wo', 'exist_wo_to_ga', 'intrans_stop', 'trans_stop']);
+      if (variant === 'intrans_stop' || variant === 'trans_stop') {
+        const car = byKana('くるま');
+        const stopIn = byKana('とまる');
+        const stopTr = byKana('とめる');
+        if (car && stopIn && stopTr) {
+          const inTok = vTok(stopIn, 'plain');
+          const trTok = vTok(stopTr, 'plain');
+          if (variant === 'intrans_stop') {
+            return {
+              kind: 'fault',
+              family: 'ga_wo',
+              familyLabel: 'が vs を · Role & Agency',
+              badge: 'Signal Fault',
+              lesson: 20,
+              contextCue: 'Intransitive self-move engine (止まる)',
+              beforeEnglish: null,
+              targetEnglish: 'The car stops (on its own).',
+              prompt: 'This self-move engine cannot take a direct-target を bolt. Locate & fix the fault.',
+              tokens: [nTok(car), pTok('を', 'target'), inTok],
+              fixedTokens: [nTok(car), pTok('が', 'subject'), inTok],
+              faultIndex: 1,
+              answer: makeSwitchChoice('が', 'が', 'が · self-move subject'),
+              choices: [
+                makeSwitchChoice('が', 'が', 'が · self-move subject'),
+                makeSwitchChoice('に', 'に', 'に · pinpoint'),
+                makeSwitchChoice('で', 'で', 'で · arena')
+              ],
+              deltaSummary: `${stopIn.kanji} is intransitive (the car itself stops), so ${car.kanji} must be the subject with が, not target を.`
+            };
+          }
+          const openV = byKana('あける');
+          const miruV = byKana('みる');
+          const altTok = openV ? vTok(openV, 'plain') : (miruV ? vTok(miruV, 'plain') : null);
+          return {
+            kind: 'fault',
+            family: 'ga_wo',
+            familyLabel: 'が vs を · Role & Agency',
+            badge: 'Signal Fault',
+            lesson: 20,
+            contextCue: 'Transitive agency (someone acts on 車)',
+            beforeEnglish: null,
+            targetEnglish: 'I stop the car.',
+            prompt: '車 is already marked as the target (を), so the engine must be transitive. Fix the bolt.',
+            tokens: [nTok(car), pTok('を', 'target'), inTok],
+            fixedTokens: [nTok(car), pTok('を', 'target'), trTok],
+            faultIndex: 2,
+            answer: makeSwitchChoice(trTok.surface, trTok.kana, `${trTok.surface} · stop something`),
+            choices: [
+              makeSwitchChoice(trTok.surface, trTok.kana, `${trTok.surface} · stop something`),
+              ...(altTok ? [makeSwitchChoice(altTok.surface, altTok.kana, `${altTok.surface} · ${getGloss(altTok.word)}`)] : [])
+            ],
+            deltaSummary: `When 車 takes を ("stop the car"), you need transitive ${trTok.surface} (other-move) instead of intransitive ${inTok.surface}.`
+          };
+        }
+      }
+      if (variant === 'exist_wo_to_ga') {
+        const room = findM(isRoomExistPlace) || byKana('へや') || byKana('いえ');
+        const item = findM(isExistableInRoom) || byKana('ほん');
+        const aruV = byKana('ある');
+        if (!room || !item || !aruV) return null;
+        const vt = vTok(aruV, 'plain');
+        const isPl = getSem(item)?.article === 'plural';
+        return {
+          kind: 'fault',
+          family: 'ga_wo',
+          familyLabel: 'が vs を · Role & Agency',
+          badge: 'Signal Fault',
+          lesson: 1,
+          contextCue: 'Existence engine takes a subject (が), never を',
+          beforeEnglish: null,
+          targetEnglish: `There ${isPl ? 'are' : 'is'} ${formatEnNounPhrase(item, 'indef')} ${formatEnLocation(room, 'in')}.`,
+          prompt: 'Existence is not an action done to an object. Tap & fix the broken particle bolt.',
+          tokens: [nTok(room), pTok('に', 'pinpoint'), nTok(item), pTok('を', 'target'), vt],
+          fixedTokens: [nTok(room), pTok('に', 'pinpoint'), nTok(item), pTok('が', 'subject'), vt],
+          faultIndex: 3,
+          answer: makeSwitchChoice('が', 'が', 'が · existing subject'),
+          choices: [
+            makeSwitchChoice('が', 'が', 'が · existing subject'),
+            makeSwitchChoice('で', 'で', 'で · arena'),
+            makeSwitchChoice('に', 'に', 'に · pinpoint')
+          ],
+          deltaSummary: `${aruV.kanji} means "${item.kanji} exists", so ${item.kanji} is the grammatical subject (が), never a direct object (を).`
+        };
+      }
+      const subj = byKana('わたし');
+      const item = findM(isEdible) || byKana('パン');
+      const eatV = byKana('たべる');
+      if (!subj || !item || !eatV) return null;
+      const vt = vTok(eatV, 'plain');
+      return {
+        kind: 'fault',
+        family: 'ga_wo',
+        familyLabel: 'が vs を · Role & Agency',
+        badge: 'Signal Fault',
+        lesson: 4,
+        contextCue: 'Direct recipient of an active verb',
+        beforeEnglish: null,
+        targetEnglish: `I eat ${formatEnNounPhrase(item, 'indef')}.`,
+        prompt: 'One particle bolt marks the food as the doer instead of the target. Find & flip it.',
+        tokens: [nTok(subj), pTok('は', 'topic flag'), nTok(item), pTok('が', 'subject'), vt],
+        fixedTokens: [nTok(subj), pTok('は', 'topic flag'), nTok(item), pTok('を', 'target'), vt],
+        faultIndex: 3,
+        answer: makeSwitchChoice('を', 'を', 'を · direct target'),
+        choices: [
+          makeSwitchChoice('を', 'を', 'を · direct target'),
+          makeSwitchChoice('に', 'に', 'に · pinpoint'),
+          makeSwitchChoice('で', 'で', 'で · arena')
+        ],
+        deltaSummary: `${item.kanji} is what gets eaten (not the one eating!), so it must connect to ${vt.surface} via target bolt を.`
+      };
+    },
+
+    adj_copula: () => {
+      if (!polite && Math.random() < 0.55) {
+        const adj = findM(w => w.pos === 'i_adj' && ['food', 'quality', 'size', 'age', 'price'].includes(getSem(w)?.adjClass)) || byKana('おいしい');
+        const thing = adj ? findM(w => isAdjCompatibleWithNoun(adj, w, { allowDemonstrative: false })) : null;
+        if (adj && thing) {
+          const ts = getSem(thing);
+          const isPl = ts?.article === 'plural';
+          const noThis = ts?.article === 'proper' || ts?.domain === 'language' || ts?.domain === 'time';
+          const cg = ts.gloss.charAt(0).toUpperCase() + ts.gloss.slice(1);
+          const targetEn = noThis
+            ? `${cg} is ${getGloss(adj)}.`
+            : (isPl ? `These ${ts.gloss} are ${getGloss(adj)}.` : `This ${ts.gloss} is ${getGloss(adj)}.`);
+          return {
+            kind: 'fault',
+            family: 'adj_copula',
+            familyLabel: 'い-Adj & だ · Engines',
+            badge: 'Signal Fault',
+            lesson: 8,
+            contextCue: 'Cure Dolly Core #8 · Self-powered い-adjective',
+            beforeEnglish: null,
+            targetEnglish: targetEn,
+            prompt: 'An extra bolt was illegally welded onto this い-adjective engine. Tap & remove it.',
+            tokens: [nTok(thing), pTok('が', 'subject'), { word: adj, surface: adj.kanji, kana: adj.kana, role: 'engine', gloss: getGloss(adj) }, pTok('だ', 'copula')],
+            fixedTokens: [nTok(thing), pTok('が', 'subject'), { word: adj, surface: adj.kanji, kana: adj.kana, role: 'engine', gloss: getGloss(adj) }],
+            faultIndex: 3,
+            answer: makeSwitchChoice('', '', '∅ Remove だ (self-powered)', true),
+            choices: [
+              makeSwitchChoice('', '', '∅ Remove だ (self-powered)', true),
+              makeSwitchChoice('を', 'を', 'を · direct target'),
+              makeSwitchChoice('に', 'に', 'に · pinpoint')
+            ],
+            deltaSummary: `True い-adjectives like ${adj.kanji} already carry "is" inside their final い — never attach だ to them.`
+          };
+        }
+      }
+      const kore = byKana('これ');
+      const item = findM(isCopulaObject) || byKana('ほん');
+      if (!kore || !item) return null;
+      const isPl = getSem(item)?.article === 'plural';
+      const np = formatEnNounPhrase(item, 'indef');
+      const posCop = polite ? pTok('です', 'is [polite]') : pTok('だ', 'is [copula]');
+      const negCop = polite ? pTok('じゃないです', 'is not [polite]') : pTok('じゃない', 'is not [neg]');
+      const pastCop = polite ? makeSwitchChoice('でした', 'でした', 'でした · was') : makeSwitchChoice('だった', 'だった', 'だった · was');
+      return {
+        kind: 'shift',
+        family: 'adj_copula',
+        familyLabel: 'い-Adj & だ · Engines',
+        badge: 'Meaning Shift',
+        lesson: 29,
+        contextCue: 'Copula engine negation (Core #7 → #29)',
+        beforeEnglish: `${isPl ? 'These are' : 'This is'} ${np}.`,
+        targetEnglish: `${isPl ? 'These are' : 'This is'} NOT ${np}.`,
+        prompt: 'Negate this noun identity engine by tapping and flipping one bolt.',
+        tokens: [nTok(kore), pTok('は', 'topic flag'), nTok(item), posCop],
+        fixedTokens: [nTok(kore), pTok('は', 'topic flag'), nTok(item), negCop],
+        faultIndex: 3,
+        answer: makeSwitchChoice(negCop.surface, negCop.kana, `${negCop.surface} · is not`),
+        choices: [
+          makeSwitchChoice(negCop.surface, negCop.kana, `${negCop.surface} · is not`),
+          pastCop,
+          makeSwitchChoice('から', 'から', 'から · because')
+        ],
+        deltaSummary: `Flipping ${posCop.surface} → ${negCop.surface} negates a Noun copula engine cleanly.`
+      };
+    },
+
+    engine_shift: () => {
+      const pairOptions = [
+        { verb: byKana('のむ'), obj: findM(isDrinkable) || byKana('コーヒー') },
+        { verb: byKana('たべる'), obj: findM(isEdible) || byKana('パン') },
+        { verb: byKana('よむ'), obj: findM(isReadable) || byKana('ほん') },
+        { verb: byKana('かう'), obj: findM(isBuyableObject) || byKana('ほん') }
+      ].filter(p => p.verb && p.obj);
+      const chosenPair = pick(pairOptions);
+      if (!chosenPair) return null;
+      const { verb, obj } = chosenPair;
+      const timeW = findM(w => TIME_ANCHOR_KANA.has(w.kana)) || byKana('きょう');
+      const targetForm = pick(['negative', 'past', 'te_iru', 'tai']);
+      const plainTok = vTok(verb, 'plain');
+      const targetConj = conjugateVerb(verb, targetForm, polite);
+      if (!targetConj) return null;
+      const shiftedTok = {
+        word: verb,
+        surface: targetConj.jp,
+        kana: targetConj.kana,
+        role: 'engine',
+        gloss: getGloss(verb)
+      };
+
+      const vBase = getVerbBase(verb);
+      const np = formatEnNounPhrase(obj, 'indef');
+      const timeGloss = timeW ? getGloss(timeW) : 'today';
+      const targetEnMap = {
+        negative: `(${timeGloss}) I do NOT ${vBase} ${np}.`,
+        past: `(${timeGloss}) I ${formatVerbPastEn(vBase)} ${np}.`,
+        te_iru: `(${timeGloss}) I am ${formatVerbIngEn(vBase)} ${np}.`,
+        tai: `(${timeGloss}) I WANT to ${vBase} ${np}.`
+      };
+      const formLabels = {
+        negative: 'negative',
+        past: 'past tense',
+        te_iru: 'ongoing state',
+        tai: 'desire (want to)'
+      };
+
+      const altForms = shuffle(['negative', 'past', 'te_iru', 'tai'].filter(f => f !== targetForm)).slice(0, 2);
+      const choiceObjs = [makeSwitchChoice(shiftedTok.surface, shiftedTok.kana, `${shiftedTok.surface} · ${formLabels[targetForm]}`)];
+      for (const af of altForms) {
+        const ac = conjugateVerb(verb, af, polite);
+        if (ac && ac.jp !== shiftedTok.surface && ac.jp !== plainTok.surface) {
+          choiceObjs.push(makeSwitchChoice(ac.jp, ac.kana, `${ac.jp} · ${formLabels[af]}`));
+        }
+      }
+
+      const preToks = timeW ? [nTok(timeW), nTok(obj), pTok('を', 'target')] : [nTok(obj), pTok('を', 'target')];
+      return {
+        kind: 'shift',
+        family: 'engine_shift',
+        familyLabel: `Engine Shift · ${formLabels[targetForm]}`,
+        badge: 'Meaning Shift',
+        lesson: targetConj.lesson || 10,
+        contextCue: `Live sentence mutation (${polite ? 'Polite' : 'Plain'})`,
+        beforeEnglish: `(${timeGloss}) I ${vBase} ${np}.`,
+        targetEnglish: targetEnMap[targetForm],
+        prompt: 'Tap the sentence engine at the end of the train, then mutate it to match the shift.',
+        tokens: [...preToks, plainTok],
+        fixedTokens: [...preToks, shiftedTok],
+        faultIndex: preToks.length,
+        answer: choiceObjs[0],
+        choices: choiceObjs,
+        deltaSummary: `${plainTok.surface} → ${shiftedTok.surface}: ${targetConj.shift}.`
+      };
+    }
+  };
+
+  const allFamilyKeys = Object.keys(builders);
+  let orderedKeys;
+  if (family && family !== 'all' && builders[family]) {
+    orderedKeys = [family, ...allFamilyKeys.filter(k => k !== family)];
+  } else {
+    const avoidLast = allFamilyKeys.filter(k => k !== lastFamily);
+    orderedKeys = [...shuffle(avoidLast), ...(lastFamily && builders[lastFamily] ? [lastFamily] : [])];
+  }
+
+  for (const key of orderedKeys) {
+    const spec = builders[key]();
+    if (spec && spec.tokens && spec.faultIndex >= 0 && spec.faultIndex < spec.tokens.length && spec.choices.length >= 2) {
+      return finalizeSwitchyardPuzzle(spec, kanaOnly);
+    }
+  }
+  // Guaranteed fallback
+  const fallbackSpec = builders.ni_de() || builders.aru_iru() || builders.wa_ga();
+  return finalizeSwitchyardPuzzle(fallbackSpec, kanaOnly);
+}

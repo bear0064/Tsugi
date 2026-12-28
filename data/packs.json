@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "strategy": "single-canonical-ladder",
+  "description": "Ordered lexicon packs merged into one shared Active 12 ladder via mergeLexiconPacks(). Future packs (e.g. core-1000, jlpt-n5-bridge) append cleanly without isolated SRS queues or ID collisions.",
+  "packs": [
+    {
+      "id": "core-500",
+      "name": "Core Frequency #1–500",
+      "path": "./data/freq-500.json",
+      "enabled": true,
+      "rankOffset": 0,
+      "tags": [
+        "core",
+        "frequency"
+      ]
+    }
+  ]
+}
