@@ -6,6 +6,9 @@ const AXES = ['sound', 'meaning', 'kanji', 'grammar'];
 const WORD_PACE_AXES = ['sound', 'meaning', 'kanji'];
 export const MAX_WORD_RESPONSE_MS = 15000;
 export const MAX_CLAUSE_RESPONSE_MS = 35000;
+export const RUSTY_THRESHOLD = 0.88;
+export const WARMUP_GAP_MS = 18 * 3600000;
+export const WARMUP_REPS_COUNT = 5;
 
 export function createEmptyAxis() {
   return { s: 0.45, d: 5.0, reps: 0, lapses: 0, last: 0, avgMs: 0 };
@@ -25,6 +28,39 @@ export function createWordRecord(wordId) {
   };
 }
 
+export function sanitizeAxisAvgMs(axis, maxResponseMs = MAX_WORD_RESPONSE_MS) {
+  if (!axis || typeof axis !== 'object') return axis;
+  const raw = Number(axis.avgMs) || 0;
+  if (raw > maxResponseMs) {
+    axis.avgMs = maxResponseMs;
+  } else if (raw < 0 || !Number.isFinite(raw)) {
+    axis.avgMs = 0;
+  }
+  return axis;
+}
+
+export function sanitizeStateLatencies(state) {
+  if (!state || typeof state !== 'object') return state;
+  if (state.progress && typeof state.progress === 'object') {
+    for (const rec of Object.values(state.progress)) {
+      if (!rec?.axes) continue;
+      for (const ax of AXES) {
+        const cap = ax === 'grammar' ? MAX_CLAUSE_RESPONSE_MS : MAX_WORD_RESPONSE_MS;
+        sanitizeAxisAvgMs(rec.axes[ax], cap);
+      }
+    }
+  }
+  if (state.grammarPatterns && typeof state.grammarPatterns === 'object') {
+    for (const pat of Object.values(state.grammarPatterns)) {
+      sanitizeAxisAvgMs(pat, MAX_CLAUSE_RESPONSE_MS);
+    }
+  }
+  if (state.earStats && typeof state.earStats === 'object') {
+    sanitizeAxisAvgMs(state.earStats, MAX_WORD_RESPONSE_MS);
+  }
+  return state;
+}
+
 export function retrievability(axis, now = Date.now()) {
   if (!axis || !axis.last || axis.reps === 0) return 0;
   const elapsedDays = Math.max(0, (now - axis.last) / DAY_MS);
@@ -39,15 +75,62 @@ export function inferGrade({ correct, responseMs = 2600, mistakes = 0, peeked = 
   return 3;
 }
 
-export function updateAxis(axis, grade, responseMs = 2500, now = Date.now(), maxResponseMs = MAX_WORD_RESPONSE_MS) {
+/**
+ * Lightweight Slip vs. Gap error taxonomy (v0.5.7):
+ * Fast accidental taps (< 1.1s) on already-stable words are tagged as 'slip'
+ * (attentional noise) rather than a conceptual/schema 'gap'.
+ */
+export function classifyError(axisRecord, telemetry = {}) {
+  if (telemetry.errorType === 'slip' || telemetry.errorType === 'gap') {
+    return telemetry.errorType;
+  }
+  if (telemetry.timeout || telemetry.revealed) return 'gap';
+  const ms = Number(telemetry.responseMs) || 0;
+  const knownWord = (axisRecord?.reps || 0) >= 2 && (axisRecord?.s || 0) >= 1.5;
+  if (knownWord && ms > 0 && ms < 1100) return 'slip';
+  return 'gap';
+}
+
+export function getWarmupRemaining(state) {
+  return Math.max(0, Number(state?.warmupRepsRemaining) || 0);
+}
+
+/**
+ * Arms a gentle 5-rep post-freeze warm-up buffer when returning after >= 18h
+ * of inactivity (only for learners with >= 10 logged reps).
+ */
+export function armWarmupIfNeeded(state, now = Date.now()) {
+  if (!state || typeof state !== 'object') return 0;
+  const totalReps = Object.values(state.progress || {}).reduce((sum, rec) =>
+    sum + AXES.reduce((s2, ax) => s2 + (rec?.axes?.[ax]?.reps || 0), 0), 0);
+  if (totalReps < 10) return getWarmupRemaining(state);
+
+  const lastTs = Number(state.lastActiveAt || state.updatedAt || 0);
+  if (lastTs > 0 && (now - lastTs) >= WARMUP_GAP_MS && getWarmupRemaining(state) === 0) {
+    state.warmupRepsRemaining = WARMUP_REPS_COUNT;
+  }
+  return getWarmupRemaining(state);
+}
+
+export function updateAxis(axis, grade, responseMs = 2500, now = Date.now(), maxResponseMs = MAX_WORD_RESPONSE_MS, opts = {}) {
   const a = axis ? { ...axis } : createEmptyAxis();
   const r = a.reps > 0 ? retrievability(a, now) : 0.85;
   const fuzz = 0.94 + Math.random() * 0.12;
+  const isWarmup = Boolean(opts?.warmup);
+  const isSlip = opts?.errorType === 'slip';
 
   if (grade === 1) {
     a.lapses += 1;
-    a.s = Math.max(0.25, Math.min(a.s * 0.4, 0.75)) * fuzz;
-    a.d = Math.min(9.8, a.d + 0.85);
+    if (isWarmup) {
+      a.s = Math.max(0.35, Math.min(a.s * 0.65, 1.1)) * fuzz;
+      a.d = Math.min(9.8, a.d + 0.35);
+    } else if (isSlip) {
+      a.s = Math.max(0.35, Math.min(a.s * 0.6, 1.0)) * fuzz;
+      a.d = Math.min(9.8, a.d + 0.35);
+    } else {
+      a.s = Math.max(0.25, Math.min(a.s * 0.4, 0.75)) * fuzz;
+      a.d = Math.min(9.8, a.d + 0.85);
+    }
   } else {
     a.reps += 1;
     const mult = grade === 4 ? 2.25 : grade === 3 ? 1.72 : 1.22;
@@ -63,7 +146,8 @@ export function updateAxis(axis, grade, responseMs = 2500, now = Date.now(), max
   a.last = now;
   if (responseMs > 0) {
     const cappedMs = Math.min(Math.round(responseMs), maxResponseMs);
-    a.avgMs = a.avgMs ? Math.round(a.avgMs * 0.7 + cappedMs * 0.3) : cappedMs;
+    const prevAvg = a.avgMs ? Math.min(a.avgMs, maxResponseMs) : 0;
+    a.avgMs = prevAvg ? Math.round(prevAvg * 0.7 + cappedMs * 0.3) : cappedMs;
   }
   return a;
 }
@@ -119,7 +203,10 @@ export function recordGrammarPattern(state, lessonNum, telemetry = {}, now = Dat
   const key = String(num);
   const prev = state.grammarPatterns[key] || createEmptyAxis();
   const grade = inferGrade(telemetry);
-  const next = updateAxis(prev, grade, telemetry.responseMs || 4500, now, MAX_CLAUSE_RESPONSE_MS);
+  const inWarmup = getWarmupRemaining(state) > 0;
+  const next = updateAxis(prev, grade, telemetry.responseMs || 4500, now, MAX_CLAUSE_RESPONSE_MS, {
+    warmup: inWarmup
+  });
   state.grammarPatterns[key] = next;
   return next;
 }
@@ -127,7 +214,7 @@ export function recordGrammarPattern(state, lessonNum, telemetry = {}, now = Dat
 export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
   const now = Date.now();
   const word = dictionary.find(w => w.id === wordId);
-  if (!word) return { graduated: false, unlockedWord: null, grade: 3 };
+  if (!word) return { graduated: false, unlockedWord: null, grade: 3, errorType: null, warmupUsed: false };
 
   if (!state.progress[wordId]) {
     state.progress[wordId] = createWordRecord(wordId);
@@ -135,14 +222,36 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
   const rec = state.progress[wordId];
   const grade = inferGrade(telemetry);
   const capMs = axis === 'grammar' ? MAX_CLAUSE_RESPONSE_MS : MAX_WORD_RESPONSE_MS;
-  rec.axes[axis] = updateAxis(rec.axes[axis], grade, telemetry.responseMs || 2500, now, capMs);
+  const inWarmup = getWarmupRemaining(state) > 0;
+  const errorType = grade === 1 ? classifyError(rec.axes[axis], telemetry) : null;
+
+  rec.axes[axis] = updateAxis(rec.axes[axis], grade, telemetry.responseMs || 2500, now, capMs, {
+    warmup: inWarmup,
+    errorType
+  });
+
+  if (grade === 1) {
+    if (!state.errorTelemetry || typeof state.errorTelemetry !== 'object') {
+      state.errorTelemetry = { slips: 0, gaps: 0 };
+    }
+    if (errorType === 'slip') state.errorTelemetry.slips = (state.errorTelemetry.slips || 0) + 1;
+    else state.errorTelemetry.gaps = (state.errorTelemetry.gaps || 0) + 1;
+  }
+
+  if (inWarmup) {
+    state.warmupRepsRemaining = Math.max(0, getWarmupRemaining(state) - 1);
+  }
+  state.lastActiveAt = now;
 
   // Track independent blind Ear listening comprehension separately from visual Sound decoding
   if (axis === 'sound' && telemetry.earMode) {
     const prevEar = state.earStats && typeof state.earStats === 'object'
       ? state.earStats
       : createEmptyAxis();
-    state.earStats = updateAxis(prevEar, grade, telemetry.responseMs || 2500, now);
+    state.earStats = updateAxis(prevEar, grade, telemetry.responseMs || 2500, now, MAX_WORD_RESPONSE_MS, {
+      warmup: inWarmup,
+      errorType
+    });
   }
 
   // Prevent axis starvation: identifying meaning from Kanji or Ear-Only audio
@@ -153,7 +262,7 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
   }
 
   if (grade === 1) {
-    if (!state.recentMisses.includes(wordId)) {
+    if (!inWarmup && errorType !== 'slip' && !state.recentMisses.includes(wordId)) {
       state.recentMisses.unshift(wordId);
       state.recentMisses = state.recentMisses.slice(0, 12);
     }
@@ -177,7 +286,7 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
     unlockedWord = refillActiveBucket(state, dictionary);
   }
 
-  return { graduated, unlockedWord, grade };
+  return { graduated, unlockedWord, grade, errorType, warmupUsed: inWarmup };
 }
 
 export function getEffectivePackScope(state) {
@@ -245,7 +354,7 @@ export function switchPackScope(state, dictionary, nextScope) {
     state.packBenches = {};
   }
   const prevScope = getEffectivePackScope(state);
-  const activePacks = Array.isArray(state.settings?.activePacks) && state.settings.activePacks.length
+  const activePacks = Array.isArray(state?.settings?.activePacks) && state.settings.activePacks.length
     ? state.settings.activePacks
     : ['freq-1'];
   const validNext = (nextScope === 'all' || activePacks.includes(nextScope))
@@ -274,24 +383,35 @@ export function switchPackScope(state, dictionary, nextScope) {
   return effNext;
 }
 
-export function buildSessionPool(state, dictionary, desiredCount = 12) {
-  const now = Date.now();
-  const scope = getEffectivePackScope(state);
+/**
+ * Returns graduated words in the current pack scope whose retrievability has
+ * dipped below RUSTY_THRESHOLD (0.88), ordered most-decayed first.
+ */
+export function getRustyWords(state, dictionary, now = Date.now(), scopeOverride = null) {
+  if (!state || !Array.isArray(dictionary) || !dictionary.length) return [];
+  const scope = scopeOverride || getEffectivePackScope(state);
   const activePacks = state?.settings?.activePacks || ['freq-1'];
   const scopedIds = new Set(getWordsForPackScope(dictionary, activePacks, scope).map(w => w.id));
   const byId = new Map(dictionary.map(w => [w.id, w]));
 
-  const rustyGraduated = Object.values(state.progress)
-    .filter(r => r.graduated && byId.has(r.id) && (!scopedIds.size || scopedIds.has(r.id)))
+  return Object.values(state.progress || {})
+    .filter(r => r?.graduated && byId.has(r.id) && (!scopedIds.size || scopedIds.has(r.id)))
     .map(r => {
-      const rMean = retrievability(r.axes.meaning, now);
-      const rSound = retrievability(r.axes.sound, now);
-      return { id: r.id, minR: Math.min(rMean || 1, rSound || 1) };
+      const rMean = retrievability(r.axes?.meaning, now);
+      const rSound = retrievability(r.axes?.sound, now);
+      const minR = Math.min(rMean || 1, rSound || 1);
+      return { word: byId.get(r.id), minR, record: r };
     })
-    .filter(item => item.minR < 0.88)
-    .sort((a, b) => a.minR - b.minR)
+    .filter(item => item.minR < RUSTY_THRESHOLD)
+    .sort((a, b) => a.minR - b.minR);
+}
+
+export function buildSessionPool(state, dictionary, desiredCount = 12) {
+  const now = Date.now();
+  const byId = new Map(dictionary.map(w => [w.id, w]));
+  const rustyGraduated = getRustyWords(state, dictionary, now)
     .slice(0, 2)
-    .map(item => byId.get(item.id));
+    .map(item => item.word);
 
   const activeWords = state.activeIds.map(id => byId.get(id)).filter(Boolean);
   const combined = [...activeWords];
@@ -421,7 +541,7 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now(), scop
       const rM = retrievability(r.axes?.meaning, now);
       const rS = retrievability(r.axes?.sound, now);
       const minR = Math.min(rM || 1, rS || 1);
-      const isRusty = minR < 0.88;
+      const isRusty = minR < RUSTY_THRESHOLD;
       status = isRusty ? 'rusty' : 'graduated';
       counts.graduated += 1;
       if (isRusty) counts.rusty += 1;
@@ -474,23 +594,29 @@ export function getProgressDiagnostics(state, dictionary, now = Date.now(), scop
     axisBalance[ax] = Math.round(sum / denom);
   }
 
-  // IMP-02: Compute Active 12 Word-Recall median latency (sound/meaning/kanji) and relative slow threshold (1.5x median)
+  // IMP-02: Compute Active 12 Word-Recall median latency (clamped) and relative slow threshold (1.5x median)
   const wordRecallMsList = activeWords.map(w => {
     const r = state.progress[w.id];
-    const vals = WORD_PACE_AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+    const vals = WORD_PACE_AXES
+      .map(ax => Math.min(r?.axes?.[ax]?.avgMs || 0, MAX_WORD_RESPONSE_MS))
+      .filter(v => v > 0);
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
   }).filter(v => v > 0);
   const wordMedianMs = computeMedian(wordRecallMsList);
   const slowThresholdMs = Math.max(3200, Math.round((wordMedianMs || 3500) * 1.5));
 
-  // Friction / Leech detection using relative latency cutoff on word-recall axes
+  // Friction / Leech detection using clamped relative latency cutoff on word-recall axes
   const missSet = new Set(state.recentMisses || []);
   const leeches = activeWords
     .map(w => {
       const r = state.progress[w.id];
       const totalLapses = AXES.reduce((acc, ax) => acc + (r?.axes?.[ax]?.lapses || 0), 0);
-      const wordVals = WORD_PACE_AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
-      const fallbackVals = AXES.map(ax => r?.axes?.[ax]?.avgMs || 0).filter(v => v > 0);
+      const wordVals = WORD_PACE_AXES
+        .map(ax => Math.min(r?.axes?.[ax]?.avgMs || 0, MAX_WORD_RESPONSE_MS))
+        .filter(v => v > 0);
+      const fallbackVals = AXES
+        .map(ax => Math.min(r?.axes?.[ax]?.avgMs || 0, ax === 'grammar' ? MAX_CLAUSE_RESPONSE_MS : MAX_WORD_RESPONSE_MS))
+        .filter(v => v > 0);
       const vals = wordVals.length ? wordVals : fallbackVals;
       const meanMs = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
       const isSlow = meanMs > slowThresholdMs;
@@ -525,11 +651,9 @@ export function recordLessonSolved(state, lessonNum, unassisted = true, zeroMist
 
 /**
  * Builds a compact, 1-line JSONL longitudinal telemetry snapshot for N=1 analysis.
- * v0.2.0: Splits wordMedianMs (recall) vs clauseMedianMs (assembly), reports total graduated +
- * rusty subset, independent Ear listening stats, and pattern-level grammar coverage.
+ * v0.5.7: Adds errorTelemetry (slips vs gaps), warmupRemaining, and clamped pace metrics.
  */
 export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSION, now = Date.now(), scopeOverride = null) {
-  const scope = scopeOverride || 'all';
   const diag = getProgressDiagnostics(state, dictionary, now, scopeOverride);
   const reps = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
   const axisLapses = { sound: 0, meaning: 0, kanji: 0, grammar: 0 };
@@ -594,6 +718,7 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSI
   const earLapses = ear.lapses || 0;
   const earPct = earReps > 0 ? Math.min(100, Math.round(((ear.s || 0) / 2.2) * 100)) : 0;
   const patternsTracked = Object.keys(state.grammarPatterns || {}).length;
+  const errTel = state.errorTelemetry || {};
 
   return {
     ts: new Date(now).toISOString(),
@@ -620,6 +745,11 @@ export function buildTelemetrySnapshot(state, dictionary, appVersion = APP_VERSI
     patternsTracked,
     clausesBuilt: state.clausesBuilt || 0,
     solvedLessons: Object.keys(state.solvedLessons || {}).length,
+    errorTelemetry: {
+      slips: errTel.slips || 0,
+      gaps: errTel.gaps || 0
+    },
+    warmupRemaining: getWarmupRemaining(state),
     friction: diag.leeches.map(l => ({
       id: l.word.id,
       jp: l.word.kanji,
@@ -726,9 +856,9 @@ export function getWeakestAxisNudge(state, dictionary, now = Date.now()) {
   const pct = snap.axes[axis] || 0;
   const routeMap = {
     grammar: { mode: 'weaver', secondaryMode: 'lab', suffix: '' },
-    kanji:   { mode: 'pulse',  secondaryMode: null,  suffix: ' (Text)' },
-    sound:   { mode: 'pulse',  secondaryMode: null,  suffix: ' (Ear)' },
-    meaning: { mode: 'snap',   secondaryMode: null,  suffix: '' }
+    kanji: { mode: 'pulse', secondaryMode: null, suffix: ' (Text)' },
+    sound: { mode: 'pulse', secondaryMode: null, suffix: ' (Ear)' },
+    meaning: { mode: 'snap', secondaryMode: null, suffix: '' }
   };
   const route = routeMap[axis] || routeMap.grammar;
   return {
@@ -743,9 +873,10 @@ export function getWeakestAxisNudge(state, dictionary, now = Date.now()) {
 }
 
 /**
- * v0.2.0 Read-Only Smart Mode Router for the Bench Hero CTA:
- * Deep-links straight into the exact sub-mode your live telemetry calls for
- * (button-label only, no cluttered sub-lines).
+ * v0.5.7 Read-Only Smart Mode Router for the Bench Hero CTA:
+ * 1) Seeds fresh 0-rep Active 12 rotations in Snap & Run before throwing them into clauses.
+ * 2) Routes Rusty graduated words directly into Focus Pulse · Rusty triage.
+ * 3) Routes high-lapse Grammar benches to Switchyard / Engine Shift before Clause Weaver.
  */
 export function getSmartModeRoute(state, dictionary, now = Date.now()) {
   const fallback = {
@@ -758,22 +889,41 @@ export function getSmartModeRoute(state, dictionary, now = Date.now()) {
   if (!state || !Array.isArray(dictionary) || !dictionary.length) return fallback;
 
   const snap = buildTelemetrySnapshot(state, dictionary, APP_VERSION, now);
+  const activeIds = Array.isArray(state.activeIds) ? state.activeIds : [];
 
-  // Priority 1: Catch decaying graduated words inside FSRS's high-yield recallBonus window
-  if ((snap.rusty || 0) >= 5) {
+  // Priority 1: Seed fresh unprimed bench rotations in Snap & Run first
+  const unseededCount = activeIds.filter(id => {
+    const rec = state.progress?.[id];
+    if (!rec?.axes) return true;
+    return AXES.every(ax => (rec.axes[ax]?.reps || 0) === 0);
+  }).length;
+  if (unseededCount >= 3 && (snap.totalReps || 0) >= 6) {
     return {
-      mode: 'pulse',
-      submode: { pulsePoolScope: 'sweep', pulseEarMode: true },
-      icon: 'radar',
-      label: `Sweep ${snap.rusty} Rusty Words · Pulse`,
-      reason: 'rusty'
+      mode: 'snap',
+      submode: null,
+      icon: 'bolt',
+      label: `Seed ${unseededCount} Fresh Words · Snap`,
+      reason: 'unseeded_bench'
     };
   }
 
   const nudge = getWeakestAxisNudge(state, dictionary, now);
+
+  // Priority 2: On-demand Rusty triage inside FSRS's high-yield recallBonus window
+  if ((snap.rusty || 0) >= 3 || ((snap.rusty || 0) >= 1 && !nudge)) {
+    const n = snap.rusty;
+    return {
+      mode: 'pulse',
+      submode: { pulsePoolScope: 'rusty', pulseEarMode: false },
+      icon: 'radar',
+      label: `Clear ${n} Rusty ${n === 1 ? 'Word' : 'Words'} · Pulse`,
+      reason: 'rusty'
+    };
+  }
+
   if (!nudge) return fallback;
 
-  // Priority 2: Lagging Grammar → Engine Shift if core verb lessons haven't fired, else Clause Weaver
+  // Priority 3: Lagging Grammar → Engine Shift (core stems), Switchyard (high lapses), else Clause Weaver
   if (nudge.axis === 'grammar') {
     const solved = state.solvedLessons || {};
     const coreVerbLessons = ['10', '11', '12', '19'];
@@ -787,6 +937,17 @@ export function getSmartModeRoute(state, dictionary, now = Date.now()) {
         reason: 'grammar_lab'
       };
     }
+    const benchGrammarLapses = activeIds.reduce((sum, id) => sum + (state.progress?.[id]?.axes?.grammar?.lapses || 0), 0);
+    const recentGrammarLapses = (state.recentMisses || []).reduce((sum, id) => sum + (state.progress?.[id]?.axes?.grammar?.lapses || 0), 0);
+    if (benchGrammarLapses >= 4 || recentGrammarLapses >= 4 || (snap.axes?.grammar || 0) < 35) {
+      return {
+        mode: 'lab',
+        submode: { labSubmode: 'switchyard' },
+        icon: 'science',
+        label: 'Debug Grammar Traps · Switchyard',
+        reason: 'grammar_switchyard'
+      };
+    }
     return {
       mode: 'weaver',
       submode: null,
@@ -796,7 +957,7 @@ export function getSmartModeRoute(state, dictionary, now = Date.now()) {
     };
   }
 
-  // Priority 3: Lagging Sound → Blind Ear Drill in Focus Pulse
+  // Priority 4: Lagging Sound → Blind Ear Drill in Focus Pulse
   if (nudge.axis === 'sound') {
     return {
       mode: 'pulse',
@@ -807,7 +968,7 @@ export function getSmartModeRoute(state, dictionary, now = Date.now()) {
     };
   }
 
-  // Priority 4: Lagging Kanji → Text Reflex in Focus Pulse
+  // Priority 5: Lagging Kanji → Text Reflex in Focus Pulse
   if (nudge.axis === 'kanji') {
     return {
       mode: 'pulse',

@@ -1,7 +1,15 @@
 import { APP_VERSION, CACHE_NAME } from './version.js';
 import { store, createDefaultState, parseBulkWords, resolveSemanticTags, CATEGORY_PRESETS } from './store.js';
 import { audio } from './audio.js';
-import { refillActiveBucket, switchPackScope, getEffectivePackScope, getWordMasteryPips, getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord, recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern, buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute, computeSessionReceipt, updateAxis, MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS } from './fsrs.js';
+import {
+  refillActiveBucket, switchPackScope, getEffectivePackScope, getWordMasteryPips,
+  getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord,
+  recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern,
+  buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute,
+  computeSessionReceipt, updateAxis, sanitizeStateLatencies, getRustyWords,
+  armWarmupIfNeeded, getWarmupRemaining, classifyError,
+  MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS, WARMUP_GAP_MS
+} from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from './grammar.js';
 import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks, getWordsForPackScope, getWordBadgeInScope, getWordAllPackBadges, getWordRankInScope } from './semantics.js';
@@ -14,22 +22,22 @@ import { mountJoineryLab } from '../modes/joinery-lab.js';
 const THEMES = {
   kintsugi: {
     name: 'Kintsugi Indigo',
-    dark:  { bg:'#0D1119', surf:'#151B28', surf2:'#1E2638', surf3:'#283249', ink:'#F4F7FF', muted:'#9AA6C4', pri:'#F2BA4E', priInk:'#1B1303', sec:'#7FA6FF', ok:'#59D19B', err:'#FF7A85', border:'rgba(242,186,78,0.22)' },
+    dark: { bg:'#0D1119', surf:'#151B28', surf2:'#1E2638', surf3:'#283249', ink:'#F4F7FF', muted:'#9AA6C4', pri:'#F2BA4E', priInk:'#1B1303', sec:'#7FA6FF', ok:'#59D19B', err:'#FF7A85', border:'rgba(242,186,78,0.22)' },
     light: { bg:'#F6F4EE', surf:'#FFFFFF', surf2:'#EEEAE1', surf3:'#E4DDD0', ink:'#171A23', muted:'#5A6275', pri:'#B8760C', priInk:'#FFFFFF', sec:'#2F59B8', ok:'#1E8458', err:'#C83B4B', border:'rgba(184,118,12,0.24)' }
   },
   matcha: {
     name: 'Matcha Grove',
-    dark:  { bg:'#0E1612', surf:'#16211C', surf2:'#1F2E27', surf3:'#2A3D34', ink:'#EEF7F1', muted:'#9BB5A6', pri:'#8CD99F', priInk:'#0A2413', sec:'#E6C16C', ok:'#6EE0A8', err:'#FF8A80', border:'rgba(140,217,159,0.22)' },
+    dark: { bg:'#0E1612', surf:'#16211C', surf2:'#1F2E27', surf3:'#2A3D34', ink:'#EEF7F1', muted:'#9BB5A6', pri:'#8CD99F', priInk:'#0A2413', sec:'#E6C16C', ok:'#6EE0A8', err:'#FF8A80', border:'rgba(140,217,159,0.22)' },
     light: { bg:'#F3F7F4', surf:'#FFFFFF', surf2:'#E7EFE9', surf3:'#DAE6DD', ink:'#15221B', muted:'#506659', pri:'#2D6E46', priInk:'#FFFFFF', sec:'#9A6E14', ok:'#247A4B', err:'#C43D44', border:'rgba(45,110,70,0.22)' }
   },
   sakura: {
     name: 'Sakura Dusk',
-    dark:  { bg:'#161016', surf:'#211821', surf2:'#2D212D', surf3:'#3A2C3B', ink:'#FBF2FA', muted:'#BA9FB9', pri:'#F59BC0', priInk:'#2A0A19', sec:'#F3C476', ok:'#7CD8A9', err:'#FF7D8C', border:'rgba(245,155,192,0.24)' },
+    dark: { bg:'#161016', surf:'#211821', surf2:'#2D212D', surf3:'#3A2C3B', ink:'#FBF2FA', muted:'#BA9FB9', pri:'#F59BC0', priInk:'#2A0A19', sec:'#F3C476', ok:'#7CD8A9', err:'#FF7D8C', border:'rgba(245,155,192,0.24)' },
     light: { bg:'#FAF4F7', surf:'#FFFFFF', surf2:'#F2E7ED', surf3:'#E8D9E1', ink:'#231621', muted:'#6B5467', pri:'#AE3E71', priInk:'#FFFFFF', sec:'#9C6715', ok:'#217C52', err:'#C5394A', border:'rgba(174,62,113,0.22)' }
   },
   amber: {
     name: 'Amber Forge',
-    dark:  { bg:'#16120D', surf:'#211B14', surf2:'#2E251C', surf3:'#3C3125', ink:'#FDF6EC', muted:'#BBA992', pri:'#F5A64B', priInk:'#241302', sec:'#82B8FF', ok:'#6FD49E', err:'#FF7E75', border:'rgba(245,166,75,0.25)' },
+    dark: { bg:'#16120D', surf:'#211B14', surf2:'#2E251C', surf3:'#3C3125', ink:'#FDF6EC', muted:'#BBA992', pri:'#F5A64B', priInk:'#241302', sec:'#82B8FF', ok:'#6FD49E', err:'#FF7E75', border:'rgba(245,166,75,0.25)' },
     light: { bg:'#FAF5EE', surf:'#FFFFFF', surf2:'#F2E9DD', surf3:'#E7DAC9', ink:'#221A12', muted:'#6B5C4C', pri:'#B85F0A', priInk:'#FFFFFF', sec:'#2B5CB3', ok:'#1E7D52', err:'#C53B3B', border:'rgba(184,95,10,0.24)' }
   }
 };
@@ -52,15 +60,65 @@ class TsugiApp {
     this.knownActiveIds = new Set();
     this.sessionTracker = null;
     this.lastReceipt = null;
+    this.bootProbe = null;
+  }
+
+  updateBootSplash(message, pct = 25, isOk = false) {
+    const statusEl = document.getElementById('boot-status');
+    const barEl = document.getElementById('boot-bar-fill');
+    if (statusEl) {
+      statusEl.textContent = message;
+      statusEl.classList.toggle('is-ok', Boolean(isOk));
+    }
+    if (barEl) {
+      barEl.style.width = `${Math.max(10, Math.min(100, pct))}%`;
+    }
+  }
+
+  dismissBootSplash(minRemainingMs = 0) {
+    const splash = document.getElementById('boot-splash');
+    if (!splash) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const waitMs = reduced ? 0 : Math.max(0, minRemainingMs);
+    setTimeout(() => {
+      splash.classList.add('is-done');
+      setTimeout(() => splash.remove(), reduced ? 20 : 320);
+    }, waitMs);
+  }
+
+  /**
+   * Sub-millisecond live startup probe (v0.5.7): checks 4 critical runtime invariants
+   * on boot without executing the full 64-point simulation suite.
+   */
+  runBootProbe(startedAt = performance.now()) {
+    const checks = [
+      { name: 'Dictionaries', ok: (this.dictionary?.length || 0) >= 500 },
+      { name: 'Schematics', ok: (this.notesData?.notes?.length || 0) >= 20 },
+      { name: 'Active 12', ok: (this.state?.activeIds?.length || 0) >= 1 },
+      { name: 'Storage', ok: store.backend === 'IndexedDB' || store.backend === 'localStorage' }
+    ];
+    const passed = checks.filter(c => c.ok).length;
+    const ms = Math.max(1, Math.round(performance.now() - startedAt));
+    return {
+      ok: passed === checks.length,
+      passed,
+      total: checks.length,
+      ms,
+      checks
+    };
   }
 
   async init() {
+    const bootStartedAt = performance.now();
+    this.updateBootSplash('Initializing Tsugi…', 20);
+
     if (location.search.includes('u=')) {
       try { history.replaceState(null, '', location.pathname); } catch (_) {}
     }
     this.bindShellEvents();
     this.registerSW();
 
+    this.updateBootSplash('Loading dictionaries…', 48);
     const [packsResp, notesResp] = await Promise.all([
       fetch('./data/packs.json').catch(() => null),
       fetch('./data/structural-notes.json')
@@ -97,10 +155,12 @@ class TsugiApp {
     }
     this.loadedPacks = this.installedPacks;
 
+    this.updateBootSplash('Hydrating FSRS engine…', 76);
     this.state = await store.init();
     this.rebuildDictionary();
 
     refillActiveBucket(this.state, this.dictionary);
+    const armedWarmup = armWarmupIfNeeded(this.state);
     this.applyTheme();
     audio.sfxEnabled = !!this.state.settings.sfxEnabled;
     audio.hapticsEnabled = this.state.settings.hapticsEnabled !== false;
@@ -110,6 +170,22 @@ class TsugiApp {
     this.syncBenchTrackers();
     await this.saveState();
     this.setMode('home');
+
+    this.bootProbe = this.runBootProbe(bootStartedAt);
+    this.updateBootSplash(
+      this.bootProbe.ok ? `Engine OK · v${APP_VERSION}` : `Boot check ${this.bootProbe.passed}/${this.bootProbe.total}`,
+      100,
+      this.bootProbe.ok
+    );
+
+    const elapsed = performance.now() - bootStartedAt;
+    this.dismissBootSplash(Math.max(0, 320 - elapsed));
+
+    if (armedWarmup > 0) {
+      setTimeout(() => {
+        this.toast(`Welcome back — ${armedWarmup}-rep Warm-Up buffer active (softer misses).`, 3600);
+      }, 480);
+    }
   }
 
   getActivePackIds() {
@@ -490,6 +566,7 @@ class TsugiApp {
     const bands = getBandCoverage(this.state, this.dictionary, curScope, this.installedPacks);
     const nudge = getWeakestAxisNudge(this.state, this.dictionary);
     const smartRoute = getSmartModeRoute(this.state, this.dictionary);
+    const warmupLeft = getWarmupRemaining(this.state);
     const activeWords = this.state.activeIds
       .map(id => this.dictionary.find(w => w.id === id))
       .filter(Boolean);
@@ -576,7 +653,7 @@ class TsugiApp {
       <section class="hero-card fade-in">
         <div class="hero-top">
           <div>
-            <div class="hero-kicker">${escapeHtml(heroKicker)}</div>
+            <div class="hero-kicker">${escapeHtml(heroKicker)}${warmupLeft > 0 ? ` · <span class="warmup-pill">Warm-Up ${warmupLeft}</span>` : ''}</div>
             <h1 class="hero-title">Join kanji, reading &amp; structure in 90s bursts.</h1>
           </div>
           <div class="coverage-ring" title="Mastered frequency coverage">
@@ -640,7 +717,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">radar</span></div>
           <div class="mode-copy">
             <div class="mode-title-row"><strong>Focus Pulse</strong>${nudgePillFor('pulse')}</div>
-            <span>Text or Ear-Only blind mode · Quiz or Zero-Choice Recall</span>
+            <span>Bench · Sweep · Rusty triage · Text or blind Ear mode</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -649,7 +726,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">science</span></div>
           <div class="mode-copy">
             <div class="mode-title-row"><strong>Joinery Lab</strong>${nudgePillFor('lab')}</div>
-            <span>Engine Shift verb-stem mutator · Unspaced Slicer drill</span>
+            <span>Engine Shift · Unspaced Slicer · Switchyard contrast debugger</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -738,6 +815,7 @@ class TsugiApp {
     const body = document.getElementById('brick-body');
     if (!sheet || !body || !brickChar) return;
 
+    const paneScope = getEffectivePackScope(this.state);
     const label = getBrickLabel(brickChar);
     const matches = findWordsByBrick(brickChar, this.dictionary);
     const activeSet = new Set(this.state.activeIds);
@@ -1279,8 +1357,8 @@ class TsugiApp {
             const badge = isMastered
               ? `<span class="status-pill ok">✓ ${cleanHits}× clean</span>`
               : isPracticed
-                ? `<span class="status-pill gold">${rec.count}× practiced</span>`
-                : `<span class="muted">Stage ${n.stage}</span>`;
+              ? `<span class="status-pill gold">${rec.count}× practiced</span>`
+              : `<span class="muted">Stage ${n.stage}</span>`;
             return `
               <button class="mech-row ${isMastered ? 'is-solved' : ''}" data-lesson="${n.lesson}">
                 <div class="mech-top">
@@ -1324,6 +1402,8 @@ class TsugiApp {
       const isLegacyBase = base && (!base.ver || String(base.ver).startsWith('0.1.'));
       const baseGrad = base ? (isLegacyBase ? (base.graduated || 0) + (base.rusty || 0) : (base.graduated || 0)) : 0;
       const basePace = base ? (base.wordMedianMs || base.medianMs || 0) : 0;
+      const errSlips = snap.errorTelemetry?.slips || 0;
+      const errGaps = snap.errorTelemetry?.gaps || 0;
       const axisMeta = [
         { key: 'meaning', label: 'Meaning' },
         { key: 'sound', label: 'Sound' },
@@ -1345,16 +1425,18 @@ class TsugiApp {
 
             <div class="stats-legend-box" id="stats-legend-box" hidden>
               <div><strong>Current 12 Stability:</strong> Memory strength of only your <em>current</em> 12 active words — it naturally dips when mastered words graduate and fresh ones rotate in.</div>
-              <div><strong>Rusty:</strong> Previously mastered words ready for a quick refresh before they fade (normal spaced repetition).</div>
+              <div><strong>Rusty:</strong> Previously mastered words ready for a quick refresh. Tap the Rusty pill to clear them directly in Focus Pulse.</div>
               <div><strong>Axis Spread:</strong> Gap between your strongest and weakest skill on the current bench (<strong>lower = more balanced</strong>).</div>
-              <div><strong>Word vs. Clause Pace:</strong> Median single-word recall speed vs. multi-word sentence assembly (capped on AFK pauses).</div>
+              <div><strong>Word vs. Clause Pace:</strong> Median single-word recall speed vs. multi-word sentence assembly (legacy &amp; AFK pauses clamped).</div>
             </div>
 
             <div class="stats-cohort">
               <span class="stats-pill is-ok" title="Total mastered words">${snap.graduated} Mastered</span>
               <span class="stats-pill is-pri" title="Currently on your Active 12 bench">${snap.active} Active</span>
               <span class="stats-pill" title="Touched but not yet on bench">${snap.seen} Seen</span>
-              <span class="stats-pill ${snap.rusty > 0 ? 'is-warn' : ''}" title="Mastered words due for a quick refresh">${snap.rusty} Rusty</span>
+              ${snap.rusty > 0
+                ? `<button type="button" class="stats-pill is-warn is-action" id="btn-stats-clear-rusty" title="Jump straight into Focus Pulse · Rusty triage">${snap.rusty} Rusty →</button>`
+                : `<span class="stats-pill" title="No mastered words due for refresh">0 Rusty</span>`}
             </div>
 
             <div class="stats-kpi-grid">
@@ -1405,6 +1487,7 @@ class TsugiApp {
               <div class="stats-sub-row">
                 <span><strong>Ear Listening:</strong> ${snap.earPct || 0}% (${snap.earReps || 0} reps)</span>
                 <span><strong>Grammar Patterns:</strong> ${snap.patternsTracked || 0} tracked</span>
+                ${(errSlips + errGaps) > 0 ? `<span><strong>Miss Split:</strong> ${errSlips} slip${errSlips === 1 ? '' : 's'} · ${errGaps} gap${errGaps === 1 ? '' : 's'}</span>` : ''}
               </div>
             </div>
 
@@ -1462,6 +1545,14 @@ class TsugiApp {
         const box = body.querySelector('#stats-legend-box');
         if (box) box.hidden = !box.hidden;
       });
+      body.querySelector('#btn-stats-clear-rusty')?.addEventListener('click', () => {
+        this.state.settings.pulsePoolScope = 'rusty';
+        this.state.settings.pulseEarMode = false;
+        this.saveState();
+        this.closeDrawer();
+        this.setMode('pulse');
+        this.toast('Focus Pulse locked to Rusty triage.');
+      });
       body.querySelector('#btn-stats-copy-jsonl')?.addEventListener('click', async () => {
         const freshLine = JSON.stringify(buildTelemetrySnapshot(this.state, this.dictionary, APP_VERSION));
         try {
@@ -1483,8 +1574,21 @@ class TsugiApp {
 
     if (this.drawerTab === 'settings') {
       const s = this.state.settings;
+      const bp = this.bootProbe;
+      const bootBadge = bp
+        ? `<span class="${bp.ok ? 'boot-badge-ok' : 'boot-badge-warn'}">${bp.ok ? `Engine OK · ${bp.passed}/${bp.total} · ${bp.ms}ms` : `Check ${bp.passed}/${bp.total}`}</span>`
+        : `<span class="boot-badge-ok">v${APP_VERSION}</span>`;
+
       body.innerHTML = `
         <div class="settings-stack">
+          <div class="brand-lockup-card">
+            <img class="brand-lockup-img" src="./assets/logo-lockup.png" alt="Tsugi — White marble kintsugi kyusu lockup" />
+            <div class="brand-lockup-copy">
+              <strong>Tsugi · 継ぎ <span class="version-pill">v${APP_VERSION}</span></strong>
+              <span>Japanese Joinery Lab — Kanji bricks, frequency ladders &amp; structural clause assembly.</span>
+            </div>
+          </div>
+
           <div class="setting-block">
             <div class="setting-title">Appearance</div>
             <div class="theme-pills">
@@ -1610,19 +1714,29 @@ class TsugiApp {
               <button class="btn-tonal" id="btn-import-json">Import JSON</button>
               <input type="file" id="import-json-file" accept=".json" hidden />
               <button class="btn-tonal" id="btn-export-anki">Export Anki CSV</button>
-              <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
             </div>
             <div id="sync-paste-box" class="add-subform" hidden>
               <textarea id="sync-code-input" class="text-area" rows="3" placeholder="Paste TSUGI1:... code from your other device"></textarea>
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
-            <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (58)</button>
-              <button class="btn-tonal" id="btn-force-update">Force Update App</button>
-              <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
-            </div>
-            <pre class="test-log" id="self-test-log" hidden></pre>
           </div>
+
+          <details class="diag-disclosure" id="diag-disclosure">
+            <summary>
+              <span>Diagnostics &amp; Developer Tools</span>
+              ${bootBadge}
+            </summary>
+            <div class="diag-disclosure-body">
+              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 64-point suite here after updates.</div>
+              <div class="row-wrap">
+                <button class="btn-tonal" id="btn-self-test">Run Self-Test (64)</button>
+                <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
+                <button class="btn-tonal" id="btn-force-update">Force Update App</button>
+                <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
+              </div>
+              <pre class="test-log" id="self-test-log" hidden></pre>
+            </div>
+          </details>
         </div>
       `;
 
@@ -1828,7 +1942,7 @@ class TsugiApp {
 
   runSelfTest() {
     const checks = [];
-    const testDict = this.allPacksDictionary?.length ? this.allPacksDictionary : testDict;
+    const testDict = this.allPacksDictionary?.length ? this.allPacksDictionary : this.dictionary;
     const assert = (name, ok, detail = '') => checks.push(`${ok ? '✓' : '✗'} ${name}${detail ? ' — ' + detail : ''}`);
 
     assert('Dictionary loaded', this.dictionary.length >= 500, `${this.dictionary.length} entries`);
@@ -2028,12 +2142,14 @@ class TsugiApp {
     // Check #29: Weakest-Axis Mode Nudge (grammar -> weaver, kana skips kanji, balanced -> null)
     const nudgeState = createDefaultState();
     nudgeState.activeIds = testDict.slice(0, 3).map(w => w.id);
-    const nRec0 = createWordRecord(nudgeState.activeIds[0]);
-    nRec0.axes.meaning = { s: 1.8, d: 5, reps: 5, lapses: 0, last: Date.now(), avgMs: 2500 };
-    nRec0.axes.sound = { s: 1.2, d: 5, reps: 4, lapses: 0, last: Date.now(), avgMs: 2500 };
-    nRec0.axes.kanji = { s: 1.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2500 };
-    nRec0.axes.grammar = { s: 0.2, d: 5, reps: 2, lapses: 2, last: Date.now(), avgMs: 4000 };
-    nudgeState.progress[nudgeState.activeIds[0]] = nRec0;
+    for (const id of nudgeState.activeIds) {
+      const rec = createWordRecord(id);
+      rec.axes.meaning = { s: 1.8, d: 5, reps: 5, lapses: 0, last: Date.now(), avgMs: 2500 };
+      rec.axes.sound = { s: 1.2, d: 5, reps: 4, lapses: 0, last: Date.now(), avgMs: 2500 };
+      rec.axes.kanji = { s: 1.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2500 };
+      rec.axes.grammar = { s: 0.2, d: 5, reps: 2, lapses: 2, last: Date.now(), avgMs: 4000 };
+      nudgeState.progress[id] = rec;
+    }
     const nudgeRes = getWeakestAxisNudge(nudgeState, testDict);
     const balState = createDefaultState();
     balState.activeIds = testDict.slice(0, 3).map(w => w.id);
@@ -2101,10 +2217,15 @@ class TsugiApp {
     const diverseOk = blendedPool.length > 12 && blendedPool.length <= 18 && pickedDiverse?.fullJp === 'カフェ で 本 を 読む';
     assert('Weaver anchor blend & anti-repeat filter', diverseOk, `pool:${blendedPool.length} · avoided 見る repeat`);
 
-    // Check #33: v0.2.0 Smart Mode Router (Rusty >=5 -> Pulse Sweep, Grammar -> Lab/Weaver, Sound -> Pulse Ear)
+    // Check #33: Smart Mode Router (Seeded bench + Rusty -> Pulse Rusty, Grammar -> Lab)
     const v2_rustyState = createDefaultState();
     v2_rustyState.activeIds = testDict.slice(10, 22).map(w => w.id);
     const v2_oldTs = Date.now() - 10 * 86400000;
+    for (const aid of v2_rustyState.activeIds) {
+      const ar = createWordRecord(aid);
+      ar.axes.meaning = { s: 1.5, d: 5, reps: 1, lapses: 0, last: Date.now(), avgMs: 2200 };
+      v2_rustyState.progress[aid] = ar;
+    }
     for (const rw of testDict.slice(0, 6)) {
       const rr = createWordRecord(rw.id);
       rr.graduated = true;
@@ -2114,7 +2235,7 @@ class TsugiApp {
     }
     const v2_routeRusty = getSmartModeRoute(v2_rustyState, testDict);
     const v2_routeGram = getSmartModeRoute(nudgeState, testDict);
-    assert('Smart Hero CTA router (v0.2.0)', v2_routeRusty.mode === 'pulse' && v2_routeRusty.submode?.pulsePoolScope === 'sweep' && v2_routeGram.mode === 'lab', `${v2_routeRusty.label} | ${v2_routeGram.label}`);
+    assert('Smart Hero CTA router (Rusty & Grammar)', v2_routeRusty.mode === 'pulse' && v2_routeRusty.submode?.pulsePoolScope === 'rusty' && v2_routeGram.mode === 'lab', `${v2_routeRusty.label} | ${v2_routeGram.label}`);
 
     // Check #34: Total Graduated + Rusty subset accounting & Split Word vs Clause Pace (IMP-02)
     const v2_diagRusty = getProgressDiagnostics(v2_rustyState, testDict);
@@ -2183,7 +2304,7 @@ class TsugiApp {
 
     // Check #42: Full lexicon semantics validation (0 schema or gloss defects across all entries)
     const lexVal = validateLexiconSemantics(testDict);
-    assert('Lexicon semantics validator (all entries)', lexVal.ok && lexVal.count >= 500, lexVal.ok ? `${lexVal.count}/500 clean` : lexVal.issues[0]);
+    assert('Lexicon semantics validator (all entries)', lexVal.ok && lexVal.count >= 500, lexVal.ok ? `${lexVal.count} clean` : lexVal.issues[0]);
 
     // Check #43: 120x Clause Weaver semantic coherence fuzz test across all 500 words
     let fuzzOk = true;
@@ -2201,15 +2322,15 @@ class TsugiApp {
     }
     assert('Clause Weaver 120x semantic fuzz check', fuzzOk, fuzzOk ? '120/120 coherent' : `Leak: ${fuzzFailMsg}`);
 
-    // Check #44: Tap-to-inspect Japanese word linker (kanji, katakana, kana-only & conjugated forms, zero particle false positives)
+    // Check #44: Tap-to-inspect Japanese word linker
     const linkSample = linkifyJapaneseWordsHTML('カフェで読む / 買わない / 部屋にある / 読んだ', testDict);
     const linkOk =
-      linkSample.includes('data-inspect-word="w_054"') && // カフェ
-      linkSample.includes('data-inspect-word="w_019"') && // 読む / 読んだ
-      linkSample.includes('data-inspect-word="w_021"') && // 買わない -> 買う
-      linkSample.includes('data-inspect-word="w_153"') && // 部屋
-      linkSample.includes('data-inspect-word="w_015"') && // ある
-      !linkSample.includes('data-inspect-word="w_294"');  // never match particle に as 二
+      linkSample.includes('data-inspect-word="w_054"') &&
+      linkSample.includes('data-inspect-word="w_019"') &&
+      linkSample.includes('data-inspect-word="w_021"') &&
+      linkSample.includes('data-inspect-word="w_153"') &&
+      linkSample.includes('data-inspect-word="w_015"') &&
+      !linkSample.includes('data-inspect-word="w_294"');
     assert('Tap-to-inspect Japanese word linker', linkOk, 'カフェ·読む·買わない·部屋·ある linked · に safe');
 
     // Check #45: Token-to-word resolver handles direct words & conjugated surfaces
@@ -2235,7 +2356,7 @@ class TsugiApp {
     }
     assert('Switchyard 60x contrast & blind-switch engine', swOk, swOk ? '60/60 across all 6 families' : swFail);
 
-    // Check #47: Multi-pack canonical lexicon merger (ID collision guard + auto-normalization)
+    // Check #47: Multi-pack canonical lexicon merger
     const packTest = mergeLexiconPacks([
       { id: 'p1', rankOffset: 0, words: [{ id: 't_1', rank: 1, kana: 'ほん', kanji: '本', meaning: 'book', pos: 'noun', tags: ['readable', 'object'] }] },
       { id: 'p2', rankOffset: 500, words: [
@@ -2251,7 +2372,7 @@ class TsugiApp {
     const hasAll3 = packIdsLoaded.includes('freq-1') && packIdsLoaded.includes('jlpt-n5') && packIdsLoaded.includes('freq-2');
     assert('3 Dictionary Packs installed (Freq 1 · N5 · Freq 2)', hasAll3, `${packIdsLoaded.join(', ')} (${this.allPacksDictionary.length} unique)`);
 
-    // Check #49: Cross-pack canonical lexeme linking (猫 shares 1 FSRS ID with distinct pack numbers; 花 ≠ 鼻)
+    // Check #49: Cross-pack canonical lexeme linking
     const nekoCan = this.allPacksDictionary.find(w => w.kanji === '猫' && w.kana === 'ねこ');
     const hanaFlw = this.allPacksDictionary.find(w => w.kanji === '花' && w.kana === 'はな');
     const hanaNos = this.allPacksDictionary.find(w => w.kanji === '鼻' && w.kana === 'はな');
@@ -2262,7 +2383,7 @@ class TsugiApp {
       hanaFlw && hanaNos && hanaFlw.id !== hanaNos.id;
     assert('Cross-pack canonical linking & homophone isolation', linkCrossOk, `猫: ${getWordAllPackBadges(nekoCan).join(' / ')}`);
 
-    // Check #50: Pack-scoped Active 12 switching (N5 skips already-mastered Freq 1 words!)
+    // Check #50: Pack-scoped Active 12 switching
     const swPackState = createDefaultState();
     swPackState.settings.activePacks = ['freq-1', 'jlpt-n5'];
     swPackState.settings.activePackScope = 'freq-1';
@@ -2274,11 +2395,11 @@ class TsugiApp {
     const n5BenchOk = swPackState.activeIds.length === 12 && swPackState.activeIds.every(id => n5WordsSet.has(id) && id !== firstId);
     assert('Scoped Active 12 bench (N5 auto-credits Freq 1)', n5BenchOk, `N5 bench: ${swPackState.activeIds.length} ungraduated N5 words`);
 
-    // Check #51: Full 3-pack Schema v2 validation (1,165+ unique canonical entries, 0 defects)
+    // Check #51: Full 3-pack Schema v2 validation
     const all3Val = validateLexiconSemantics(this.allPacksDictionary);
     assert('Full 3-pack Schema v2 validation', all3Val.ok && all3Val.count >= 1100, all3Val.ok ? `${all3Val.count} unique entries clean` : all3Val.issues[0]);
 
-    // Check #52: Per-pack coverage & diagnostics isolation (Freq 1 = 500, N5 = 697, Freq 2 = 500)
+    // Check #52: Per-pack coverage & diagnostics isolation
     const f1Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'freq-1');
     const n5Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'jlpt-n5');
     const f2Diag = getProgressDiagnostics(swPackState, this.allPacksDictionary, Date.now(), 'freq-2');
@@ -2301,12 +2422,12 @@ class TsugiApp {
       new Set(kakChoices?.choices || []).size === 4;
     assert('Compound 〜する 6-step Engine Shift & choices', suruCompOk, `${kakNeg?.jp} · ${kakPot?.jp} · ${kakTara?.jp}`);
 
-    // Check #54: Large fixtures/appliances excluded from shop canBuy (zero "buy a refrigerator at the convenience store")
+    // Check #54: Large fixtures/appliances excluded from shop canBuy
     const reizoukoW = this.allPacksDictionary.find(w => w.kanji === '冷蔵庫');
     const fixClean = reizoukoW && reizoukoW.semantics?.canBuy === false && reizoukoW.semantics?.canExistInRoom === true;
     assert('Large fixture canBuy guard (冷蔵庫)', fixClean, 'canBuy:false · canExistInRoom:true');
 
-    // Check #55: Mixed hiragana/katakana ん/ン Sound Decode solvability (電気スタンド & 電子レンジ)
+    // Check #55: Mixed hiragana/katakana ん/ン Sound Decode solvability
     const mixOk = ['でんきスタンド', 'でんしレンジ'].every(rawK => {
       const morae = parseMorae(rawK);
       const tiles = buildSoundTiles(rawK, 10);
@@ -2314,7 +2435,7 @@ class TsugiApp {
     });
     assert('Mixed ん/ン Sound Decode solvability', mixOk, 'でんきスタンド · でんしレンジ 100% solvable');
 
-    // Check #56: Solo Freq 2 grammar resilience (zero crashes when Freq 1 is disabled via glueDictionary)
+    // Check #56: Solo Freq 2 grammar resilience
     const f2OnlyWords = getWordsForPackScope(testDict, ['freq-2'], 'freq-2');
     const f2Bench = f2OnlyWords.slice(0, 12);
     let f2SoloOk = f2Bench.length === 12;
@@ -2326,7 +2447,7 @@ class TsugiApp {
     }
     assert('Solo Freq 2 grammar resilience (glue fallback)', f2SoloOk, '20x Weaver·Switchyard·Slicer OK');
 
-    // Check #57: Focus Pulse Sweep strictly respects active pack pane (N5 vs Freq 2 isolation)
+    // Check #57: Focus Pulse Sweep strictly respects active pack pane
     const paneSweepState = createDefaultState();
     paneSweepState.settings.activePacks = ['freq-1', 'jlpt-n5', 'freq-2'];
     paneSweepState.settings.activePackScope = 'freq-2';
@@ -2368,6 +2489,66 @@ class TsugiApp {
       customPinWord && pinState.activeIds.includes(customPinWord.id);
     assert('Pack-local badges & manual pin persistence', badgeAndPinOk, `猫:${getWordBadgeInScope(nekoB, 'freq-1')}/${getWordBadgeInScope(nekoB, 'jlpt-n5')}`);
 
+    // Check #59: v0.5.7 Legacy avgMs outlier sanitization & clamped EWMA
+    const dirtyState = createDefaultState();
+    const dirtyRec = createWordRecord(eatW.id);
+    dirtyRec.axes.sound.avgMs = 160347;
+    dirtyRec.axes.grammar.avgMs = 1888176;
+    dirtyState.progress[eatW.id] = dirtyRec;
+    sanitizeStateLatencies(dirtyState);
+    const ewmaAfter = updateAxis({ s: 1.5, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 650000 }, 3, 12000, Date.now(), MAX_CLAUSE_RESPONSE_MS);
+    assert('Legacy avgMs outlier sanitizer & clamped EWMA', dirtyRec.axes.sound.avgMs === MAX_WORD_RESPONSE_MS && dirtyRec.axes.grammar.avgMs === MAX_CLAUSE_RESPONSE_MS && ewmaAfter.avgMs <= MAX_CLAUSE_RESPONSE_MS, `sound:${dirtyRec.axes.sound.avgMs}ms · gram:${ewmaAfter.avgMs}ms`);
+
+    // Check #60: v0.5.7 On-demand Rusty triage scope & clean fallback
+    const rustyHit = selectPulseWord(v2_rustyState, testDict, 'rusty', Date.now(), () => 0.1);
+    const rustyEmpty = selectPulseWord(freshPulse, testDict, 'rusty', Date.now(), () => 0.1);
+    const rustyListCount = getRustyWords(v2_rustyState, testDict).length;
+    assert('Focus Pulse on-demand Rusty triage & fallback', !rustyHit.fellBack && rustyHit.effectiveScope === 'rusty' && rustyListCount === 6 && rustyEmpty.fellBack && rustyEmpty.fellBackReason === 'no_rusty', `${rustyListCount} rusty queued · clean empty fallback`);
+
+    // Check #61: v0.5.7 Smart Hero CTA seeds unseeded benches & routes high-lapse Grammar to Switchyard
+    const unseededState = createDefaultState();
+    unseededState.activeIds = testDict.slice(20, 32).map(w => w.id);
+    const seedGrad = createWordRecord(testDict[0].id);
+    seedGrad.graduated = true;
+    seedGrad.axes.meaning.reps = 10;
+    unseededState.progress[testDict[0].id] = seedGrad;
+    const unseededRoute = getSmartModeRoute(unseededState, testDict);
+    const swGrammarState = createDefaultState();
+    swGrammarState.activeIds = testDict.slice(0, 3).map(w => w.id);
+    swGrammarState.solvedLessons = { '10': { count: 2 }, '11': { count: 2 }, '12': { count: 2 }, '19': { count: 2 } };
+    for (const id of swGrammarState.activeIds) {
+      const gr = createWordRecord(id);
+      gr.axes.meaning = { s: 1.8, d: 5, reps: 5, lapses: 0, last: Date.now(), avgMs: 2200 };
+      gr.axes.sound = { s: 1.6, d: 5, reps: 4, lapses: 0, last: Date.now(), avgMs: 2200 };
+      gr.axes.kanji = { s: 1.4, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2200 };
+      gr.axes.grammar = { s: 0.3, d: 8.5, reps: 5, lapses: 3, last: Date.now(), avgMs: 14000 };
+      swGrammarState.progress[id] = gr;
+    }
+    const swRoute = getSmartModeRoute(swGrammarState, testDict);
+    assert('Smart CTA bench seeding & Switchyard routing', unseededRoute.reason === 'unseeded_bench' && unseededRoute.mode === 'snap' && swRoute.reason === 'grammar_switchyard' && swRoute.submode?.labSubmode === 'switchyard', `${unseededRoute.reason} · ${swRoute.reason}`);
+
+    // Check #62: v0.5.7 Post-freeze 18h warm-up buffer arming & softer Again penalty
+    const wuState = createDefaultState();
+    wuState.activeIds = [eatW.id];
+    const wuRec = createWordRecord(eatW.id);
+    wuRec.axes.meaning = { s: 2.0, d: 5.0, reps: 12, lapses: 0, last: Date.now() - WARMUP_GAP_MS - 60000, avgMs: 2200 };
+    wuState.progress[eatW.id] = wuRec;
+    wuState.lastActiveAt = Date.now() - WARMUP_GAP_MS - 60000;
+    const armedCount = armWarmupIfNeeded(wuState);
+    const wuRes = recordAttempt(wuState, testDict, eatW.id, 'meaning', { correct: false, responseMs: 3200 });
+    assert('Post-freeze 18h warm-up buffer', armedCount === 5 && wuRes.warmupUsed === true && getWarmupRemaining(wuState) === 4 && !wuState.recentMisses.includes(eatW.id), `armed:${armedCount} → left:${getWarmupRemaining(wuState)}`);
+
+    // Check #63: v0.5.7 Slip vs. Gap error taxonomy
+    const stableAxis = { s: 3.2, d: 4.5, reps: 5, lapses: 0, last: Date.now(), avgMs: 1800 };
+    const slipTag = classifyError(stableAxis, { responseMs: 620 });
+    const gapTag = classifyError(stableAxis, { responseMs: 4200 });
+    const toTag = classifyError(stableAxis, { responseMs: 900, timeout: true });
+    assert('Slip vs. Gap error taxonomy', slipTag === 'slip' && gapTag === 'gap' && toTag === 'gap', '620ms→slip · 4.2s/timeout→gap');
+
+    // Check #64: v0.5.7 Fast boot probe
+    const probe = this.runBootProbe();
+    assert('Fast boot probe (4 critical startup checks)', probe.ok && probe.passed === 4, `${probe.passed}/${probe.total} (${probe.ms}ms)`);
+
     const waterHits = findWordsByBrick('氵', testDict).length;
     const hanaHomos = findHomophones(testDict.find(w => w.kanji === '花'), testDict).length;
     assert('Kanji brick & homophone index', waterHits >= 5 && hanaHomos >= 1, `氵:${waterHits}, はな:${hanaHomos + 1}`);
@@ -2392,6 +2573,7 @@ class TsugiApp {
 window.addEventListener('DOMContentLoaded', () => {
   const app = new TsugiApp();
   app.init().catch(err => {
+    document.getElementById('boot-splash')?.remove();
     const stage = document.getElementById('app-stage');
     if (stage) {
       stage.innerHTML = `<div class="stage-card"><strong>Startup Error</strong><p>${err.message}</p><p class="muted">Tip: Serve via GitHub Pages or a local web server (ES modules require HTTP/HTTPS, not file://).</p></div>`;

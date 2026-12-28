@@ -1,17 +1,18 @@
 import { DB_NAME, DB_VERSION, APP_VERSION } from './version.js';
+import { sanitizeStateLatencies } from './fsrs.js';
 
 const LS_STATE_KEY = 'tsugi_state_v1';
 const LS_APIKEY_KEY = 'tsugi_gemini_key_local';
 
 export const CATEGORY_PRESETS = {
-  auto:     { label: 'Auto-Detect Category', tags: null },
-  general:  { label: 'General Object / Concept', tags: ['object'] },
-  food:     { label: 'Food (edible)', tags: ['edible', 'object'] },
-  drink:    { label: 'Drink (drinkable)', tags: ['drinkable', 'object'] },
-  place:    { label: 'Place / Destination', tags: ['place'] },
-  person:   { label: 'Person / Animate', tags: ['animate'] },
+  auto: { label: 'Auto-Detect Category', tags: null },
+  general: { label: 'General Object / Concept', tags: ['object'] },
+  food: { label: 'Food (edible)', tags: ['edible', 'object'] },
+  drink: { label: 'Drink (drinkable)', tags: ['drinkable', 'object'] },
+  place: { label: 'Place / Destination', tags: ['place'] },
+  person: { label: 'Person / Animate', tags: ['animate'] },
   readable: { label: 'Book / Readable Media', tags: ['readable', 'object'] },
-  time:     { label: 'Time Word', tags: ['time'] },
+  time: { label: 'Time Word', tags: ['time'] },
   food_adj: { label: 'Taste / Food Adjective', tags: ['food_adj', 'adj'] }
 };
 
@@ -74,6 +75,9 @@ export function createDefaultState() {
     solvedLessons: {},
     grammarPatterns: {},
     earStats: { s: 0.45, d: 5.0, reps: 0, lapses: 0, last: 0, avgMs: 0 },
+    errorTelemetry: { slips: 0, gaps: 0 },
+    warmupRepsRemaining: 0,
+    lastActiveAt: 0,
     recentMisses: [],
     customWords: [],
     dailySnapshots: [],
@@ -128,7 +132,7 @@ function openDB() {
 function hydrate(raw) {
   const def = createDefaultState();
   if (!raw || typeof raw !== 'object') return def;
-  return {
+  const hydrated = {
     ...def,
     ...raw,
     settings: {
@@ -144,10 +148,16 @@ function hydrate(raw) {
     solvedLessons: raw.solvedLessons && typeof raw.solvedLessons === 'object' ? raw.solvedLessons : {},
     grammarPatterns: raw.grammarPatterns && typeof raw.grammarPatterns === 'object' ? raw.grammarPatterns : {},
     earStats: raw.earStats && typeof raw.earStats === 'object' ? { ...def.earStats, ...raw.earStats } : { ...def.earStats },
+    errorTelemetry: raw.errorTelemetry && typeof raw.errorTelemetry === 'object'
+      ? { slips: Number(raw.errorTelemetry.slips) || 0, gaps: Number(raw.errorTelemetry.gaps) || 0 }
+      : { slips: 0, gaps: 0 },
+    warmupRepsRemaining: Math.max(0, Number(raw.warmupRepsRemaining) || 0),
+    lastActiveAt: Number(raw.lastActiveAt || raw.updatedAt || 0),
     recentMisses: Array.isArray(raw.recentMisses) ? raw.recentMisses : [],
     customWords: Array.isArray(raw.customWords) ? raw.customWords : [],
     dailySnapshots: Array.isArray(raw.dailySnapshots) ? raw.dailySnapshots.slice(-30) : []
   };
+  return sanitizeStateLatencies(hydrated);
 }
 
 function utf8ToBase64(str) {

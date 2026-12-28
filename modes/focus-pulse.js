@@ -1,4 +1,4 @@
-import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope } from '../engine/fsrs.js';
+import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining } from '../engine/fsrs.js';
 import { getWordsForPackScope } from '../engine/semantics.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
@@ -18,6 +18,28 @@ function pickSamePosDistractors(word, dictionary, count = 3) {
 
 export function selectPulseWord(state, dictionary, requestedScope = 'bench', now = Date.now(), rand = Math.random) {
   const pool = buildSessionPool(state, dictionary, 12);
+
+  if (requestedScope === 'rusty') {
+    const rustyList = getRustyWords(state, dictionary, now);
+    if (!rustyList.length) {
+      const ranked = shuffle(pool).sort((a, b) => {
+        const am = state.recentMisses.includes(a.id) ? -1 : 0;
+        const bm = state.recentMisses.includes(b.id) ? -1 : 0;
+        return am - bm;
+      });
+      return { word: ranked[0] || dictionary[0], effectiveScope: 'bench', fellBack: true, fellBackReason: 'no_rusty', rustyCount: 0, seenCount: 0 };
+    }
+    const topBand = rustyList.slice(0, Math.min(3, rustyList.length));
+    const idx = Math.min(topBand.length - 1, Math.floor(rand() * topBand.length));
+    return {
+      word: topBand[idx].word,
+      effectiveScope: 'rusty',
+      fellBack: false,
+      rustyCount: rustyList.length,
+      seenCount: rustyList.length
+    };
+  }
+
   if (requestedScope === 'sweep') {
     const activePacks = Array.isArray(state?.settings?.activePacks) && state.settings.activePacks.length
       ? state.settings.activePacks
@@ -35,7 +57,7 @@ export function selectPulseWord(state, dictionary, requestedScope = 'bench', now
         const bm = state.recentMisses.includes(b.id) ? -1 : 0;
         return am - bm;
       });
-      return { word: ranked[0] || dictionary[0], effectiveScope: 'bench', fellBack: true, seenCount: seen.length };
+      return { word: ranked[0] || dictionary[0], effectiveScope: 'bench', fellBack: true, fellBackReason: 'low_seen', seenCount: seen.length };
     }
     const weighted = seen.map(w => {
       const r = state.progress[w.id];
@@ -72,7 +94,11 @@ export function mountFocusPulse(container, ctx) {
   let cleared = 0;
   let streak = 0;
   let paused = false;
-  const getPoolScope = () => (ctx.state.settings.pulsePoolScope === 'sweep' ? 'sweep' : 'bench');
+  const getPoolScope = () => {
+    const sc = ctx.state.settings.pulsePoolScope;
+    return sc === 'sweep' || sc === 'rusty' ? sc : 'bench';
+  };
+  const scopeLabel = (sc) => sc === 'rusty' ? 'Rusty' : sc === 'sweep' ? 'Sweep' : 'Bench';
   const fmtBadge = (w) => (ctx.formatWordBadge ? ctx.formatWordBadge(w) : (w ? `#${w.rank}` : ''));
 
   const RADIUS = 82;
@@ -86,11 +112,16 @@ export function mountFocusPulse(container, ctx) {
     clearAdvanceTimer();
     stopLoop();
     paused = false;
-    const selection = selectPulseWord(ctx.state, ctx.dictionary, getPoolScope());
+    const requested = getPoolScope();
+    const selection = selectPulseWord(ctx.state, ctx.dictionary, requested);
     if (selection.fellBack) {
       ctx.state.settings.pulsePoolScope = 'bench';
       ctx.saveState();
-      ctx.toast('Sweep needs 4+ seen words — staying on Bench.');
+      if (selection.fellBackReason === 'no_rusty') {
+        ctx.toast('All rusty words refreshed! Returning to Bench.');
+      } else {
+        ctx.toast('Sweep needs 4+ seen words — staying on Bench.');
+      }
     }
     const word = selection.word;
     const rec = ctx.state.progress[word.id];
@@ -184,7 +215,8 @@ export function mountFocusPulse(container, ctx) {
       responseMs: elapsed,
       mistakes: correct ? 0 : 1,
       peeked: card.peeked,
-      earMode: card.earMode
+      earMode: card.earMode,
+      timeout: outcome === 'timeout'
     });
 
     if (correct) {
@@ -238,7 +270,7 @@ export function mountFocusPulse(container, ctx) {
           if (e.key === '2' || e.key === 'Enter' || e.key === 'ArrowRight') resolveCard(true, 'good');
           return;
         }
-      } else if (['1','2','3','4'].includes(e.key)) {
+      } else if (['1', '2', '3', '4'].includes(e.key)) {
         const btns = container.querySelectorAll('.choice-btn');
         const idx = Number(e.key) - 1;
         if (btns[idx]) btns[idx].click();
@@ -271,6 +303,8 @@ export function mountFocusPulse(container, ctx) {
     const isRecall = ctx.state.settings.pulseInput === 'recall';
     const isEar = !!ctx.state.settings.pulseEarMode;
     const poolScope = getPoolScope();
+    const rustyCount = getRustyWords(ctx.state, ctx.dictionary).length;
+    const warmupLeft = getWarmupRemaining(ctx.state);
     const showEmojis = !!ctx.state.settings.showChoiceEmojis;
     const displayWord = card.showKanji ? w.kanji : w.kana;
     const hasKanjiPeek = card.showKanji && w.kanji !== w.kana;
@@ -388,6 +422,7 @@ export function mountFocusPulse(container, ctx) {
           <div class="pace-group" role="group" aria-label="Pool scope">
             <button class="pace-btn ${poolScope === 'bench' ? 'is-active' : ''}" data-scope="bench">Bench</button>
             <button class="pace-btn ${poolScope === 'sweep' ? 'is-active' : ''}" data-scope="sweep">Sweep</button>
+            <button class="pace-btn ${poolScope === 'rusty' ? 'is-active is-rusty-active' : ''}" data-scope="rusty" ${rustyCount === 0 && poolScope !== 'rusty' ? 'title="No rusty words due right now"' : ''}>Rusty${rustyCount > 0 ? ` (${rustyCount})` : ''}</button>
           </div>
         </div>
         <div class="pulse-ctrl-row">
@@ -398,6 +433,7 @@ export function mountFocusPulse(container, ctx) {
               </button>
             `).join('')}
           </div>
+          ${warmupLeft > 0 ? `<span class="warmup-pill" title="Post-break warm-up: softer penalties while shaking off rust">Warm-Up · ${warmupLeft}</span>` : ''}
           ${!card.resolved && !card.recallRevealed ? `
             <button class="chip-toggle ${paused ? 'is-active' : ''}" id="fp-pause" aria-label="${paused ? 'Resume' : 'Pause'}">
               <span class="material-symbols-rounded">${paused ? 'play_arrow' : 'pause'}</span>
@@ -416,7 +452,7 @@ export function mountFocusPulse(container, ctx) {
           <button class="pulse-core jp-font" id="fp-core-btn" title="${hideTextInRing ? 'Tap to replay audio' : 'Tap to peek reading & bricks'}">
             ${hideTextInRing ? `
               <span class="material-symbols-rounded ear-pulse-icon">graphic_eq</span>
-              <span class="ear-sub">Tap to replay · ${poolScope === 'sweep' ? 'Sweep' : 'Bench'}</span>
+              <span class="ear-sub">Tap to replay · ${scopeLabel(poolScope)}</span>
               <span class="pulse-timer" id="fp-seconds">${paused ? 'PAUSED' : `${Math.max(1, Math.ceil((card.durationMs - (card.elapsedSnapshot || 0)) / 1000))}s`}</span>
             ` : `
               ${(card.peeked && hasKanjiPeek) || (card.earMode && card.earRevealed && w.kanji !== w.kana) ? `<span class="peek-furi">${w.kana}</span>` : ''}
@@ -426,7 +462,7 @@ export function mountFocusPulse(container, ctx) {
           </button>
         </div>
         <div class="pulse-submeta">
-          <span>${escapeHtml(fmtBadge(w))} · ${poolScope === 'sweep' ? 'Sweep' : 'Bench'} · Streak ${streak} · ${cleared} cleared</span>
+          <span>${escapeHtml(fmtBadge(w))} · ${scopeLabel(poolScope)} · Streak ${streak} · ${cleared} cleared</span>
           ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek script</button>` : (hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
           ${card.earMode && !isRecall && !card.resolved ? ` · <button type="button" class="inline-link-btn" id="fp-try-recall">try Recall</button>` : ''}
         </div>
@@ -463,10 +499,16 @@ export function mountFocusPulse(container, ctx) {
 
     container.querySelectorAll('[data-scope]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const nextScope = btn.dataset.scope === 'sweep' ? 'sweep' : 'bench';
+        const raw = btn.dataset.scope;
+        const nextScope = raw === 'sweep' ? 'sweep' : raw === 'rusty' ? 'rusty' : 'bench';
         ctx.state.settings.pulsePoolScope = nextScope;
         ctx.saveState();
-        ctx.toast(nextScope === 'sweep' ? 'Sweep ON: blending seen & graduated words.' : 'Bench ON: Active 12 core loop.');
+        if (nextScope === 'rusty') {
+          const cnt = getRustyWords(ctx.state, ctx.dictionary).length;
+          ctx.toast(cnt > 0 ? `Rusty triage ON: ${cnt} decaying ${cnt === 1 ? 'word' : 'words'} queued.` : 'No rusty words due right now — staying on Bench.');
+        } else {
+          ctx.toast(nextScope === 'sweep' ? 'Sweep ON: blending seen & graduated words.' : 'Bench ON: Active 12 core loop.');
+        }
         nextCard();
       });
     });

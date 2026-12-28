@@ -40,7 +40,7 @@ html, body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: 12px 14px calc(96px + env(safe-area-inset-bottom, 0px));
+  padding: max(12px, calc(8px + env(safe-area-inset-top, 0px))) 14px calc(96px + env(safe-area-inset-bottom, 0px));
   gap: 12px;
 }
 
@@ -1311,17 +1311,17 @@ html, body {
 
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .fade-in { animation: fadeIn 0.2s ease; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
-
 
 /* === v0.1.0-beta.3 additions === */
 .hero-output-main {
@@ -1435,7 +1435,6 @@ html, body {
   resize: vertical;
 }
 
-
 /* === v0.1.0-beta.4 additions === */
 .ex-line {
   display: flex;
@@ -1454,7 +1453,6 @@ html, body {
   font-size: 0.62rem;
   height: 12px;
 }
-
 
 /* === v0.1.0-beta.5 additions === */
 .read-tok.clause-tok {
@@ -1870,15 +1868,6 @@ html, body {
 :root[data-ui-style="braun"] .nav-btn,
 :root[data-ui-style="braun"] .pace-btn {
   border-radius: 4px;
-}
-
-/* Reduced-Motion Accessibility Guardrail */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }
 
 /* =========================================================
@@ -2347,7 +2336,8 @@ html, body {
   border: 1px solid var(--border);
   border-left: 3px solid var(--ok);
   border-radius: var(--radius-lg);
-  padding: 12px 14px;
+  padding: 13px 14px 12px;
+  margin-top: 2px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -2422,7 +2412,9 @@ html, body {
 .receipt-grads {
   font-size: 0.76rem;
   color: var(--ok);
-  line-height: 1.4;
+  line-height: 1.45;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
 }
 
 .receipt-foot {
@@ -2525,7 +2517,6 @@ html, body {
   border-radius: var(--radius-lg);
   box-shadow: 0 0 0 1.5px var(--pri);
 }
-
 
 /* === v0.2.0 additions: Spotlight Context Tag & 6-Step Engine Shift Ladder === */
 .spotlight-tag {
@@ -3073,4 +3064,181 @@ html, body {
   overflow-y: auto;
   align-content: start;
   padding-right: 2px;
+}
+
+/* === v0.5.7: Editorial Boot Splash, White Marble Lockup, Rusty Triage, Warm-Up & Hidden Diagnostics === */
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: #1B1C20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+.boot-splash.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.boot-splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(260px, 80vw);
+}
+.boot-lockup {
+  width: 176px;
+  height: 176px;
+  border-radius: 24px;
+  object-fit: contain;
+  display: block;
+}
+.boot-progress {
+  width: 152px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(244, 247, 255, 0.12);
+  overflow: hidden;
+}
+.boot-progress-fill {
+  width: 24%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #D49526, #F2BA4E);
+  transition: width 0.22s ease;
+}
+.boot-status {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: rgba(244, 247, 255, 0.68);
+  text-align: center;
+}
+.boot-status.is-ok {
+  color: #59D19B;
+}
+
+.brand-lockup-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: #1B1C20;
+  border: 1px solid var(--border);
+  color: #F4F7FF;
+}
+.brand-lockup-img {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(242, 186, 78, 0.24);
+}
+.brand-lockup-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.brand-lockup-copy strong {
+  font-size: 0.96rem;
+  color: #F4F7FF;
+}
+.brand-lockup-copy span {
+  font-size: 0.74rem;
+  color: rgba(244, 247, 255, 0.7);
+  line-height: 1.35;
+}
+
+.pace-btn.is-rusty-active {
+  background: var(--err);
+  color: #1A090B;
+}
+
+.warmup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.68rem;
+  font-weight: 750;
+  background: rgba(127, 166, 255, 0.14);
+  border: 1px solid rgba(127, 166, 255, 0.35);
+  color: var(--sec);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-pill.is-action {
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.12s ease, background 0.14s ease;
+}
+.stats-pill.is-action:hover,
+.stats-pill.is-action:focus-visible {
+  background: color-mix(in srgb, var(--err) 16%, var(--surf));
+  outline: none;
+}
+.stats-pill.is-action:active {
+  transform: scale(0.95);
+}
+
+.diag-disclosure {
+  background: var(--surf2);
+  border: 1px solid var(--surf3);
+  border-radius: var(--radius-lg);
+  padding: 11px 13px;
+}
+.diag-disclosure summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 740;
+  color: var(--muted);
+  user-select: none;
+}
+.diag-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.diag-disclosure[open] summary {
+  color: var(--ink);
+  margin-bottom: 10px;
+}
+.diag-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.boot-badge-ok {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(89, 209, 155, 0.14);
+  color: var(--ok);
+  border: 1px solid rgba(89, 209, 155, 0.35);
+}
+.boot-badge-warn {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 122, 133, 0.14);
+  color: var(--err);
+  border: 1px solid rgba(255, 122, 133, 0.35);
 }
