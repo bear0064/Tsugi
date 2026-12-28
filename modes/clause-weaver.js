@@ -407,6 +407,7 @@ export function mountClauseWeaver(container, ctx) {
     const finished = solved || revealed;
     const isPolite = ctx.state.settings.register === 'polite';
     const isUnspaced = !!ctx.state.settings.unspacedReading;
+    const isKanaOnly = ctx.state.settings.scriptMode === 'kana';
     const usedWordIds = new Set(placed.filter(p => p.wordId).map(p => p.wordId));
     const activeCars = (isPolite && puzzle.politeCars) ? puzzle.politeCars : (puzzle.cars || []);
     const activeTokens = isPolite ? (puzzle.politeTokens || puzzle.tokens) : puzzle.tokens;

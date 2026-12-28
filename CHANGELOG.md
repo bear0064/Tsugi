@@ -2,6 +2,11 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.6] - 2026-12-27
+
+### Fixed
+- **Clause Weaver `isKanaOnly` ReferenceError (`modes/clause-weaver.js`):** Defined `isKanaOnly` from `ctx.state.settings.scriptMode === 'kana'` inside `render()` so completing a clause no longer throws `Uncaught ReferenceError: isKanaOnly is not defined`.
+
 ## [0.5.5] - 2026-12-27
 
 ### Fixed
