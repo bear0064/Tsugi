@@ -2,6 +2,17 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.3.4] - 2026-12-27
+
+### Added
+- **Universal Tap-to-Inspect Japanese Words (`engine/bricks.js`, `engine/app.js`, `styles/theme.css`):** Added `linkifyJapaneseWordsHTML()` and `findWordForToken()` (supporting kanji, katakana, kana-only dictionary words, and conjugated kanji verb forms like `買った`, `読んだ`, `買わない`, `食べて` without false-matching particles) wired through a single global delegated `[data-inspect-word]` listener opening `openWordInspectSheet()` on top of any mode or modal.
+- **Solved & Reference Surfaces Made Inspectable (`modes/clause-weaver.js`, `modes/snap-run.js`, `modes/focus-pulse.js`, `modes/joinery-lab.js`, `engine/app.js`):**
+  - **Clause Weaver (solved/walkthrough):** Tappable word tokens in the solved banner, explanation blurb, and carriage cards (while card edges still play chunk audio).
+  - **Why? Structural Schematic modal:** Every Japanese example word in the summary blurb, tip box, and example train cars opens the Word Joinery sheet on top of the schematic without losing your place.
+  - **Snap & Run (Beat 1 Repair & Beat 3 Read):** 1st tap on kanji peeks furigana inline; 2nd tap (or 1st tap on kana/katakana words) opens the full Word Joinery sheet; explanation blurbs, A/B dialogue tokens, and homophones are all tappable.
+  - **Focus Pulse & Joinery Lab:** Post-reveal/post-miss words, homophones, Engine Shift base verbs, and solved Unspaced Slicer chunks/explanations are inspectable without spoiling active quizzes.
+- **45-Point Automated Self-Test (`engine/app.js`):** Fixed the Settings button count label (`Run Self-Test (45)`) and added checks `#44–#45` verifying Japanese word linking and token resolution.
+
 ## [0.3.3] - 2026-12-27
 
 ### Added

@@ -1,6 +1,6 @@
 import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability } from '../engine/fsrs.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
-import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
+import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
 function pickSamePosDistractors(word, dictionary, count = 3) {
@@ -287,7 +287,7 @@ export function mountFocusPulse(container, ctx) {
               <span>Hear</span>
             </button>
           </div>
-          <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong>${w.kanji !== w.kana ? ` · <span class="jp-font">${w.kanji}</span>` : ''}</div>
+          <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(w.id)}" title="Open full word card">${escapeHtml(w.kanji)}</button></div>
           <div class="bricks-box">
             <span class="material-symbols-rounded">extension</span>
             <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
@@ -295,7 +295,7 @@ export function mountFocusPulse(container, ctx) {
           ${homophones.length ? `
             <div class="homophone-box">
               <span class="material-symbols-rounded">hearing</span>
-              <span>Sound-alike (${w.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+              <span>Sound-alike (${w.kana}): ${homophones.map(h => `<button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(h.id)}">${escapeHtml(h.kanji)}</button> ${escapeHtml(h.meaning)}`).join(' · ')}</span>
             </div>
           ` : ''}
           <button class="btn-primary full-width" id="fp-next">Next Word</button>
@@ -328,7 +328,7 @@ export function mountFocusPulse(container, ctx) {
                 <span>Hear</span>
               </button>
             </div>
-            <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong></div>
+            <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(w.id)}" title="Open full word card">${escapeHtml(w.kanji)}</button></div>
             <div class="bricks-box">
               <span class="material-symbols-rounded">extension</span>
               <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
@@ -336,7 +336,7 @@ export function mountFocusPulse(container, ctx) {
             ${homophones.length ? `
               <div class="homophone-box">
                 <span class="material-symbols-rounded">hearing</span>
-                <span>Sound-alike (${w.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+                <span>Sound-alike (${w.kana}): ${homophones.map(h => `<button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(h.id)}">${escapeHtml(h.kanji)}</button> ${escapeHtml(h.meaning)}`).join(' · ')}</span>
               </div>
             ` : ''}
             <div class="read-actions">

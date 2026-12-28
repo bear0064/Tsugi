@@ -5,7 +5,7 @@ import { refillActiveBucket, getWordMasteryPips, getFrequencyCoverage, getBandCo
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle } from './grammar.js';
 import { normalizeLexiconSemantics, validateLexiconSemantics } from './semantics.js';
-import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml } from './bricks.js';
+import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
 import { mountFocusPulse, selectPulseWord } from '../modes/focus-pulse.js';
@@ -281,6 +281,17 @@ class TsugiApp {
     document.getElementById('brick-backdrop')?.addEventListener('click', () => this.closeBrickSheet());
     document.getElementById('btn-close-brick')?.addEventListener('click', () => this.closeBrickSheet());
 
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest?.('[data-inspect-word]');
+      if (!btn) return;
+      const wid = btn.dataset.inspectWord;
+      const word = this.dictionary.find(d => d.id === wid);
+      if (!word) return;
+      e.stopPropagation();
+      audio.chime('tap');
+      this.openWordInspectSheet(word);
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (document.getElementById('brick-sheet')?.classList.contains('is-open')) {
@@ -341,6 +352,10 @@ class TsugiApp {
       getApiKey: () => this.getApiKey(),
       openSchematic: (lessonNum) => this.openSchematic(lessonNum),
       openBrickSheet: (brickChar) => this.openBrickSheet(brickChar),
+      openWordInspect: (wordOrId) => {
+        const w = typeof wordOrId === 'string' ? this.dictionary.find(d => d.id === wordOrId) : wordOrId;
+        if (w) this.openWordInspectSheet(w);
+      },
       isOverlayOpen: () => this.isOverlayOpen(),
       maybeBackupNudge: () => this.maybeBackupNudge()
     };
@@ -701,7 +716,7 @@ class TsugiApp {
       ${homophones.length ? `
         <div class="homophone-box">
           <span class="material-symbols-rounded">hearing</span>
-          <span>Sound-alike (${word.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+          <span>Sound-alike (${word.kana}): ${homophones.map(h => `<button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(h.id)}" title="Inspect ${escapeHtml(h.kanji)}">${escapeHtml(h.kanji)}</button> ${escapeHtml(h.meaning)}`).join(' · ')}</span>
         </div>
       ` : ''}
 
@@ -785,21 +800,23 @@ class TsugiApp {
       <div class="schem-tag">${note.tag}</div>
       <h3 class="schem-title">${note.title}</h3>
       <div class="schem-formula">${note.formula}</div>
-      <p class="schem-summary">${note.summary}</p>
+      <p class="schem-summary">${linkifyJapaneseWordsHTML(note.summary, this.dictionary)}</p>
       <div class="train-diagram">
         ${note.cars.map(c => {
           const speakable = c.kind !== 'ghost' && c.jp && !c.jp.includes('→') && !c.jp.includes('+');
+          const carJpHtml = c.kind === 'ghost' ? escapeHtml(c.jp) : linkifyJapaneseWordsHTML(c.jp, this.dictionary, 'is-car-link');
           return `
-            <button type="button" class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-speak="${c.jp.replace(/\s+/g, '')}" title="Tap to hear"` : 'disabled'}>
-              <div class="car-jp jp-font">${c.jp}</div>
-              <div class="car-gloss">${c.gloss}</div>
-            </button>
+            <div class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-speak="${escapeHtml(c.jp.replace(/\s+/g, ''))}" title="Tap highlighted word to inspect · tap card to hear"` : ''}>
+              <div class="car-jp jp-font">${carJpHtml}</div>
+              <div class="car-gloss">${escapeHtml(c.gloss)}</div>
+            </div>
           `;
         }).join('')}
       </div>
+      <div class="inspect-micro-hint">Tap any underlined word to expand · tap card edge to hear</div>
       <div class="bricks-box">
         <span class="material-symbols-rounded">lightbulb</span>
-        <span>${note.tip}</span>
+        <span>${linkifyJapaneseWordsHTML(note.tip, this.dictionary)}</span>
       </div>
       <div class="schem-ref-label">${note.refLabel || 'External Cure Dolly Reference'}</div>
       <div class="schem-links">
@@ -816,7 +833,8 @@ class TsugiApp {
     `;
 
     body.querySelectorAll('.train-car[data-speak]').forEach(car => {
-      car.addEventListener('click', () => {
+      car.addEventListener('click', (e) => {
+        if (e.target.closest?.('[data-inspect-word]')) return;
         car.classList.add('is-speaking');
         setTimeout(() => car.classList.remove('is-speaking'), 700);
         audio.speak(car.dataset.speak, { apiKey: this.getApiKey() });
@@ -1529,7 +1547,7 @@ class TsugiApp {
               <button class="btn-primary compact" id="btn-apply-sync">Restore From Sync Code</button>
             </div>
             <div class="row-wrap">
-              <button class="btn-tonal" id="btn-self-test">Run Self-Test (40)</button>
+              <button class="btn-tonal" id="btn-self-test">Run Self-Test (45)</button>
               <button class="btn-tonal" id="btn-force-update">Force Update App</button>
               <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
             </div>
@@ -2072,6 +2090,22 @@ class TsugiApp {
       }
     }
     assert('Clause Weaver 120x semantic fuzz check', fuzzOk, fuzzOk ? '120/120 coherent' : `Leak: ${fuzzFailMsg}`);
+
+    // Check #44: Tap-to-inspect Japanese word linker (kanji, katakana, kana-only & conjugated forms, zero particle false positives)
+    const linkSample = linkifyJapaneseWordsHTML('カフェで読む / 買わない / 部屋にある / 読んだ', this.dictionary);
+    const linkOk =
+      linkSample.includes('data-inspect-word="w_054"') && // カフェ
+      linkSample.includes('data-inspect-word="w_019"') && // 読む / 読んだ
+      linkSample.includes('data-inspect-word="w_021"') && // 買わない -> 買う
+      linkSample.includes('data-inspect-word="w_153"') && // 部屋
+      linkSample.includes('data-inspect-word="w_015"') && // ある
+      !linkSample.includes('data-inspect-word="w_294"');  // never match particle に as 二
+    assert('Tap-to-inspect Japanese word linker', linkOk, 'カフェ·読む·買わない·部屋·ある linked · に safe');
+
+    // Check #45: Token-to-word resolver handles direct words & conjugated surfaces
+    const tokRead = findWordForToken({ surface: '読みます', kana: 'よみます' }, this.dictionary);
+    const tokBeer = findWordForToken({ surface: 'ビール', kana: 'ビール' }, this.dictionary);
+    assert('Token-to-word inspect resolver', tokRead?.id === 'w_019' && tokBeer?.id === 'w_310', `${tokRead?.kanji} · ${tokBeer?.kanji}`);
 
     const waterHits = findWordsByBrick('氵', this.dictionary).length;
     const hanaHomos = findHomophones(this.dictionary.find(w => w.kanji === '花'), this.dictionary).length;

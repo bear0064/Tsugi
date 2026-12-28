@@ -1,6 +1,7 @@
 import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { conjugateVerb, buildVerbShiftChoices, buildSlicerPuzzle } from '../engine/grammar.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
+import { escapeHtml, linkifyJapaneseWordsHTML } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
 const SHIFT_CHAIN = [
@@ -392,7 +393,7 @@ export function mountJoineryLab(container, ctx) {
             ${showKana ? `<span class="peek-furi jp-font">${shiftVerb.kana}</span>` : `<span class="peek-hint">tap to peek reading</span>`}
             <span class="hero-jp jp-font">${ctx.state.settings.scriptMode === 'kana' ? shiftVerb.kana : shiftVerb.kanji}</span>
           </button>
-          <div class="shift-meaning">${shiftVerb.emoji} <strong>${shiftVerb.meaning}</strong></div>
+          <div class="shift-meaning">${shiftVerb.emoji} <strong>${escapeHtml(shiftVerb.meaning)}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(shiftVerb.id)}" title="Open word card &amp; Verb X-Ray">Inspect</button></div>
           <div class="shift-target-pill">
             Mutate → <strong>${step.label}</strong> <span class="muted">(${step.cue} · ${isPolite() ? 'Polite' : 'Plain'})</span>
           </div>
@@ -445,13 +446,14 @@ export function mountJoineryLab(container, ctx) {
         ` : `
           <div class="train-diagram fade-in">
             ${slicerPuzzle.chunks.map(c => `
-              <button type="button" class="train-car is-${c.kind} is-tappable" data-speak-chunk="${c.kana}" title="Tap to hear carriage">
-                <div class="car-jp jp-font">${c.surface}</div>
-                <div class="car-gloss">${c.kana !== c.surface ? `${c.kana} · ` : ''}${c.gloss}</div>
-              </button>
+              <div class="train-car is-${c.kind} is-tappable" role="button" tabindex="0" data-speak-chunk="${escapeHtml(c.kana)}" title="Tap word to inspect · tap card to hear">
+                <div class="car-jp jp-font">${linkifyJapaneseWordsHTML(c.surface, ctx.dictionary, 'is-car-link')}</div>
+                <div class="car-gloss">${c.kana !== c.surface ? `${escapeHtml(c.kana)} · ` : ''}${escapeHtml(c.gloss)}</div>
+              </div>
             `).join('')}
           </div>
-          <div class="muted small-copy">${slicerPuzzle.explanation}</div>
+          <div class="inspect-micro-hint">Tap any underlined word to expand · tap card edge to hear</div>
+          <div class="muted small-copy">${linkifyJapaneseWordsHTML(slicerPuzzle.explanation, ctx.dictionary)}</div>
           <div class="read-actions">
             <button class="btn-tonal" id="sl-hear">
               <span class="material-symbols-rounded">volume_up</span>
@@ -552,7 +554,10 @@ export function mountJoineryLab(container, ctx) {
     });
     container.querySelector('#sl-next')?.addEventListener('click', () => nextSlicerPuzzle());
     container.querySelectorAll('[data-speak-chunk]').forEach(btn => {
-      btn.addEventListener('click', () => audio.speak(btn.dataset.speakChunk, { apiKey: ctx.getApiKey() }));
+      btn.addEventListener('click', (e) => {
+        if (e.target.closest?.('[data-inspect-word]')) return;
+        audio.speak(btn.dataset.speakChunk, { apiKey: ctx.getApiKey() });
+      });
     });
   }
 

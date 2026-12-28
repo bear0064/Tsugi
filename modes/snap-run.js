@@ -1,7 +1,7 @@
 import { parseMorae, buildSoundTiles, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { buildClauseFromWords } from '../engine/grammar.js';
-import { renderInteractiveBricksHTML, findHomophones } from '../engine/bricks.js';
+import { renderInteractiveBricksHTML, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
 function pickSamePosDistractors(word, dictionary, count = 3) {
@@ -225,7 +225,8 @@ export function mountSnapRun(container, ctx) {
 
   function bindCarriageAudio() {
     container.querySelectorAll('.train-car[data-speak]').forEach(car => {
-      car.addEventListener('click', () => {
+      car.addEventListener('click', (e) => {
+        if (e.target.closest?.('[data-inspect-word]')) return;
         const text = car.dataset.speak;
         if (!text) return;
         car.classList.add('is-speaking');
@@ -331,7 +332,7 @@ export function mountSnapRun(container, ctx) {
                 <span>Hear</span>
               </button>
             </div>
-            <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong>${c.word.kanji !== c.word.kana ? ` · <span class="jp-font">${c.word.kanji}</span>` : ''}</div>
+            <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(c.word.id)}" title="Open full word card">${escapeHtml(c.word.kanji)}</button></div>
             <div class="bricks-box">
               <span class="material-symbols-rounded">extension</span>
               <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
@@ -339,7 +340,7 @@ export function mountSnapRun(container, ctx) {
             ${homophones.length ? `
               <div class="homophone-box">
                 <span class="material-symbols-rounded">hearing</span>
-                <span>Sound-alike (${c.word.kana}): ${homophones.map(h => `<strong class="jp-font">${h.kanji}</strong> ${h.meaning}`).join(' · ')}</span>
+                <span>Sound-alike (${c.word.kana}): ${homophones.map(h => `<button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(h.id)}">${escapeHtml(h.kanji)}</button> ${escapeHtml(h.meaning)}`).join(' · ')}</span>
               </div>
             ` : ''}
             <button class="btn-primary full-width" id="sr-continue-repair">Got it · Continue</button>
@@ -544,25 +545,28 @@ export function mountSnapRun(container, ctx) {
           <div class="read-sentence jp-font ${isUnspaced ? 'is-unspaced' : ''}" id="sr-read-tokens">
             ${activeTokens.map((t, idx) => {
               const hasKanji = t.surface !== t.kana;
+              const resolved = findWordForToken(t, ctx.dictionary);
               return `
-                <button class="read-tok ${t.role}" data-idx="${idx}">
-                  ${hasKanji ? `<span class="tok-furi">${t.kana}</span>` : ''}
-                  <span>${t.surface}</span>
+                <button type="button" class="read-tok ${t.role} ${resolved ? 'has-word' : ''}" data-idx="${idx}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasKanji ? '1' : '0'}" title="${hasKanji ? 'Tap to peek reading · tap again to expand' : (resolved ? 'Tap to expand word' : '')}">
+                  ${hasKanji ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}
+                  <span>${escapeHtml(t.surface)}</span>
                 </button>
               `;
             }).join('')}
           </div>
+          <div class="inspect-micro-hint">Tap word to peek reading · tap again to expand</div>
 
-          <div class="read-english">${cl.english}</div>
+          <div class="read-english">${escapeHtml(cl.english)}</div>
 
           <div class="train-diagram">
             ${activeCars.map(car => {
               const speakable = car.kind !== 'ghost' && (car.kana || car.jp);
+              const carJpHtml = car.kind === 'ghost' ? escapeHtml(car.jp) : linkifyJapaneseWordsHTML(car.jp, ctx.dictionary, 'is-car-link');
               return `
-                <button type="button" class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-speak="${car.kana || car.jp}" title="Tap to hear chunk"` : 'disabled'}>
-                  <div class="car-jp jp-font">${car.jp}</div>
-                  <div class="car-gloss">${car.gloss}</div>
-                </button>
+                <div class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-speak="${escapeHtml(car.kana || car.jp)}" title="Tap word to inspect · tap card to hear"` : ''}>
+                  <div class="car-jp jp-font">${carJpHtml}</div>
+                  <div class="car-gloss">${escapeHtml(car.gloss)}</div>
+                </div>
               `;
             }).join('')}
           </div>
@@ -582,7 +586,8 @@ export function mountSnapRun(container, ctx) {
                   <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
                     ${(ex.aTokens || []).map(t => {
                       const hasK = t.surface !== t.kana;
-                      return `<button type="button" class="read-tok ex-tok">${hasK ? `<span class="tok-furi">${t.kana}</span>` : ''}<span>${t.surface}</span></button>`;
+                      const resolved = findWordForToken(t, ctx.dictionary);
+                      return `<button type="button" class="read-tok ex-tok ${resolved ? 'has-word' : ''}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasK ? '1' : '0'}">${hasK ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}<span>${escapeHtml(t.surface)}</span></button>`;
                     }).join('')}
                   </div>
                   <div class="ex-en">${ex.aEn}</div>
@@ -594,7 +599,8 @@ export function mountSnapRun(container, ctx) {
                   <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
                     ${(ex.bTokens || []).map(t => {
                       const hasK = t.surface !== t.kana;
-                      return `<button type="button" class="read-tok ex-tok ${t.role || ''}">${hasK ? `<span class="tok-furi">${t.kana}</span>` : ''}<span>${t.surface}</span></button>`;
+                      const resolved = findWordForToken(t, ctx.dictionary);
+                      return `<button type="button" class="read-tok ex-tok ${t.role || ''} ${resolved ? 'has-word' : ''}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasK ? '1' : '0'}">${hasK ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}<span>${escapeHtml(t.surface)}</span></button>`;
                     }).join('')}
                   </div>
                   <div class="ex-en">${ex.bEn}</div>
@@ -603,7 +609,7 @@ export function mountSnapRun(container, ctx) {
             </div>
           ` : ''}
 
-          <div class="read-note">${cl.explanation}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(cl.explanation, ctx.dictionary)}</div>
 
           <div class="read-actions">
             <button class="btn-tonal" id="sr-replay-clause">
@@ -640,6 +646,18 @@ export function mountSnapRun(container, ctx) {
 
       container.querySelectorAll('.read-tok').forEach(btn => {
         btn.addEventListener('click', () => {
+          const hasFuri = btn.dataset.hasFuri === '1';
+          const wid = btn.dataset.wordId;
+          if (hasFuri && !btn.classList.contains('is-peeked')) {
+            btn.classList.add('is-peeked');
+            audio.chime('tap');
+            return;
+          }
+          if (wid && ctx.openWordInspect) {
+            audio.chime('tap');
+            ctx.openWordInspect(wid);
+            return;
+          }
           btn.classList.toggle('is-peeked');
           audio.chime('tap');
         });

@@ -1,6 +1,6 @@
 import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
 import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
-import { escapeHtml } from '../engine/bricks.js';
+import { escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
 const PARTICLE_CUES = {
@@ -449,8 +449,18 @@ export function mountClauseWeaver(container, ctx) {
 
         <div class="weaver-track ${revealed ? 'is-revealed' : (solved ? 'is-solved' : '')}">
           ${finished ? `
-            <div class="read-sentence ${isUnspaced ? 'is-unspaced' : ''}" style="background:transparent;padding:4px 0;">
-              <span class="jp-font" style="font-size:1.35rem;font-weight:800;">${escapeHtml(displaySentence)}</span>
+            <div class="cw-solved-wrap">
+              <div class="read-sentence ${isUnspaced ? 'is-unspaced' : ''}" style="background:transparent;padding:4px 0;gap:${isUnspaced ? '0px' : '6px'};">
+                ${activeTokens.map(t => {
+                  const text = isKanaOnly ? (t.kana || t.surface) : t.surface;
+                  const resolvedWord = findWordForToken(t, ctx.dictionary);
+                  if (resolvedWord) {
+                    return `<button type="button" class="cw-solved-word jp-font ${t.role === 'engine' ? 'is-engine' : ''}" data-inspect-word="${escapeHtml(resolvedWord.id)}" title="Inspect ${escapeHtml(resolvedWord.kanji)} (${escapeHtml(resolvedWord.kana)})">${escapeHtml(text)}</button>`;
+                  }
+                  return `<span class="cw-solved-part jp-font ${t.role === 'particle' ? 'is-particle' : ''}">${escapeHtml(text)}</span>`;
+                }).join('')}
+              </div>
+              <div class="inspect-micro-hint">Tap any underlined word to expand</div>
             </div>
           ` : (placed.length ? placed.map((p, idx) => `
             <span class="placed-chip-wrap ${p.kind === 'particle' ? 'is-particle' : ''} ${selectedIdx === idx ? 'is-selected' : ''} ${dragOverIdx === idx ? 'is-drop-target' : ''}" data-drag-idx="${idx}" draggable="true">
@@ -492,15 +502,16 @@ export function mountClauseWeaver(container, ctx) {
             ${activeCars.map(c => {
               const speakable = c.kind !== 'ghost' && c.jp && !c.jp.includes('→') && !c.jp.includes('+');
               const speakVal = (c.kana || c.jp || '').replace(/\s+/g, '');
+              const carJpHtml = c.kind === 'ghost' ? escapeHtml(c.jp) : linkifyJapaneseWordsHTML(c.jp, ctx.dictionary, 'is-car-link');
               return `
-                <button type="button" class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `data-cw-speak="${escapeHtml(speakVal)}" title="Tap to hear"` : 'disabled'}>
-                  <div class="car-jp jp-font">${escapeHtml(c.jp)}</div>
+                <div class="train-car is-${c.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-cw-speak="${escapeHtml(speakVal)}" title="Tap word to inspect · tap card to hear"` : ''}>
+                  <div class="car-jp jp-font">${carJpHtml}</div>
                   <div class="car-gloss">${escapeHtml(c.gloss)}</div>
-                </button>
+                </div>
               `;
             }).join('')}
           </div>
-          <div class="read-note">${escapeHtml(puzzle.explanation)}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(puzzle.explanation, ctx.dictionary)}</div>
           <div class="read-actions">
             <button type="button" class="btn-tonal" id="cw-hear">
               <span class="material-symbols-rounded">volume_up</span>
@@ -600,7 +611,8 @@ export function mountClauseWeaver(container, ctx) {
     });
 
     container.querySelectorAll('[data-cw-speak]').forEach(car => {
-      car.addEventListener('click', () => {
+      car.addEventListener('click', (e) => {
+        if (e.target.closest?.('[data-inspect-word]')) return;
         car.classList.add('is-speaking');
         setTimeout(() => car.classList.remove('is-speaking'), 700);
         audio.speak(car.dataset.cwSpeak, { apiKey: ctx.getApiKey() });

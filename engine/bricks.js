@@ -90,3 +90,156 @@ export function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+const GODAN_A_LINK = { 'う':'わ','く':'か','ぐ':'が','す':'さ','つ':'た','ぬ':'な','ぶ':'ば','む':'ま','る':'ら' };
+const GODAN_I_LINK = { 'う':'い','く':'き','ぐ':'ぎ','す':'し','つ':'ち','ぬ':'に','ぶ':'び','む':'み','る':'り' };
+const GODAN_E_LINK = { 'う':'え','く':'け','ぐ':'げ','す':'せ','つ':'て','ぬ':'ね','ぶ':'べ','む':'め','る':'れ' };
+const HAS_KANJI_LINK_RE = /[\u4E00-\u9FFF々]/;
+const wordLookupCache = new WeakMap();
+
+function buildInflectedKanjiForms(w) {
+  const pos = w?.pos;
+  const surf = w?.kanji || w?.kana || '';
+  const kana = w?.kana || '';
+  if (!['ichidan', 'godan', 'irregular'].includes(pos) || surf.length < 2 || !HAS_KANJI_LINK_RE.test(surf)) {
+    return [];
+  }
+  const stem = surf.slice(0, -1);
+  const last = kana.slice(-1);
+  const out = [];
+  if (pos === 'ichidan') {
+    for (const s of ['ます', 'ません', 'ました', 'ない', 'なかった', 'た', 'て', 'ている', 'ていた', 'たい', 'られる', 'れば', 'たら', 'てみる', 'てみた', 'てる']) {
+      out.push(stem + s);
+    }
+    if (stem.length >= 2) out.push(stem);
+  } else if (pos === 'godan') {
+    const a = GODAN_A_LINK[last] || '';
+    const i = GODAN_I_LINK[last] || '';
+    const e = GODAN_E_LINK[last] || '';
+    if (a) {
+      out.push(stem + a + 'ない', stem + a + 'なかった', stem + a);
+    }
+    if (i) {
+      out.push(stem + i + 'ます', stem + i + 'ません', stem + i + 'ました', stem + i + 'たい');
+    }
+    if (e) {
+      out.push(stem + e + 'る', stem + e + 'ます', stem + e + 'ば');
+    }
+    let te = '';
+    let ta = '';
+    if (kana === 'いく' || last === 'う' || last === 'つ' || last === 'る') {
+      te = stem + 'って'; ta = stem + 'った';
+    } else if (last === 'む' || last === 'ぶ' || last === 'ぬ') {
+      te = stem + 'んで'; ta = stem + 'んだ';
+    } else if (last === 'く') {
+      te = stem + 'いて'; ta = stem + 'いた';
+    } else if (last === 'ぐ') {
+      te = stem + 'いで'; ta = stem + 'いだ';
+    } else if (last === 'す') {
+      te = stem + 'して'; ta = stem + 'した';
+    }
+    if (te) {
+      out.push(te, te + 'いる', te + 'いた', te + 'みる', te + 'みた', te + 'る');
+    }
+    if (ta) {
+      out.push(ta, ta + 'ら');
+    }
+  } else if (pos === 'irregular' && kana === 'くる') {
+    out.push('来ます', '来ない', '来た', '来て');
+  }
+  return out;
+}
+
+function escapeRegexLiteral(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function getWordLookup(dictionary) {
+  if (!Array.isArray(dictionary) || !dictionary.length) {
+    return { map: new Map(), kanaMap: new Map(), regex: null };
+  }
+  const cached = wordLookupCache.get(dictionary);
+  if (cached && cached.size === dictionary.length) return cached;
+
+  const map = new Map();
+  const kanaCounts = new Map();
+  const kanaMap = new Map();
+
+  for (const w of dictionary) {
+    if (!w || !w.id) continue;
+    const surf = w.kanji || w.kana || '';
+    if (surf && !(surf.length === 1 && !HAS_KANJI_LINK_RE.test(surf))) {
+      if (!map.has(surf)) map.set(surf, w);
+    }
+    for (const form of buildInflectedKanjiForms(w)) {
+      if (!map.has(form)) map.set(form, w);
+    }
+    if (w.kana && w.kana.length >= 2) {
+      kanaCounts.set(w.kana, (kanaCounts.get(w.kana) || 0) + 1);
+      if (!kanaMap.has(w.kana)) kanaMap.set(w.kana, w);
+    }
+  }
+  // Remove ambiguous bare-kana homophones from fallback kanaMap
+  for (const [k, cnt] of kanaCounts.entries()) {
+    if (cnt > 1) kanaMap.delete(k);
+  }
+
+  const keys = [...map.keys()].sort((a, b) => b.length - a.length);
+  const regex = keys.length ? new RegExp(keys.map(escapeRegexLiteral).join('|'), 'g') : null;
+  const entry = { size: dictionary.length, map, kanaMap, regex };
+  wordLookupCache.set(dictionary, entry);
+  return entry;
+}
+
+/**
+ * Resolves a clause/dialogue token ({ word, surface, kana }) to its dictionary entry.
+ */
+export function findWordForToken(token, dictionary) {
+  if (!token || !Array.isArray(dictionary)) return null;
+  if (token.word && token.word.id) {
+    return dictionary.find(d => d.id === token.word.id) || token.word;
+  }
+  const surf = String(token.surface || '').replace(/[。！？、,.!?\s]/g, '');
+  if (!surf) return null;
+  const { map, kanaMap } = getWordLookup(dictionary);
+  if (map.has(surf)) return map.get(surf);
+  const cleanKana = String(token.kana || '').replace(/[。！？、,.!?\s]/g, '');
+  if (cleanKana && kanaMap.has(cleanKana)) return kanaMap.get(cleanKana);
+  return null;
+}
+
+/**
+ * Safely escapes text and wraps matched Japanese dictionary words (kanji, katakana,
+ * kana-only dictionary words, and conjugated kanji verb forms) in tappable inspect links.
+ */
+export function linkifyJapaneseWordsHTML(text, dictionary, extraClass = '') {
+  const raw = String(text ?? '');
+  if (!raw || !Array.isArray(dictionary) || !dictionary.length) {
+    return escapeHtml(raw);
+  }
+  const { map, regex } = getWordLookup(dictionary);
+  if (!regex) return escapeHtml(raw);
+
+  const cls = extraClass ? `jp-word-link jp-font ${extraClass}` : 'jp-word-link jp-font';
+  let out = '';
+  let lastIdx = 0;
+  regex.lastIndex = 0;
+  let m;
+  while ((m = regex.exec(raw)) !== null) {
+    if (m.index > lastIdx) {
+      out += escapeHtml(raw.slice(lastIdx, m.index));
+    }
+    const matched = m[0];
+    const w = map.get(matched);
+    if (w) {
+      out += `<button type="button" class="${cls}" data-inspect-word="${escapeHtml(w.id)}" title="Inspect ${escapeHtml(w.kanji)} (${escapeHtml(w.kana)})">${escapeHtml(matched)}</button>`;
+    } else {
+      out += escapeHtml(matched);
+    }
+    lastIdx = m.index + matched.length;
+  }
+  if (lastIdx < raw.length) {
+    out += escapeHtml(raw.slice(lastIdx));
+  }
+  return out;
+}

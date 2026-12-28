@@ -2703,3 +2703,87 @@ html, body {
   color: var(--muted);
   text-align: center;
 }
+
+/* === v0.3.4: Universal Tap-to-Inspect Japanese Words === */
+.jp-word-link {
+  display: inline;
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px dotted color-mix(in srgb, var(--pri) 65%, transparent);
+  padding: 0 2px 1px;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.jp-word-link:hover,
+.jp-word-link:focus-visible {
+  background: color-mix(in srgb, var(--pri) 16%, transparent);
+  color: var(--pri);
+  border-bottom-color: var(--pri);
+  outline: none;
+}
+.jp-word-link:active {
+  background: color-mix(in srgb, var(--pri) 28%, transparent);
+}
+.jp-word-link.is-car-link {
+  border-bottom-color: color-mix(in srgb, var(--ink) 32%, transparent);
+}
+.train-car.is-engine .jp-word-link.is-car-link,
+.train-car.is-flag .jp-word-link.is-car-link {
+  border-bottom-color: color-mix(in srgb, var(--pri) 55%, transparent);
+}
+
+.cw-solved-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+.cw-solved-word {
+  background: transparent;
+  border: none;
+  border-bottom: 2px dotted color-mix(in srgb, var(--pri) 62%, transparent);
+  color: var(--ink);
+  font-size: 1.35rem;
+  font-weight: 800;
+  padding: 2px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+.cw-solved-word.is-engine {
+  color: var(--pri);
+}
+.cw-solved-word:hover,
+.cw-solved-word:focus-visible {
+  background: color-mix(in srgb, var(--pri) 16%, transparent);
+  outline: none;
+}
+.cw-solved-word:active {
+  transform: scale(0.95);
+}
+.cw-solved-part {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 2px 1px;
+}
+.cw-solved-part.is-particle {
+  color: var(--sec);
+}
+.read-tok.has-word:not(:has(.tok-furi)) {
+  border-bottom-color: color-mix(in srgb, var(--pri) 42%, transparent);
+}
+.inspect-micro-hint {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+  opacity: 0.85;
+  margin-top: -2px;
+}
