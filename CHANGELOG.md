@@ -2,6 +2,11 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.4] - 2026-12-27
+
+### Removed
+- **Legacy `Expand Dictionary (IndexedDB)` UI (`engine/app.js`):** Removed the `+ Add / Import` button, single-word form, and bulk CSV/paste importer from the **Dictionary** tab now that modular Dictionary Packs (`data/packs.json`) handle expansion cleanly. Search now sits full-width across the Dictionary tab, while existing IndexedDB saves/hydration remain 100% backwards-compatible.
+
 ## [0.5.3] - 2026-12-27
 
 ### Fixed
