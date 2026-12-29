@@ -47,7 +47,7 @@ test('boots cleanly with editorial splash, brand assets & Active 12 bench', asyn
   await page.goto('/');
 
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('#version-badge')).toHaveText('v0.5.8');
+  await expect(page.locator('#version-badge')).toHaveText('v0.5.9');
   await expect(page.locator('.bench-chip')).toHaveCount(12);
 
   const brokenImgs = await page.evaluate(() =>

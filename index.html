@@ -17,14 +17,51 @@
   <link rel="stylesheet" href="./styles/theme.css" />
 </head>
 <body>
-  <!-- Lightweight Editorial Boot Splash (tracks live initialization & 4-point boot probe) -->
+  <!-- Ceremonial Pouring Kyusu Boot Splash (60fps continuous rAF pour + live 4-point boot probe) -->
   <div class="boot-splash" id="boot-splash" role="status" aria-live="polite" aria-label="Starting Tsugi">
     <div class="boot-splash-inner">
-      <img class="boot-lockup" src="./assets/logo-lockup.png" alt="Tsugi — White marble kintsugi kyusu" width="184" height="184" />
-      <div class="boot-progress" aria-hidden="true">
-        <div class="boot-progress-fill" id="boot-bar-fill"></div>
+      <div class="boot-pour-stage" id="boot-pour-stage">
+        <svg class="boot-stream-svg" viewBox="0 0 240 214" width="240" height="214" aria-hidden="true">
+          <defs>
+            <linearGradient id="boot-tea-grad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#F7CF77" />
+              <stop offset="55%" stop-color="#F2BA4E" />
+              <stop offset="100%" stop-color="#C98316" />
+            </linearGradient>
+            <radialGradient id="boot-splash-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="rgba(247,207,119,0.75)" />
+              <stop offset="65%" stop-color="rgba(242,186,78,0.2)" />
+              <stop offset="100%" stop-color="rgba(242,186,78,0)" />
+            </radialGradient>
+          </defs>
+          <path id="boot-stream-glow" class="boot-stream-glow" d="" fill="none" stroke="rgba(242,186,78,0.28)" stroke-width="9" stroke-linecap="round" opacity="0" />
+          <path id="boot-stream-path" class="boot-stream-path" d="" fill="none" stroke="url(#boot-tea-grad)" stroke-width="3.2" stroke-linecap="round" opacity="0" />
+          <path id="boot-stream-spec" class="boot-stream-spec" d="" fill="none" stroke="rgba(255,248,225,0.65)" stroke-width="1" stroke-linecap="round" opacity="0" />
+          <ellipse id="boot-impact-glow" cx="46" cy="186" rx="14" ry="5" fill="url(#boot-splash-glow)" opacity="0" />
+          <circle id="boot-drop-1" cx="46" cy="184" r="1.6" fill="#F7CF77" opacity="0" />
+          <circle id="boot-drop-2" cx="46" cy="184" r="1.2" fill="#F2BA4E" opacity="0" />
+        </svg>
+        <img class="boot-kyusu" id="boot-kyusu" src="./assets/mark-transparent.png" alt="Tsugi — White marble kintsugi kyusu" width="168" height="168" />
+        <div class="boot-vessel" aria-hidden="true">
+          <div class="boot-vessel-fill" id="boot-bar-fill"></div>
+          <div class="boot-vessel-sheen"></div>
+        </div>
       </div>
-      <div class="boot-status" id="boot-status">Initializing Tsugi…</div>
+
+      <div class="boot-wordmark">
+        <span>Tsugi</span>
+        <span class="jp-font boot-wordmark-jp">継ぎ</span>
+      </div>
+
+      <div class="boot-pips" id="boot-pips" aria-hidden="true">
+        <span class="boot-pip" data-step="0" title="Dictionaries"></span>
+        <span class="boot-pip" data-step="1" title="Schematics"></span>
+        <span class="boot-pip" data-step="2" title="Active 12"></span>
+        <span class="boot-pip" data-step="3" title="Storage"></span>
+      </div>
+
+      <div class="boot-status" id="boot-status">Warming the vessel…</div>
+      <button type="button" class="boot-skip" id="boot-skip">Tap to skip</button>
     </div>
   </div>
 
@@ -39,7 +76,7 @@
           </div>
           <div class="brand-sub">
             <span>Kanji · Reading · Structure</span>
-            <span class="version-pill" id="version-badge">v0.5.8</span>
+            <span class="version-pill" id="version-badge">v0.5.9</span>
           </div>
         </div>
       </div>

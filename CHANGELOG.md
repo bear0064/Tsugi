@@ -2,6 +2,15 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.9] - 2026-12-28
+
+### Added
+- **Ceremonial 60fps Pouring *Kyusu* Boot Splash (`index.html`, `styles/theme.css`, `engine/app.js`):** Replaced the static boot splash with a continuous ~1.55s `requestAnimationFrame` pour animation using the transparent white marble kintsugi *kyusu* (`assets/mark-transparent.png`), dynamically locking a curved amber-gold tea stream to the rotated spout tip as it smoothly fills the recessed progress vessel and lights up all 4 live boot-probe pips (`Dictionaries`, `Schematics`, `Active 12`, `Storage`) without pauses or step-choppiness.
+- **Zero-Friction Escape Hatches:** Tapping anywhere on the splash (or `Tap to skip`) dismisses it immediately once ready, and `prefers-reduced-motion: reduce` bypasses the animation entirely.
+
+### Changed
+- **Version, Cache & CI Sync (`engine/version.js`, `sw.js`, `package.json`, `tests/unit/engine.test.mjs`, `tests/e2e/app.spec.mjs`):** Bumped SemVer and Service Worker cache to `v0.5.9` (`tsugi-jp-0.5.9`) and updated Node unit + Playwright E2E version checks.
+
 ## [0.5.8] - 2026-12-28
 
 ### Fixed

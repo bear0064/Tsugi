@@ -64,32 +64,250 @@ class TsugiApp {
     this.bootProbe = null;
   }
 
-  updateBootSplash(message, pct = 25, isOk = false) {
+  updateBootSplash(message, pct = 25, isOk = false, isWarn = false) {
     const statusEl = document.getElementById('boot-status');
     const barEl = document.getElementById('boot-bar-fill');
-    if (statusEl) {
+    if (statusEl && message) {
       statusEl.textContent = message;
       statusEl.classList.toggle('is-ok', Boolean(isOk));
+      statusEl.classList.toggle('is-warn', Boolean(isWarn));
     }
-    if (barEl) {
-      barEl.style.width = `${Math.max(10, Math.min(100, pct))}%`;
+    if (barEl && typeof pct === 'number') {
+      barEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      barEl.classList.toggle('is-warn', Boolean(isWarn));
     }
   }
 
   dismissBootSplash(minRemainingMs = 0) {
+    if (this._splashState) {
+      this._splashState.skipped = true;
+      if (this._splashState.rafId) {
+        cancelAnimationFrame(this._splashState.rafId);
+        this._splashState.rafId = null;
+      }
+      if (typeof this._splashState.resolve === 'function') {
+        this._splashState.resolve();
+        this._splashState.resolve = null;
+      }
+    }
     const splash = document.getElementById('boot-splash');
     if (!splash) return;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const waitMs = reduced ? 0 : Math.max(0, minRemainingMs);
     setTimeout(() => {
       splash.classList.add('is-done');
-      setTimeout(() => splash.remove(), reduced ? 20 : 320);
+      setTimeout(() => splash.remove(), reduced ? 20 : 300);
     }, waitMs);
   }
 
   /**
-   * Sub-millisecond live startup probe (v0.5.7): checks 4 critical runtime invariants
-   * on boot without executing the full 64-point simulation suite.
+   * Ceremonial 60fps continuous pouring kyusu controller (v0.5.9).
+   * Runs a single smooth requestAnimationFrame timeline (~1.55s) concurrently
+   * with real dictionary/IndexedDB initialization so there is zero choppiness
+   * between boot checks, while honoring tap-to-skip and prefers-reduced-motion.
+   */
+  startCeremonialSplash() {
+    const splash = document.getElementById('boot-splash');
+    const reduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const state = {
+      startedAt: performance.now(),
+      durationMs: 1550,
+      ready: false,
+      probe: null,
+      skipped: !splash || reduced,
+      rafId: null,
+      resolve: null,
+      lastStageIdx: -1
+    };
+    this._splashState = state;
+    if (state.skipped) return Promise.resolve();
+
+    const kyusuEl = document.getElementById('boot-kyusu');
+    const barEl = document.getElementById('boot-bar-fill');
+    const statusEl = document.getElementById('boot-status');
+    const streamPath = document.getElementById('boot-stream-path');
+    const streamGlow = document.getElementById('boot-stream-glow');
+    const streamSpec = document.getElementById('boot-stream-spec');
+    const impactGlow = document.getElementById('boot-impact-glow');
+    const drop1 = document.getElementById('boot-drop-1');
+    const drop2 = document.getElementById('boot-drop-2');
+    const pips = Array.from(document.querySelectorAll('#boot-pips .boot-pip'));
+
+    // Exact spout tip offset relative to 168x168 mark-transparent.png center (cx=130, cy=84)
+    const CX = 130;
+    const CY = 84;
+    const SPOUT_DX = (0.070 - 0.5) * 168;
+    const SPOUT_DY = (0.377 - 0.5) * 168;
+    const VESSEL_Y = 186;
+
+    const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+    const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const clamp01 = (x) => Math.max(0, Math.min(1, x));
+
+    const stageLabels = [
+      '1/4 · Dictionaries loaded',
+      '2/4 · Schematics verified',
+      '3/4 · Active 12 bench ready',
+      '4/4 · Storage & FSRS ready'
+    ];
+
+    const onSkip = () => {
+      state.skipped = true;
+      if (state.ready) this.dismissBootSplash(0);
+    };
+    splash.addEventListener('click', onSkip, { once: true });
+
+    return new Promise((resolve) => {
+      state.resolve = resolve;
+
+      const tick = (now) => {
+        if (state.skipped) {
+          state.rafId = null;
+          if (state.resolve) { state.resolve(); state.resolve = null; }
+          return;
+        }
+
+        const rawT = (now - state.startedAt) / state.durationMs;
+        // If real async init is still running on a slow network, gently hold at 86% until ready
+        const t = state.ready ? clamp01(rawT) : Math.min(0.86, Math.max(0, rawT));
+
+        // 1. Continuous kyusu tilt: 0..0.18 tilt-in -> 0.18..0.82 steady pour -> 0.82..1.0 level back
+        let tiltFrac = 0;
+        if (t < 0.18) {
+          tiltFrac = easeOutCubic(t / 0.18);
+        } else if (t < 0.82) {
+          tiltFrac = 1 + Math.sin(((t - 0.18) / 0.64) * Math.PI) * 0.06;
+        } else {
+          tiltFrac = 1 - easeInOutCubic((t - 0.82) / 0.18);
+        }
+        const rotDeg = -22 * tiltFrac;
+        const bobY = 3.5 * tiltFrac;
+        if (kyusuEl) {
+          kyusuEl.style.transform = `translate3d(${(-2 * tiltFrac).toFixed(2)}px, ${bobY.toFixed(2)}px, 0) rotate(${rotDeg.toFixed(2)}deg)`;
+        }
+
+        // 2. Continuous liquid fill (0.12 -> 0.86 maps smoothly 0% -> 100%)
+        const fillProgress = easeInOutCubic(clamp01((t - 0.12) / 0.74));
+        const fillPct = fillProgress * 100;
+        if (barEl) {
+          barEl.style.width = `${fillPct.toFixed(2)}%`;
+        }
+
+        // 3. Pixel-locked pouring stream from live rotated spout tip down into vessel pool
+        const pourEnv = t < 0.10 ? 0
+          : t < 0.18 ? easeOutCubic((t - 0.10) / 0.08)
+          : t < 0.80 ? 1
+          : t < 0.89 ? 1 - easeInOutCubic((t - 0.80) / 0.09)
+          : 0;
+
+        if (streamPath && streamGlow && streamSpec) {
+          if (pourEnv > 0.01) {
+            const rad = (rotDeg * Math.PI) / 180;
+            const sx = CX - 2 * tiltFrac + SPOUT_DX * Math.cos(rad) - SPOUT_DY * Math.sin(rad);
+            const sy = CY + bobY + SPOUT_DX * Math.sin(rad) + SPOUT_DY * Math.cos(rad);
+            const sway = Math.sin(now * 0.016) * 0.9;
+            const landX = 46 + sway * 0.4;
+            const streamLen = t < 0.18 ? easeOutCubic((t - 0.10) / 0.08) : 1;
+            const endY = sy + (VESSEL_Y - sy) * streamLen;
+            const endX = sx + (landX - sx) * streamLen;
+            const c1x = sx - 6;
+            const c1y = sy + (endY - sy) * 0.34;
+            const c2x = endX + 1.5 + sway;
+            const c2y = sy + (endY - sy) * 0.72;
+            const d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+            const w = (2.1 + 1.3 * pourEnv).toFixed(2);
+            streamPath.setAttribute('d', d);
+            streamPath.setAttribute('stroke-width', w);
+            streamPath.setAttribute('opacity', String(pourEnv.toFixed(2)));
+            streamGlow.setAttribute('d', d);
+            streamGlow.setAttribute('opacity', String((pourEnv * 0.75).toFixed(2)));
+            streamSpec.setAttribute('d', d);
+            streamSpec.setAttribute('opacity', String((pourEnv * 0.65).toFixed(2)));
+
+            const hitEnv = streamLen >= 0.96 ? pourEnv : 0;
+            if (impactGlow) {
+              const pulse = 1 + Math.sin(now * 0.024) * 0.16;
+              impactGlow.setAttribute('cx', landX.toFixed(1));
+              impactGlow.setAttribute('rx', (13 * pulse).toFixed(1));
+              impactGlow.setAttribute('opacity', String((hitEnv * 0.85).toFixed(2)));
+            }
+            if (drop1 && drop2) {
+              const p1 = (now * 0.0045) % 1;
+              const p2 = ((now * 0.0045) + 0.5) % 1;
+              const arc = (p, dir) => ({
+                x: landX + dir * (4 + p * 11),
+                y: VESSEL_Y - 2 - Math.sin(p * Math.PI) * 10,
+                o: hitEnv * Math.sin(p * Math.PI) * 0.85
+              });
+              const d1 = arc(p1, 1);
+              const d2 = arc(p2, -1);
+              drop1.setAttribute('cx', d1.x.toFixed(1));
+              drop1.setAttribute('cy', d1.y.toFixed(1));
+              drop1.setAttribute('opacity', d1.o.toFixed(2));
+              drop2.setAttribute('cx', d2.x.toFixed(1));
+              drop2.setAttribute('cy', d2.y.toFixed(1));
+              drop2.setAttribute('opacity', d2.o.toFixed(2));
+            }
+          } else {
+            streamPath.setAttribute('opacity', '0');
+            streamGlow.setAttribute('opacity', '0');
+            streamSpec.setAttribute('opacity', '0');
+            if (impactGlow) impactGlow.setAttribute('opacity', '0');
+            if (drop1) drop1.setAttribute('opacity', '0');
+            if (drop2) drop2.setAttribute('opacity', '0');
+          }
+        }
+
+        // 4. Smoothly illuminate the 4 real boot-check pips along the continuous pour
+        const stageIdx = fillProgress >= 0.99 ? 4
+          : fillProgress >= 0.72 ? 3
+          : fillProgress >= 0.46 ? 2
+          : fillProgress >= 0.20 ? 1
+          : 0;
+
+        if (stageIdx !== state.lastStageIdx) {
+          state.lastStageIdx = stageIdx;
+          const checks = state.probe?.checks || [];
+          pips.forEach((pip, i) => {
+            const done = i < stageIdx;
+            const active = i === stageIdx && stageIdx < 4;
+            const failed = done && checks[i] && checks[i].ok === false;
+            pip.classList.toggle('is-active', active);
+            pip.classList.toggle('is-ok', done && !failed);
+            pip.classList.toggle('is-warn', failed);
+          });
+          if (statusEl) {
+            if (stageIdx >= 4 && state.ready) {
+              const ok = state.probe ? state.probe.ok : true;
+              const txt = ok
+                ? `Engine OK · v${APP_VERSION}`
+                : `Boot check ${state.probe.passed}/${state.probe.total}`;
+              statusEl.textContent = txt;
+              statusEl.classList.toggle('is-ok', ok);
+              statusEl.classList.toggle('is-warn', !ok);
+              if (barEl) barEl.classList.toggle('is-warn', !ok);
+            } else {
+              statusEl.textContent = stageLabels[Math.min(3, stageIdx)];
+              statusEl.classList.remove('is-ok', 'is-warn');
+            }
+          }
+        }
+
+        if (state.ready && rawT >= 1) {
+          state.rafId = null;
+          if (state.resolve) { state.resolve(); state.resolve = null; }
+          return;
+        }
+        state.rafId = requestAnimationFrame(tick);
+      };
+
+      state.rafId = requestAnimationFrame(tick);
+    });
+  }
+
+  /**
+   * Sub-millisecond live startup probe: checks 4 critical runtime invariants
+   * on boot without executing the full 68-point simulation suite.
    */
   runBootProbe(startedAt = performance.now()) {
     const checks = [
@@ -111,7 +329,7 @@ class TsugiApp {
 
   async init() {
     const bootStartedAt = performance.now();
-    this.updateBootSplash('Initializing Tsugi…', 20);
+    const splashPromise = this.startCeremonialSplash();
 
     if (location.search.includes('u=')) {
       try { history.replaceState(null, '', location.pathname); } catch (_) {}
@@ -119,7 +337,6 @@ class TsugiApp {
     this.bindShellEvents();
     this.registerSW();
 
-    this.updateBootSplash('Loading dictionaries…', 48);
     const [packsResp, notesResp] = await Promise.all([
       fetch('./data/packs.json').catch(() => null),
       fetch('./data/structural-notes.json')
@@ -156,7 +373,6 @@ class TsugiApp {
     }
     this.loadedPacks = this.installedPacks;
 
-    this.updateBootSplash('Hydrating FSRS engine…', 76);
     this.state = await store.init();
     this.rebuildDictionary();
 
@@ -173,19 +389,24 @@ class TsugiApp {
     this.setMode('home');
 
     this.bootProbe = this.runBootProbe(bootStartedAt);
+    if (this._splashState) {
+      this._splashState.probe = this.bootProbe;
+      this._splashState.ready = true;
+    }
+
+    await splashPromise;
     this.updateBootSplash(
       this.bootProbe.ok ? `Engine OK · v${APP_VERSION}` : `Boot check ${this.bootProbe.passed}/${this.bootProbe.total}`,
       100,
-      this.bootProbe.ok
+      this.bootProbe.ok,
+      !this.bootProbe.ok
     );
-
-    const elapsed = performance.now() - bootStartedAt;
-    this.dismissBootSplash(Math.max(0, 320 - elapsed));
+    this.dismissBootSplash(this._splashState?.skipped ? 0 : 180);
 
     if (armedWarmup > 0) {
       setTimeout(() => {
         this.toast(`Welcome back — ${armedWarmup}-rep Warm-Up buffer active (softer misses).`, 3600);
-      }, 480);
+      }, 420);
     }
   }
 
