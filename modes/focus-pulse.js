@@ -349,6 +349,7 @@ export function mountFocusPulse(container, ctx) {
     const rustyCount = getRustyWords(ctx.state, ctx.dictionary).length;
     const warmupLeft = getWarmupRemaining(ctx.state);
     const showEmojis = !!ctx.state.settings.showChoiceEmojis;
+    const hideRomaji = !!ctx.state.settings.hideRomaji;
     const displayWord = card.showKanji ? w.kanji : w.kana;
     const hasKanjiPeek = card.showKanji && w.kanji !== w.kana;
     const pace = ctx.state.settings.pulseSeconds || 9;
@@ -367,7 +368,7 @@ export function mountFocusPulse(container, ctx) {
               <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · ${escapeHtml(fmtBadge(w))} · ${w.pos.replace('_', ' ')}</div>
               <div class="repair-reading">
                 ${renderPitchHTML(w.kana, w.pitch)}
-                <span class="muted">(${wordToRomaji(w.kana)})</span>
+                ${hideRomaji ? '' : `<span class="muted">(${wordToRomaji(w.kana)})</span>`}
               </div>
             </div>
             <button class="icon-pill" id="fp-hear">
@@ -376,10 +377,12 @@ export function mountFocusPulse(container, ctx) {
             </button>
           </div>
           <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(w.id)}" title="Open full word card">${escapeHtml(w.kanji)}</button></div>
-          <div class="bricks-box">
-            <span class="material-symbols-rounded">extension</span>
-            <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
-          </div>
+          ${w.script !== 'katakana' && w.bricks ? `
+            <div class="bricks-box">
+              <span class="material-symbols-rounded">extension</span>
+              <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
+            </div>
+          ` : ''}
           ${homophones.length ? `
             <div class="homophone-box">
               <span class="material-symbols-rounded">hearing</span>
@@ -408,7 +411,7 @@ export function mountFocusPulse(container, ctx) {
                 <div class="repair-label">Active Recall Check · ${escapeHtml(fmtBadge(w))}</div>
                 <div class="repair-reading">
                   ${renderPitchHTML(w.kana, w.pitch)}
-                  <span class="muted">(${wordToRomaji(w.kana)})</span>
+                  ${hideRomaji ? '' : `<span class="muted">(${wordToRomaji(w.kana)})</span>`}
                 </div>
               </div>
               <button class="icon-pill" id="fp-hear">
@@ -417,10 +420,12 @@ export function mountFocusPulse(container, ctx) {
               </button>
             </div>
             <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(w.id)}" title="Open full word card">${escapeHtml(w.kanji)}</button></div>
-            <div class="bricks-box">
-              <span class="material-symbols-rounded">extension</span>
-              <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
-            </div>
+            ${w.script !== 'katakana' && w.bricks ? `
+              <div class="bricks-box">
+                <span class="material-symbols-rounded">extension</span>
+                <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
+              </div>
+            ` : ''}
             ${homophones.length ? `
               <div class="homophone-box">
                 <span class="material-symbols-rounded">hearing</span>

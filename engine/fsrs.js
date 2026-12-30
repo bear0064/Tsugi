@@ -558,7 +558,7 @@ export function getBandCoverage(state, dictionary, scopeOverride = null, install
   const bandNums = [...new Set(scoped.map(w => getWordBandInScope(w, targetPack)).filter(b => b > 0))].sort((a, b) => a - b);
   const listBands = bandNums.length ? bandNums.slice(0, 5) : [1, 2, 3, 4, 5];
   const meta = Array.isArray(installedPacks) ? installedPacks.find(p => p.id === targetPack) : null;
-  const bandPrefix = targetPack === 'jlpt-n5' ? 'N5-' : 'B';
+  const bandPrefix = targetPack === 'jlpt-n5' ? 'N5-' : targetPack === 'joinery-glue' ? 'G-' : 'B';
 
   return listBands.map((b, idx) => {
     const words = scoped.filter(w => getWordBandInScope(w, targetPack) === b);
@@ -1168,4 +1168,46 @@ export function computeSessionReceipt(startSnap, endSnap, meta = {}) {
     graduatedWords: Array.isArray(meta.graduatedWords) ? meta.graduatedWords : [],
     durationSec: Number(meta.durationSec) || 0
   };
+}
+
+/**
+ * v0.5.10 "Training Wheels Off" Progression Milestones (read-only):
+ * 1) Drop Romaji once >= 30 words mastered (or >= 150 total reps) and still using Romaji.
+ * 2) Unlock Polite register (です/ます) once >= 60 words mastered and still on Plain default.
+ * Returns at most one active milestone so Bench stays calm.
+ */
+export function getTrainingWheelsMilestone(state, dictionary) {
+  if (!state || !Array.isArray(dictionary) || !dictionary.length) return null;
+  const s = state.settings || {};
+  let totalGraduated = 0;
+  let totalReps = 0;
+  for (const rec of Object.values(state.progress || {})) {
+    if (rec?.graduated) totalGraduated += 1;
+    for (const ax of AXES) totalReps += (rec?.axes?.[ax]?.reps || 0);
+  }
+
+  const stillUsingRomaji = !s.hideRomaji || s.inputMode === 'romaji';
+  if (!s.romajiNudgeDismissed && stillUsingRomaji && (totalGraduated >= 30 || totalReps >= 150)) {
+    return {
+      id: 'drop_romaji',
+      kicker: 'Training Wheels Off · Kana Fluency',
+      title: 'Ready to drop Romaji?',
+      body: `You've mastered ${totalGraduated} words — hiding Romaji across Sound Decode, Join Repair, and the Word Inspector locks in hiragana & katakana speed without Latin crutches.`,
+      ctaLabel: 'Hide Romaji & Use Kana',
+      icon: 'translate'
+    };
+  }
+
+  if (!s.politeNudgeDismissed && s.register !== 'polite' && totalGraduated >= 60) {
+    return {
+      id: 'unlock_polite',
+      kicker: 'Training Wheels Off · Real-World Japanese',
+      title: 'Time to bring in Polite (です / ます)?',
+      body: `Your Plain-form mechanics are solid across ${totalGraduated} mastered words. Switch your default register to Polite so you build natural conversation habits for Japan (you can toggle Plain ↔ Polite anytime).`,
+      ctaLabel: 'Switch Default to Polite',
+      icon: 'record_voice_over'
+    };
+  }
+
+  return null;
 }

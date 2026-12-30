@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.5.9` (Ceremonial 60fps Pouring Kyusu Boot Splash)
+> **Status:** `v0.5.10` (Training Wheels Milestones, Hide Romaji, Switchyard Questions & Helper Polish)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
@@ -52,6 +52,7 @@ tsugi-jp/
 │   ├── freq-500.json            # Frequency List 1 (#1–500)
 │   ├── jlpt-n5.json             # JLPT N5 Core (N5 #1–697)
 │   ├── freq-2.json              # Frequency List 2 (#501–1,000)
+│   ├── joinery-glue.json        # Joinery Glue (G #1–60: Ko-So-A-Do, 5 W's & Connectors)
 │   └── structural-notes.json    # 30 original concise structural schematics (Core #1–20 + Stage 4–5 #21–30)
 ├── engine/                      # Isolated core logic
 │   ├── version.js               # Single source of truth for SemVer & cache keys
@@ -62,7 +63,7 @@ tsugi-jp/
 │   ├── grammar.js               # Deterministic clause, Switchyard & verb helper-chain engine
 │   ├── audio.js                 # Web Audio chimes + ja-JP speech (+ optional local TTS key)
 │   ├── store.js                 # IndexedDB persistence, latency sanitization & sync codes
-│   └── app.js                   # Main UI shell, boot probe, library drawer & 68-point self-test runner
+│   └── app.js                   # Main UI shell, boot probe, library drawer & 74-point self-test runner
 └── modes/                       # Interchangeable practice modes
     ├── snap-run.js              # Mode 1: Snap & Run (3-Beat Circuit)
     ├── clause-weaver.js         # Mode 2: Clause Weaver (Board Builder)
@@ -90,7 +91,7 @@ npm test
 ```
 
 - **`tests/unit/engine.test.mjs`**: Replays a real multi-day backup fixture (`tests/fixtures/backup-0.5.6.json`) through `store.importJSON()`, verifying legacy `avgMs` outlier sanitization, Rusty-axis auto-Ear healing outcomes, pattern-based Grammar health, unified Hero CTA routing, stability-weighted Bench Pulse selection, and 1,165-word Schema v2 + 120× Clause Weaver / 60× Switchyard fuzz checks.
-- **`tests/e2e/app.spec.mjs`**: Boots a local HTTP server and drives real Chromium across the boot splash, all 4 practice modes (including Clause Weaver solved state and Kanji Brick Sheet), real backup import + reload persistence, Rusty triage auto-Ear, and the full 68-point in-app Self-Test — failing immediately on any uncaught `pageerror` or `console.error`.
+- **`tests/e2e/app.spec.mjs`**: Boots a local HTTP server and drives real Chromium across the boot splash, all 4 practice modes (including Clause Weaver solved state and Kanji Brick Sheet), real backup import + reload persistence, Rusty triage auto-Ear, and the full 74-point in-app Self-Test — failing immediately on any uncaught `pageerror` or `console.error`.
 
 ---
 

@@ -1,6 +1,6 @@
 {
   "name": "tsugi-jp",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "private": true,
   "type": "module",
   "description": "Tsugi · 継ぎ — Offline-first Japanese Joinery Lab PWA & CI test harness",

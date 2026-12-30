@@ -206,7 +206,8 @@ export function mountSnapRun(container, ctx) {
   function renderBeat1ProgressOnly() {
     const slot = container.querySelector('#sr-mora-slots');
     if (!slot || !currentCard) return;
-    const useRomaji = ctx.state.settings.inputMode === 'romaji';
+    const hideRomaji = !!ctx.state.settings.hideRomaji;
+    const useRomaji = !hideRomaji && ctx.state.settings.inputMode === 'romaji';
     slot.innerHTML = currentCard.morae.map((m, idx) => {
       const done = idx < currentCard.moraProgress;
       const cur = idx === currentCard.moraProgress;
@@ -278,7 +279,8 @@ export function mountSnapRun(container, ctx) {
 
   function render() {
     if (destroyed) return;
-    const useRomaji = ctx.state.settings.inputMode === 'romaji';
+    const hideRomaji = !!ctx.state.settings.hideRomaji;
+    const useRomaji = !hideRomaji && ctx.state.settings.inputMode === 'romaji';
     const showEmojis = !!ctx.state.settings.showChoiceEmojis;
 
     const stepperHtml = `
@@ -316,6 +318,7 @@ export function mountSnapRun(container, ctx) {
       const displayWord = c.showKanji ? c.word.kanji : c.word.kana;
       const showPeekBar = !isOutput && c.showKanji && c.word.kanji !== c.word.kana;
       const homophones = findHomophones(c.word, getGlueDict());
+      const showRepairBricks = c.word.script !== 'katakana' && Boolean(c.word.bricks);
 
       let controlsHtml = '';
       if (c.failed) {
@@ -326,7 +329,7 @@ export function mountSnapRun(container, ctx) {
                 <div class="repair-label">Join Repair · ${escapeHtml(fmtBadge(c.word))} · ${c.word.pos.replace('_', ' ')}</div>
                 <div class="repair-reading">
                   ${renderPitchHTML(c.word.kana, c.word.pitch)}
-                  <span class="muted">(${wordToRomaji(c.word.kana)})</span>
+                  ${hideRomaji ? '' : `<span class="muted">(${wordToRomaji(c.word.kana)})</span>`}
                 </div>
               </div>
               <button class="icon-pill" id="sr-hear-repair" aria-label="Hear word">
@@ -335,10 +338,12 @@ export function mountSnapRun(container, ctx) {
               </button>
             </div>
             <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(c.word.id)}" title="Open full word card">${escapeHtml(c.word.kanji)}</button></div>
-            <div class="bricks-box">
-              <span class="material-symbols-rounded">extension</span>
-              <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
-            </div>
+            ${showRepairBricks ? `
+              <div class="bricks-box">
+                <span class="material-symbols-rounded">extension</span>
+                <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
+              </div>
+            ` : ''}
             ${homophones.length ? `
               <div class="homophone-box">
                 <span class="material-symbols-rounded">hearing</span>
@@ -352,7 +357,7 @@ export function mountSnapRun(container, ctx) {
         controlsHtml = `
           <div class="task-prompt">
             <span>${isOutput ? 'Build the Japanese word from memory' : 'Tap the sounds in order'}</span>
-            <button class="chip-toggle" id="sr-toggle-input">${useRomaji ? 'Romaji' : 'Kana'}</button>
+            ${hideRomaji ? '<span class="meta-tag">Kana</span>' : `<button class="chip-toggle" id="sr-toggle-input">${useRomaji ? 'Romaji' : 'Kana'}</button>`}
           </div>
           <div class="mora-slots" id="sr-mora-slots">
             ${c.morae.map((m, idx) => `<span class="mora-slot ${idx < c.moraProgress ? 'is-done' : idx === c.moraProgress ? 'is-current' : ''}">${idx < c.moraProgress ? (useRomaji ? m.romaji : m.kana) : '·'}</span>`).join('')}
@@ -394,7 +399,7 @@ export function mountSnapRun(container, ctx) {
           ${isOutput ? `
             <button class="hero-word-btn" id="sr-peek-word" title="Tap to peek first mora hint">
               <span class="hero-output-main">${c.word.meaning}</span>
-              ${c.peeked ? `<span class="peek-furi jp-font">Starts with: ${c.morae[0]?.kana} (${c.morae[0]?.romaji}) · ${c.word.kanji}</span>` : `<span class="peek-hint">tap to peek first sound &amp; kanji</span>`}
+              ${c.peeked ? `<span class="peek-furi jp-font">Starts with: ${c.morae[0]?.kana}${hideRomaji ? '' : ` (${c.morae[0]?.romaji})`} · ${c.word.kanji}</span>` : `<span class="peek-hint">tap to peek first sound &amp; kanji</span>`}
             </button>
           ` : `
             <button class="hero-word-btn jp-font" id="sr-peek-word" title="Tap to peek reading & bricks">
@@ -523,6 +528,7 @@ export function mountSnapRun(container, ctx) {
       const activeTokens = isPolite ? (cl.politeTokens || cl.tokens) : cl.tokens;
       const activeCars = isPolite ? (cl.politeCars || cl.cars) : cl.cars;
       const activeKana = isPolite ? (cl.politeKana || cl.fullKana) : cl.fullKana;
+      const activeExplanation = isPolite ? (cl.politeExplanation || cl.explanation) : cl.explanation;
       const ex = cl.exchange ? (isPolite ? cl.exchange.polite : cl.exchange.plain) : null;
 
       container.innerHTML = `
@@ -611,7 +617,7 @@ export function mountSnapRun(container, ctx) {
             </div>
           ` : ''}
 
-          <div class="read-note">${linkifyJapaneseWordsHTML(cl.explanation, getGlueDict())}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(activeExplanation, getGlueDict())}</div>
 
           <div class="read-actions">
             <button class="btn-tonal" id="sr-replay-clause">

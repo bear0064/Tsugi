@@ -1,0 +1,1390 @@
+{
+  "packId": "joinery-glue",
+  "name": "Joinery Glue",
+  "schemaVersion": 2,
+  "description": "Full Ko-So-A-Do pointer grid, complete 5 W's + H, and high-frequency conversational connectors.",
+  "words": [
+    {
+      "rank": 1,
+      "band": 1,
+      "id": "glue_001",
+      "kana": "これ",
+      "kanji": "これ",
+      "meaning": "this (near me)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado"
+      ],
+      "bricks": "こ-series (near speaker) · standalone thing",
+      "pitch": 0,
+      "emoji": "👇",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "this"
+      }
+    },
+    {
+      "rank": 2,
+      "band": 1,
+      "id": "glue_002",
+      "kana": "それ",
+      "kanji": "それ",
+      "meaning": "that (near you)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado"
+      ],
+      "bricks": "そ-series (near listener) · standalone thing",
+      "pitch": 0,
+      "emoji": "👉",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "that"
+      }
+    },
+    {
+      "rank": 3,
+      "band": 1,
+      "id": "glue_003",
+      "kana": "あれ",
+      "kanji": "あれ",
+      "meaning": "that over there",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado"
+      ],
+      "bricks": "あ-series (far from both) · standalone thing",
+      "pitch": 0,
+      "emoji": "🏔️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "that over there"
+      }
+    },
+    {
+      "rank": 4,
+      "band": 1,
+      "id": "glue_004",
+      "kana": "どれ",
+      "kanji": "どれ",
+      "meaning": "which one",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "question"
+      ],
+      "bricks": "ど-series (question) · standalone thing",
+      "pitch": 1,
+      "emoji": "❓",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "which one"
+      }
+    },
+    {
+      "rank": 5,
+      "band": 1,
+      "id": "glue_005",
+      "kana": "ここ",
+      "kanji": "ここ",
+      "meaning": "here",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "location"
+      ],
+      "bricks": "こ-series (near speaker) · place",
+      "pitch": 0,
+      "emoji": "📍",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "here"
+      }
+    },
+    {
+      "rank": 6,
+      "band": 1,
+      "id": "glue_006",
+      "kana": "そこ",
+      "kanji": "そこ",
+      "meaning": "there",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "location"
+      ],
+      "bricks": "そ-series (near listener) · place",
+      "pitch": 0,
+      "emoji": "📌",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "there"
+      }
+    },
+    {
+      "rank": 7,
+      "band": 1,
+      "id": "glue_007",
+      "kana": "あそこ",
+      "kanji": "あそこ",
+      "meaning": "over there",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "location"
+      ],
+      "bricks": "あ-series (far from both) · place",
+      "pitch": 0,
+      "emoji": "🗺️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "over there"
+      }
+    },
+    {
+      "rank": 8,
+      "band": 1,
+      "id": "glue_008",
+      "kana": "どこ",
+      "kanji": "どこ",
+      "meaning": "where",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "question",
+        "location"
+      ],
+      "bricks": "ど-series (question) · place",
+      "pitch": 1,
+      "emoji": "🧭",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "where"
+      }
+    },
+    {
+      "rank": 9,
+      "band": 1,
+      "id": "glue_009",
+      "kana": "この",
+      "kanji": "この",
+      "meaning": "this (+ noun)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal"
+      ],
+      "bricks": "こ + の · always sits before a noun (この本)",
+      "pitch": 0,
+      "emoji": "👇",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "this"
+      }
+    },
+    {
+      "rank": 10,
+      "band": 1,
+      "id": "glue_010",
+      "kana": "その",
+      "kanji": "その",
+      "meaning": "that (+ noun)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal"
+      ],
+      "bricks": "そ + の · always sits before a noun (その本)",
+      "pitch": 0,
+      "emoji": "👉",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "that"
+      }
+    },
+    {
+      "rank": 11,
+      "band": 1,
+      "id": "glue_011",
+      "kana": "あの",
+      "kanji": "あの",
+      "meaning": "that over there (+ noun)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal"
+      ],
+      "bricks": "あ + の · always sits before a noun (あの店)",
+      "pitch": 0,
+      "emoji": "🏔️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "that over there"
+      }
+    },
+    {
+      "rank": 12,
+      "band": 1,
+      "id": "glue_012",
+      "kana": "どの",
+      "kanji": "どの",
+      "meaning": "which (+ noun)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal",
+        "question"
+      ],
+      "bricks": "ど + の · always sits before a noun (どの本)",
+      "pitch": 1,
+      "emoji": "❓",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "which"
+      }
+    },
+    {
+      "rank": 13,
+      "band": 1,
+      "id": "glue_013",
+      "kana": "こんな",
+      "kanji": "こんな",
+      "meaning": "this kind of / like this",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal"
+      ],
+      "bricks": "こ-series + んな · describes a type before a noun",
+      "pitch": 0,
+      "emoji": "✨",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "this kind of"
+      }
+    },
+    {
+      "rank": 14,
+      "band": 1,
+      "id": "glue_014",
+      "kana": "そんな",
+      "kanji": "そんな",
+      "meaning": "that kind of / such",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal"
+      ],
+      "bricks": "そ-series + んな · describes a type before a noun",
+      "pitch": 0,
+      "emoji": "💬",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "that kind of"
+      }
+    },
+    {
+      "rank": 15,
+      "band": 1,
+      "id": "glue_015",
+      "kana": "あんな",
+      "kanji": "あんな",
+      "meaning": "that kind over there",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal"
+      ],
+      "bricks": "あ-series + んな · distant or shared-memory type",
+      "pitch": 0,
+      "emoji": "🌄",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "that kind of"
+      }
+    },
+    {
+      "rank": 16,
+      "band": 1,
+      "id": "glue_016",
+      "kana": "どんな",
+      "kanji": "どんな",
+      "meaning": "what kind of",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "prenominal",
+        "question"
+      ],
+      "bricks": "ど-series + んな · asks what kind before a noun",
+      "pitch": 1,
+      "emoji": "🔎",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "what kind of"
+      }
+    },
+    {
+      "rank": 17,
+      "band": 1,
+      "id": "glue_017",
+      "kana": "こう",
+      "kanji": "こう",
+      "meaning": "like this / in this way",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "manner"
+      ],
+      "bricks": "こ-series · manner or method (こうする)",
+      "pitch": 1,
+      "emoji": "🛠️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "like this"
+      }
+    },
+    {
+      "rank": 18,
+      "band": 1,
+      "id": "glue_018",
+      "kana": "そう",
+      "kanji": "そう",
+      "meaning": "like that / so",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "manner"
+      ],
+      "bricks": "そ-series · manner or agreement (そうですね)",
+      "pitch": 1,
+      "emoji": "👍",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "like that"
+      }
+    },
+    {
+      "rank": 19,
+      "band": 1,
+      "id": "glue_019",
+      "kana": "ああ",
+      "kanji": "ああ",
+      "meaning": "like that (over there)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "manner"
+      ],
+      "bricks": "あ-series · distant manner (ああいう)",
+      "pitch": 1,
+      "emoji": "🌌",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "like that"
+      }
+    },
+    {
+      "rank": 20,
+      "band": 1,
+      "id": "glue_020",
+      "kana": "どう",
+      "kanji": "どう",
+      "meaning": "how / in what way",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "kosoado",
+        "manner",
+        "question"
+      ],
+      "bricks": "ど-series · asks how or what you think",
+      "pitch": 1,
+      "emoji": "🤔",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "how"
+      }
+    },
+    {
+      "rank": 21,
+      "band": 1,
+      "id": "glue_021",
+      "kana": "こちら",
+      "kanji": "こちら",
+      "meaning": "this way / here (polite)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "polite"
+      ],
+      "bricks": "こ + ちら · polite direction, place, or person",
+      "pitch": 0,
+      "emoji": "➡️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "this way"
+      }
+    },
+    {
+      "rank": 22,
+      "band": 1,
+      "id": "glue_022",
+      "kana": "そちら",
+      "kanji": "そちら",
+      "meaning": "that way / there (polite)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "polite"
+      ],
+      "bricks": "そ + ちら · polite direction, place, or listener's side",
+      "pitch": 0,
+      "emoji": "↗️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "that way"
+      }
+    },
+    {
+      "rank": 23,
+      "band": 1,
+      "id": "glue_023",
+      "kana": "あちら",
+      "kanji": "あちら",
+      "meaning": "over there (polite)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "polite"
+      ],
+      "bricks": "あ + ちら · polite distant direction or person",
+      "pitch": 0,
+      "emoji": "🧭",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "over there"
+      }
+    },
+    {
+      "rank": 24,
+      "band": 1,
+      "id": "glue_024",
+      "kana": "どちら",
+      "kanji": "どちら",
+      "meaning": "which way / which of two (polite)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "question",
+        "polite"
+      ],
+      "bricks": "ど + ちら · polite which way or choice of two",
+      "pitch": 1,
+      "emoji": "🔀",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "which way"
+      }
+    },
+    {
+      "rank": 25,
+      "band": 1,
+      "id": "glue_025",
+      "kana": "こっち",
+      "kanji": "こっち",
+      "meaning": "this way / this one (casual)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "casual"
+      ],
+      "bricks": "Casual spoken form of こちら",
+      "pitch": 3,
+      "emoji": "👈",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "this way"
+      }
+    },
+    {
+      "rank": 26,
+      "band": 1,
+      "id": "glue_026",
+      "kana": "そっち",
+      "kanji": "そっち",
+      "meaning": "that way / your side (casual)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "casual"
+      ],
+      "bricks": "Casual spoken form of そちら",
+      "pitch": 3,
+      "emoji": "👉",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "that way"
+      }
+    },
+    {
+      "rank": 27,
+      "band": 1,
+      "id": "glue_027",
+      "kana": "あっち",
+      "kanji": "あっち",
+      "meaning": "over there (casual)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "casual"
+      ],
+      "bricks": "Casual spoken form of あちら",
+      "pitch": 3,
+      "emoji": "👆",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "over there"
+      }
+    },
+    {
+      "rank": 28,
+      "band": 1,
+      "id": "glue_028",
+      "kana": "どっち",
+      "kanji": "どっち",
+      "meaning": "which way / which of two (casual)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "kosoado",
+        "question",
+        "casual"
+      ],
+      "bricks": "Casual spoken form of どちら",
+      "pitch": 1,
+      "emoji": "🤷",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "which one"
+      }
+    },
+    {
+      "rank": 29,
+      "band": 2,
+      "id": "glue_029",
+      "kana": "なに",
+      "kanji": "何",
+      "meaning": "what",
+      "script": "kanji",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "question"
+      ],
+      "bricks": "亻(person) + 可(possible) · becomes なん before t/d/n",
+      "pitch": 1,
+      "emoji": "❓",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "what"
+      }
+    },
+    {
+      "rank": 30,
+      "band": 2,
+      "id": "glue_030",
+      "kana": "だれ",
+      "kanji": "誰",
+      "meaning": "who",
+      "script": "kanji",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "question"
+      ],
+      "bricks": "言(words) + 隹(bird) · asks who (person)",
+      "pitch": 1,
+      "emoji": "👤",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "who"
+      }
+    },
+    {
+      "rank": 31,
+      "band": 2,
+      "id": "glue_031",
+      "kana": "どなた",
+      "kanji": "どなた",
+      "meaning": "who (polite)",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "question",
+        "polite"
+      ],
+      "bricks": "Polite equivalent of 誰 (who)",
+      "pitch": 1,
+      "emoji": "🙇",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "who"
+      }
+    },
+    {
+      "rank": 32,
+      "band": 2,
+      "id": "glue_032",
+      "kana": "いつ",
+      "kanji": "いつ",
+      "meaning": "when",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question",
+        "time"
+      ],
+      "bricks": "Asks when · takes no に particle",
+      "pitch": 1,
+      "emoji": "🗓️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "when"
+      }
+    },
+    {
+      "rank": 33,
+      "band": 2,
+      "id": "glue_033",
+      "kana": "なぜ",
+      "kanji": "なぜ",
+      "meaning": "why",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question"
+      ],
+      "bricks": "Neutral / written 'why'",
+      "pitch": 1,
+      "emoji": "🧐",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "why"
+      }
+    },
+    {
+      "rank": 34,
+      "band": 2,
+      "id": "glue_034",
+      "kana": "どうして",
+      "kanji": "どうして",
+      "meaning": "why / how come",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question"
+      ],
+      "bricks": "どう(how) + して(doing) · warm everyday 'why'",
+      "pitch": 1,
+      "emoji": "💭",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "why"
+      }
+    },
+    {
+      "rank": 35,
+      "band": 2,
+      "id": "glue_035",
+      "kana": "なんで",
+      "kanji": "なんで",
+      "meaning": "why (casual)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question",
+        "casual"
+      ],
+      "bricks": "何(what) + で(by means of) · casual spoken 'why'",
+      "pitch": 1,
+      "emoji": "🗣️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "why"
+      }
+    },
+    {
+      "rank": 36,
+      "band": 2,
+      "id": "glue_036",
+      "kana": "いくつ",
+      "kanji": "いくつ",
+      "meaning": "how many / how old",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question"
+      ],
+      "bricks": "Native counter question for small things or age",
+      "pitch": 1,
+      "emoji": "🔢",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "how many"
+      }
+    },
+    {
+      "rank": 37,
+      "band": 2,
+      "id": "glue_037",
+      "kana": "いくら",
+      "kanji": "いくら",
+      "meaning": "how much (price)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question"
+      ],
+      "bricks": "Asks price (これはいくらですか？)",
+      "pitch": 1,
+      "emoji": "💴",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "how much"
+      }
+    },
+    {
+      "rank": 38,
+      "band": 2,
+      "id": "glue_038",
+      "kana": "どのぐらい",
+      "kanji": "どのぐらい",
+      "meaning": "how much / how long",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question"
+      ],
+      "bricks": "どの(which) + ぐらい(about) · asks degree or duration",
+      "pitch": 0,
+      "emoji": "⏱️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "how long"
+      }
+    },
+    {
+      "rank": 39,
+      "band": 2,
+      "id": "glue_039",
+      "kana": "いかが",
+      "kanji": "いかが",
+      "meaning": "how (polite)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "question",
+        "polite"
+      ],
+      "bricks": "Polite equivalent of どう (いかがですか？)",
+      "pitch": 2,
+      "emoji": "🍵",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "how"
+      }
+    },
+    {
+      "rank": 40,
+      "band": 2,
+      "id": "glue_040",
+      "kana": "だれか",
+      "kanji": "誰か",
+      "meaning": "someone",
+      "script": "kanji",
+      "pos": "noun",
+      "tags": [
+        "pronoun"
+      ],
+      "bricks": "誰(who) + か(question) · turns 'who?' into 'someone'",
+      "pitch": 1,
+      "emoji": "👥",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "someone"
+      }
+    },
+    {
+      "rank": 41,
+      "band": 2,
+      "id": "glue_041",
+      "kana": "なにか",
+      "kanji": "何か",
+      "meaning": "something",
+      "script": "kanji",
+      "pos": "noun",
+      "tags": [
+        "pronoun"
+      ],
+      "bricks": "何(what) + か(question) · turns 'what?' into 'something'",
+      "pitch": 1,
+      "emoji": "📦",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "something"
+      }
+    },
+    {
+      "rank": 42,
+      "band": 2,
+      "id": "glue_042",
+      "kana": "どこか",
+      "kanji": "どこか",
+      "meaning": "somewhere",
+      "script": "hiragana",
+      "pos": "noun",
+      "tags": [
+        "pronoun",
+        "location"
+      ],
+      "bricks": "どこ(where) + か(question) · turns 'where?' into 'somewhere'",
+      "pitch": 1,
+      "emoji": "📍",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "pronoun",
+        "article": "none",
+        "gloss": "somewhere"
+      }
+    },
+    {
+      "rank": 43,
+      "band": 3,
+      "id": "glue_043",
+      "kana": "でも",
+      "kanji": "でも",
+      "meaning": "but / however",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "Starts a contrasting sentence naturally in speech",
+      "pitch": 1,
+      "emoji": "↩️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "but"
+      }
+    },
+    {
+      "rank": 44,
+      "band": 3,
+      "id": "glue_044",
+      "kana": "だから",
+      "kanji": "だから",
+      "meaning": "so / therefore",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "だ(is) + から(from) · logical result ('because of that')",
+      "pitch": 1,
+      "emoji": "➡️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "therefore"
+      }
+    },
+    {
+      "rank": 45,
+      "band": 3,
+      "id": "glue_045",
+      "kana": "それから",
+      "kanji": "それから",
+      "meaning": "and then / after that",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "それ(that) + から(from) · sequences the next event",
+      "pitch": 0,
+      "emoji": "⏭️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "and then"
+      }
+    },
+    {
+      "rank": 46,
+      "band": 3,
+      "id": "glue_046",
+      "kana": "それに",
+      "kanji": "それに",
+      "meaning": "besides / moreover",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "それ(that) + に(onto) · stacks an extra reason",
+      "pitch": 0,
+      "emoji": "➕",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "moreover"
+      }
+    },
+    {
+      "rank": 47,
+      "band": 3,
+      "id": "glue_047",
+      "kana": "けど",
+      "kanji": "けど",
+      "meaning": "but / though (casual)",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector",
+        "casual"
+      ],
+      "bricks": "Short spoken けれど · softens statements or joins clauses",
+      "pitch": 0,
+      "emoji": "〰️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "though"
+      }
+    },
+    {
+      "rank": 48,
+      "band": 3,
+      "id": "glue_048",
+      "kana": "しかし",
+      "kanji": "しかし",
+      "meaning": "however / yet",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "Crisp 'however' common in articles and formal speech",
+      "pitch": 2,
+      "emoji": "⚡",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "however"
+      }
+    },
+    {
+      "rank": 49,
+      "band": 3,
+      "id": "glue_049",
+      "kana": "それでは",
+      "kanji": "それでは",
+      "meaning": "well then / in that case",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "それ(that) + では · transitions to the next step (casual: じゃあ)",
+      "pitch": 3,
+      "emoji": "🎬",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "well then"
+      }
+    },
+    {
+      "rank": 50,
+      "band": 3,
+      "id": "glue_050",
+      "kana": "たとえば",
+      "kanji": "たとえば",
+      "meaning": "for example",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "connector"
+      ],
+      "bricks": "例(example) + えば · introduces a concrete example",
+      "pitch": 2,
+      "emoji": "💡",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "for example"
+      }
+    },
+    {
+      "rank": 51,
+      "band": 3,
+      "id": "glue_051",
+      "kana": "まだ",
+      "kanji": "まだ",
+      "meaning": "still / not yet",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv",
+        "time_adv"
+      ],
+      "bricks": "Positive = 'still'; with negative = 'not yet'",
+      "pitch": 1,
+      "emoji": "⏳",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "still"
+      }
+    },
+    {
+      "rank": 52,
+      "band": 3,
+      "id": "glue_052",
+      "kana": "もう",
+      "kanji": "もう",
+      "meaning": "already / anymore",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv",
+        "time_adv"
+      ],
+      "bricks": "Positive = 'already'; with negative = 'not anymore'",
+      "pitch": 1,
+      "emoji": "✅",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "already"
+      }
+    },
+    {
+      "rank": 53,
+      "band": 3,
+      "id": "glue_053",
+      "kana": "ちょっと",
+      "kanji": "ちょっと",
+      "meaning": "a little / just a moment",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv"
+      ],
+      "bricks": "Softener used everywhere in spoken Japanese",
+      "pitch": 1,
+      "emoji": "🤏",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "a little"
+      }
+    },
+    {
+      "rank": 54,
+      "band": 3,
+      "id": "glue_054",
+      "kana": "すぐ",
+      "kanji": "すぐ",
+      "meaning": "right away / soon",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv",
+        "time_adv"
+      ],
+      "bricks": "Signals immediate timing or short distance",
+      "pitch": 1,
+      "emoji": "⚡",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "right away"
+      }
+    },
+    {
+      "rank": 55,
+      "band": 3,
+      "id": "glue_055",
+      "kana": "たぶん",
+      "kanji": "たぶん",
+      "meaning": "probably / maybe",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv"
+      ],
+      "bricks": "多(many) + 分(part) · likely, around 70–80%",
+      "pitch": 1,
+      "emoji": "🎲",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "probably"
+      }
+    },
+    {
+      "rank": 56,
+      "band": 3,
+      "id": "glue_056",
+      "kana": "やっぱり",
+      "kanji": "やっぱり",
+      "meaning": "after all / as expected",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv",
+        "casual"
+      ],
+      "bricks": "Casual form of やはり · confirms intuition or flips back",
+      "pitch": 3,
+      "emoji": "🎯",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "after all"
+      }
+    },
+    {
+      "rank": 57,
+      "band": 3,
+      "id": "glue_057",
+      "kana": "もちろん",
+      "kanji": "もちろん",
+      "meaning": "of course",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv"
+      ],
+      "bricks": "勿(not) + 論(argue) · beyond debate, naturally",
+      "pitch": 2,
+      "emoji": "👌",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "of course"
+      }
+    },
+    {
+      "rank": 58,
+      "band": 3,
+      "id": "glue_058",
+      "kana": "いつも",
+      "kanji": "いつも",
+      "meaning": "always",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv",
+        "time_adv"
+      ],
+      "bricks": "いつ(when) + も(also) · 'at every when' = always",
+      "pitch": 1,
+      "emoji": "🔁",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "always"
+      }
+    },
+    {
+      "rank": 59,
+      "band": 3,
+      "id": "glue_059",
+      "kana": "よく",
+      "kanji": "よく",
+      "meaning": "often / well",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv"
+      ],
+      "bricks": "Adverb form of いい/よい · 'frequently' or 'thoroughly'",
+      "pitch": 1,
+      "emoji": "🌟",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "often"
+      }
+    },
+    {
+      "rank": 60,
+      "band": 3,
+      "id": "glue_060",
+      "kana": "ときどき",
+      "kanji": "ときどき",
+      "meaning": "sometimes",
+      "script": "hiragana",
+      "pos": "adverb",
+      "tags": [
+        "adv",
+        "time_adv"
+      ],
+      "bricks": "時(time) repeated (時々) · from time to time",
+      "pitch": 0,
+      "emoji": "🌤️",
+      "semantics": {
+        "schemaVersion": 2,
+        "domain": "adverb",
+        "article": "none",
+        "gloss": "sometimes"
+      }
+    }
+  ]
+}

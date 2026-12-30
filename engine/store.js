@@ -90,6 +90,7 @@ export function createDefaultState() {
       colorMode: 'dark',
       uiStyle: 'editorial',
       inputMode: 'romaji',
+      hideRomaji: false,
       scriptMode: 'ladder',
       register: 'plain',
       unspacedReading: false,
@@ -107,6 +108,8 @@ export function createDefaultState() {
       speechRate: 1.0,
       pulseSeconds: 9,
       introDismissed: false,
+      romajiNudgeDismissed: false,
+      politeNudgeDismissed: false,
       activePacks: ['freq-1'],
       activePackScope: 'all'
     },

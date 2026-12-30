@@ -38,6 +38,7 @@ const {
   getBenchGraduationBlocker,
   getProgressDiagnostics,
   getSmartModeRoute,
+  getTrainingWheelsMilestone,
   recordAttempt,
   armWarmupIfNeeded,
   getWarmupRemaining,
@@ -46,7 +47,7 @@ const {
   MAX_CLAUSE_RESPONSE_MS
 } = fsrsMod;
 const { mergeLexiconPacks, getWordsForPackScope, validateLexiconSemantics } = semMod;
-const { buildWeaverPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } = gramMod;
+const { buildClauseFromWords, buildWeaverPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } = gramMod;
 const { selectPulseWord } = pulseMod;
 
 const packsManifest = readAppJSON('data', 'packs.json');
@@ -69,9 +70,9 @@ function loadFreshBackupState() {
   return store.importJSON(fixtureRawText);
 }
 
-test('v0.5.9 version & multi-pack catalog integrity', () => {
-  assert.equal(versionMod.APP_VERSION, '0.5.9');
-  assert.ok(installedPacks.length >= 3, 'Expected at least 3 dictionary packs');
+test('v0.5.10 version & multi-pack catalog integrity', () => {
+  assert.equal(versionMod.APP_VERSION, '0.5.10');
+  assert.ok(installedPacks.length >= 4, 'Expected at least 4 dictionary packs (Freq 1, N5, Freq 2, Glue)');
   assert.ok(allPacksDict.length >= 1100, `Expected >= 1100 unique words, got ${allPacksDict.length}`);
   const val = validateLexiconSemantics(allPacksDict);
   assert.equal(val.ok, true, `Schema v2 defects: ${(val.issues || []).slice(0, 3).join('; ')}`);
@@ -213,5 +214,95 @@ test('120x Clause Weaver & 60x Switchyard fuzz invariants stay clean across all 
     const bench = allPacksDict.slice(start, start + 12);
     const puz = buildSwitchyardPuzzle(bench, allPacksDict, { polite: i % 2 === 1, family: fam });
     assert.ok(puz && puz.faultIndex >= 0 && puz.faultIndex < puz.tokens.length && puz.beforeJp !== puz.afterJp, `Invalid Switchyard puzzle for ${fam}`);
+  }
+});
+
+test('v0.5.10 Helper Chain English inflection & conversation coherence across 60 verbs', () => {
+  const verbs = allPacksDict.filter(w => ['ichidan', 'godan'].includes(w.pos) && w.kana !== 'ある' && w.kana !== 'いる').slice(0, 60);
+  const forms = ['negative', 'past', 'te_iru', 'tai', 'potential', 'conditional', 'te_miru'];
+  for (const v of verbs) {
+    for (const f of forms) {
+      const en = formatHelperClauseEnglish(v, f);
+      assert.ok(!/\bI if I\b/i.test(en), `Double pronoun leak: ${en}`);
+      assert.ok(!/(?:takeing|makeing|comeing|writeing|leaveing|wakeing|giveing|useing)/i.test(en), `Silent-e -ing leak: ${en}`);
+      assert.ok(!/\bI did\b/i.test(en), `Clunky "I did" past leak: ${en}`);
+      assert.ok(!/homeing|uping|outing/i.test(en), `Phrasal -ing leak: ${en}`);
+    }
+  }
+  const takeW = allPacksDict.find(w => w.kanji === '取る' && w.kana === 'とる');
+  const retW = allPacksDict.find(w => w.kanji === '帰る' && w.kana === 'かえる');
+  const deruW = allPacksDict.find(w => w.kanji === '出る' && w.kana === 'でる');
+  assert.equal(formatHelperClauseEnglish(takeW, 'te_iru'), 'I am taking right now.');
+  assert.equal(formatHelperClauseEnglish(retW, 'conditional'), 'If I return home…');
+  assert.equal(formatHelperClauseEnglish(retW, 'past'), 'I returned home.');
+
+  for (let i = 0; i < 40; i++) {
+    const cl = buildClauseFromWords([deruW, retW, takeW], [deruW, retW, takeW], allPacksDict);
+    if (cl.kind === 'helper') {
+      assert.ok(!/\bI if I\b|takeing|return homeing/i.test(cl.english), `Bad helper English: ${cl.english}`);
+      if (cl.fullJp.endsWith('たら')) {
+        assert.ok(!/たら\s*よ/.test(cl.exchange?.plain?.bJp || ''), `Ungrammatical たらよ: ${cl.exchange?.plain?.bJp}`);
+      }
+      if (cl.fullJp.endsWith('ない')) {
+        assert.ok(!/今 する の/.test(cl.exchange?.plain?.aJp || ''), `Generic する opener leaked on negative: ${cl.exchange?.plain?.aJp}`);
+      }
+    }
+  }
+});
+
+test('v0.5.10 Training Wheels milestones on real backup & Switchyard Questions family', () => {
+  const state = loadFreshBackupState();
+  const dict = getWordsForPackScope(allPacksDict, state.settings.activePacks, 'all');
+
+  // Real backup has 105 graduated, hideRomaji=false, register='plain' -> triggers drop_romaji first
+  const m1 = getTrainingWheelsMilestone(state, dict);
+  assert.equal(m1?.id, 'drop_romaji');
+
+  // Dropping Romaji unlocks the Polite register milestone next
+  state.settings.hideRomaji = true;
+  state.settings.inputMode = 'kana';
+  state.settings.romajiNudgeDismissed = true;
+  const m2 = getTrainingWheelsMilestone(state, dict);
+  assert.equal(m2?.id, 'unlock_polite');
+
+  // Switching to Polite clears milestones completely
+  state.settings.register = 'polite';
+  assert.equal(getTrainingWheelsMilestone(state, dict), null);
+
+  // Switchyard 7th family `questions` across Plain & Polite
+  assert.ok(SWITCHYARD_FAMILIES.some(f => f.id === 'questions'));
+  const bench = allPacksDict.slice(0, 24);
+  for (let i = 0; i < 24; i++) {
+    const puz = buildSwitchyardPuzzle(bench, allPacksDict, { polite: i % 2 === 1, family: 'questions' });
+    assert.equal(puz.family, 'questions');
+    assert.ok(puz.beforeJp !== puz.afterJp && puz.faultIndex >= 0 && puz.faultIndex < puz.tokens.length);
+    assert.ok(puz.choices.some(c => c.surface === puz.answer.surface));
+  }
+});
+
+test('v0.5.10 Joinery Glue pack (60 words): Ko-So-A-Do, 5 W\'s, Connectors & cross-pack linking', () => {
+  const glueWords = getWordsForPackScope(allPacksDict, ['joinery-glue'], 'joinery-glue');
+  assert.equal(glueWords.length, 60, `Expected 60 Joinery Glue words, got ${glueWords.length}`);
+
+  // Verify previously missing Ko-So-A-Do, 5 W's & Connectors are present
+  const requiredKana = ['この', 'その', 'あの', 'どの', 'こんな', 'そんな', 'あんな', 'どんな', 'こう', 'そう', 'ああ', 'どう', 'こっち', 'どっち', 'なんで', 'どなた', 'いかが', 'どのぐらい', 'でも', 'だから', 'それから', 'やっぱり', 'もちろん'];
+  const glueKanaSet = new Set(glueWords.map(w => w.kana));
+  for (const k of requiredKana) {
+    assert.ok(glueKanaSet.has(k), `Missing ${k} in Joinery Glue`);
+  }
+
+  // Verify canonical cross-pack linking (これ & どこ share FSRS record with Freq 1)
+  const kore = allPacksDict.find(w => w.kana === 'これ' && w.kanji === 'これ');
+  const doko = allPacksDict.find(w => w.kana === 'どこ' && w.kanji === 'どこ');
+  assert.ok(kore.packs.includes('freq-1') && kore.packs.includes('joinery-glue'));
+  assert.ok(doko.packs.includes('freq-1') && doko.packs.includes('joinery-glue'));
+
+  // Verify solo Joinery Glue bench never crashes Clause Weaver or Switchyard
+  const soloBench = glueWords.slice(0, 12);
+  for (let i = 0; i < 15; i++) {
+    const wp = buildWeaverPuzzle(soloBench, allPacksDict);
+    assert.ok(wp?.english && wp.expectedSequence.length >= 3);
+    const sp = buildSwitchyardPuzzle(soloBench, allPacksDict, { polite: i % 2 === 1, family: 'questions' });
+    assert.ok(sp && sp.beforeJp !== sp.afterJp);
   }
 });

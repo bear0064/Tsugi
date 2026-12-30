@@ -2,6 +2,24 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.10] - 2026-12-30
+
+### Added
+- **New Modular Dictionary Pack — `Joinery Glue` (`data/joinery-glue.json`, `data/packs.json`, `sw.js`, `engine/fsrs.js`):** Added a 60-word backfill pack (`G #1–60`, short pane pill `Glue`) across 3 thematic bands—**Band 1 (Full Ko-So-A-Do Grid: `これ/ここ/この/こんな/こう/こちら/こっち` series)**, **Band 2 (Complete 5 W's + H & Indefinites: `何/誰/どなた/いつ/なぜ/どうして/なんで/いくつ/いくら/どのぐらい/いかが`)**, and **Band 3 (18 Everyday Conversational Connectors & Adverbs: `でも/だから/それから/それに/けど/しかし/まだ/もう/ちょっと/すぐ/たぶん/やっぱり/もちろん/いつも/よく/ときどき`)**. Shared entries auto-link to existing FSRS records (zero re-learning).
+- **"Training Wheels Off" Progression Milestones (`engine/fsrs.js`, `engine/store.js`, `engine/app.js`, `styles/theme.css`):** Added gentle, dismissible Bench milestone cards that surface one at a time as your fluency grows—first suggesting **Hide Romaji & Use Kana** at `30+` mastered words (or `150+` reps), and then suggesting **Switch Default to Polite (`です / ます`)** at `60+` mastered words.
+- **Global `Hide Romaji` Anti-Crutch Toggle (`engine/store.js`, `engine/app.js`, `modes/snap-run.js`, `modes/focus-pulse.js`):** Added a Settings toggle that hides romaji readings across Join Repair, Focus Pulse Recall, Output hints, and the Word Inspector while locking Sound Decode to pure Kana tiles.
+- **Switchyard 7th Family — `Questions · こそあど` (`engine/grammar.js`):** Added interactive question drills to Switchyard covering Statement → Question shifts (`食べますか？` / `食べるの？`), the rough casual `か` trap (`食べるか` → `食べるの？`), and in-place question words (`どこ` / `何`) with zero word-order scrambling, plus the prenominal `この 本` vs. standalone `これ 本` pointer fault.
+- **Passive Kun'yomi vs. On'yomi Insight (`engine/app.js`, `styles/theme.css`):** Tapping any kanji in the **Shared Brick** sheet now displays a quiet **Reading Pattern · Kun vs. On** comparison whenever your dictionary contains both solo/okurigana words and 2+ kanji compounds using that character—zero drills or extra workload.
+
+### Fixed
+- **Helper Chain English Inflection & Phrasal Verbs (`engine/grammar.js`):** Added `formatHelperClauseEnglish()` and upgraded `formatVerbIngEn()` / `formatVerbPastEn()` to handle silent-`e` drops, CVC doubling, irregular past forms, multi-word phrasal verbs, and natural `出る` (`go out`) / non-past `行く` (`I'll go`) glosses—fixing `"I takeing right now."` → `"I am taking right now."` and `"I if I return home."` → `"If I return home…"`.
+- **Helper Chain Conversation Coherence (`engine/grammar.js`, `modes/snap-run.js`):** Replaced generic `今 する の？` openers on negative/past/trial helper chains with verb-matched A-line questions (`今 出る の？` → `出ない よ。`), changed conditional `〜たら` exchanges to trail naturally with `…` instead of ungrammatical `帰ったら よ。`, and switched the Beat 3 grammar note dynamically between Plain and Polite.
+- **Redundant Katakana Bricks Box on Join Repair (`modes/snap-run.js`, `modes/focus-pulse.js`):** Suppressed the Kanji-bricks puzzle row (`cho-ko · chocolate`) for katakana loanwords on Join Repair and Recall cards.
+- **Self-Test & Playwright CI Stability (`engine/app.js`, `tests/e2e/app.spec.mjs`):** Fixed self-test assertion typos in Check `#38` (`v2_l6b.count === 2` instead of stale `v2_l6a`) and Check `#65` (balanced active bench axes so 1 sound-rusty word routes cleanly to Ear Pulse), and switched Playwright `.brand-lockup-img` / image checks to auto-retrying `expect.poll()` to eliminate cold-cache decode flakes.
+
+### Changed
+- **74-Point In-App Self-Test & CI Coverage (`engine/app.js`, `tests/unit/engine.test.mjs`, `tests/e2e/app.spec.mjs`):** Added checks `#69–#74` plus Node real-backup milestone/questions tests and Playwright E2E milestone interaction assertions; synced SemVer & Service Worker cache to `v0.5.10`.
+
 ## [0.5.9] - 2026-12-28
 
 ### Added

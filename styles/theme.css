@@ -3351,3 +3351,89 @@ html, body {
   color: var(--err);
   border: 1px solid rgba(255, 122, 133, 0.35);
 }
+
+/* === v0.5.10: Training Wheels Milestone Card & Passive Kun/On Reading Strip === */
+.milestone-card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pri) 11%, var(--surf)), var(--surf));
+  border: 1px solid color-mix(in srgb, var(--pri) 42%, transparent);
+  border-left: 3px solid var(--pri);
+  border-radius: var(--radius-lg);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.milestone-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.milestone-kicker {
+  font-size: 0.67rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--pri);
+  font-weight: 800;
+}
+.milestone-title {
+  margin: 2px 0 0;
+  font-size: 0.96rem;
+  font-weight: 760;
+  color: var(--ink);
+}
+.milestone-body {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.milestone-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.kun-on-card {
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sec);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.kun-on-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.kun-on-col {
+  background: var(--surf);
+  border: 1px solid var(--surf3);
+  border-radius: 10px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kun-on-lbl {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sec);
+}
+.kun-on-item {
+  font-size: 0.78rem;
+  color: var(--ink);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.kun-on-item span.muted {
+  font-size: 0.72rem;
+}

@@ -29,6 +29,7 @@ function getGloss(w) {
 }
 
 function getVerbBase(w) {
+  if (w?.kana === 'でる') return 'go out';
   return getSem(w)?.gloss || cleanGloss(w?.meaning || '', w?.pos || 'godan');
 }
 
@@ -129,9 +130,69 @@ function cleanAdjGloss(w) {
 
 function thirdPersonVerb(vEng) {
   if (!vEng) return '';
-  if (/(s|x|z|ch|sh|o)$/i.test(vEng)) return `${vEng}es`;
-  if (/[^aeiou]y$/i.test(vEng)) return `${vEng.slice(0, -1)}ies`;
-  return `${vEng}s`;
+  const parts = String(vEng).trim().split(/\s+/);
+  const head = parts[0];
+  let inflected = head;
+  if (head === 'have') inflected = 'has';
+  else if (head === 'be') inflected = 'is';
+  else if (/(s|x|z|ch|sh|o)$/i.test(head)) inflected = `${head}es`;
+  else if (/[^aeiou]y$/i.test(head)) inflected = `${head.slice(0, -1)}ies`;
+  else inflected = `${head}s`;
+  return [inflected, ...parts.slice(1)].join(' ');
+}
+
+export function formatVerbPastEn(vBase) {
+  if (!vBase) return '';
+  const parts = String(vBase).trim().split(/\s+/);
+  const head = parts[0].toLowerCase();
+  const irreg = {
+    be: 'was', have: 'had', do: 'did',
+    eat: 'ate', drink: 'drank', read: 'read', buy: 'bought',
+    go: 'went', come: 'came', see: 'saw', make: 'made',
+    hold: 'held', take: 'took', write: 'wrote', speak: 'spoke',
+    meet: 'met', find: 'found', leave: 'left', sleep: 'slept',
+    think: 'thought', know: 'knew', give: 'gave', get: 'got',
+    put: 'put', cut: 'cut', run: 'ran', sit: 'sat',
+    stand: 'stood', swim: 'swam', sing: 'sang', begin: 'began',
+    break: 'broke', bring: 'brought', build: 'built', catch: 'caught',
+    choose: 'chose', draw: 'drew', drive: 'drove', fall: 'fell',
+    feel: 'felt', fly: 'flew', forget: 'forgot', grow: 'grew',
+    hear: 'heard', keep: 'kept', lend: 'lent', lose: 'lost',
+    pay: 'paid', ride: 'rode', ring: 'rang', say: 'said',
+    sell: 'sold', send: 'sent', shut: 'shut', spend: 'spent',
+    teach: 'taught', tell: 'told', understand: 'understood',
+    wake: 'woke', wear: 'wore', win: 'won', throw: 'threw',
+    become: 'became', lie: 'lay', shine: 'shone',
+    stop: 'stopped', drop: 'dropped', shop: 'shopped', plan: 'planned'
+  };
+  let inflected;
+  if (irreg[head]) inflected = irreg[head];
+  else if (head.endsWith('e')) inflected = `${head}d`;
+  else if (/[^aeiou]y$/i.test(head)) inflected = `${head.slice(0, -1)}ied`;
+  else inflected = `${head}ed`;
+  return [inflected, ...parts.slice(1)].join(' ');
+}
+
+export function formatVerbIngEn(vBase) {
+  if (!vBase) return '';
+  const parts = String(vBase).trim().split(/\s+/);
+  const head = parts[0].toLowerCase();
+  const special = {
+    be: 'being', see: 'seeing', flee: 'fleeing',
+    eat: 'eating', drink: 'drinking', read: 'reading', buy: 'buying',
+    go: 'going', hold: 'holding', run: 'running', sit: 'sitting',
+    swim: 'swimming', stop: 'stopping', get: 'getting', put: 'putting',
+    cut: 'cutting', shop: 'shopping', drop: 'dropping', shut: 'shutting',
+    begin: 'beginning', forget: 'forgetting', plan: 'planning', win: 'winning',
+    hit: 'hitting', set: 'setting', let: 'letting', chat: 'chatting',
+    trip: 'tripping', wrap: 'wrapping', lie: 'lying', die: 'dying', tie: 'tying'
+  };
+  let inflected;
+  if (special[head]) inflected = special[head];
+  else if (head.endsWith('ie')) inflected = `${head.slice(0, -2)}ying`;
+  else if (head.endsWith('e') && !head.endsWith('ee') && !head.endsWith('ye') && !head.endsWith('oe')) inflected = `${head.slice(0, -1)}ing`;
+  else inflected = `${head}ing`;
+  return [inflected, ...parts.slice(1)].join(' ');
 }
 
 export function parseRubyTokens(taggedStr) {
@@ -171,22 +232,22 @@ export function conjugateVerb(word, targetForm, polite = false) {
       const kPre = kana.slice(0, -2);
       const tag = pre ? `Compound する (${pre} + する)` : 'Irregular · する';
       const map = {
-        plain:       polite ? { jp:`${pre}します`, kana:`${kPre}します`, stem:`${pre}し`, helper:'ます', shift:`${tag} → し + ます`, lesson:9 }
-                            : { jp:`${pre}する`, kana:`${kPre}する`, stem:`${pre}する`, helper:'', shift:'Plain engine', lesson:1 },
-        negative:    polite ? { jp:`${pre}しません`, kana:`${kPre}しません`, stem:`${pre}し`, helper:'ません', shift:`${tag} → し + ません`, lesson:10 }
-                            : { jp:`${pre}しない`, kana:`${kPre}しない`, stem:`${pre}し`, helper:'ない', shift:`${tag} → し + ない`, lesson:10 },
-        past:        polite ? { jp:`${pre}しました`, kana:`${kPre}しました`, stem:`${pre}し`, helper:'ました', shift:`${tag} → し + ました`, lesson:11 }
-                            : { jp:`${pre}した`, kana:`${kPre}した`, stem:`${pre}し`, helper:'た', shift:`${tag} → し + た`, lesson:11 },
-        te_iru:      polite ? { jp:`${pre}しています`, kana:`${kPre}しています`, stem:`${pre}して`, helper:'います', shift:`${tag} → して + います`, lesson:12 }
-                            : { jp:`${pre}している`, kana:`${kPre}している`, stem:`${pre}して`, helper:'いる', shift:`${tag} → して + いる`, lesson:12 },
-        tai:         polite ? { jp:`${pre}したいです`, kana:`${kPre}したいです`, stem:`${pre}し`, helper:'たいです', shift:`${tag} → し + たいです`, lesson:16 }
-                            : { jp:`${pre}したい`, kana:`${kPre}したい`, stem:`${pre}し`, helper:'たい', shift:`${tag} → し + たい`, lesson:16 },
-        potential:   polite ? { jp:`${pre}できます`, kana:`${kPre}できます`, stem:`${pre}でき`, helper:'ます', shift:`${tag} potential is ${pre}できる`, lesson:19 }
-                            : { jp:`${pre}できる`, kana:`${kPre}できる`, stem:`${pre}でき`, helper:'る', shift:`${tag} potential is ${pre}できる`, lesson:19 },
+        plain: polite ? { jp:`${pre}します`, kana:`${kPre}します`, stem:`${pre}し`, helper:'ます', shift:`${tag} → し + ます`, lesson:9 }
+                      : { jp:`${pre}する`, kana:`${kPre}する`, stem:`${pre}する`, helper:'', shift:'Plain engine', lesson:1 },
+        negative: polite ? { jp:`${pre}しません`, kana:`${kPre}しません`, stem:`${pre}し`, helper:'ません', shift:`${tag} → し + ません`, lesson:10 }
+                         : { jp:`${pre}しない`, kana:`${kPre}しない`, stem:`${pre}し`, helper:'ない', shift:`${tag} → し + ない`, lesson:10 },
+        past: polite ? { jp:`${pre}しました`, kana:`${kPre}しました`, stem:`${pre}し`, helper:'ました', shift:`${tag} → し + ました`, lesson:11 }
+                     : { jp:`${pre}した`, kana:`${kPre}した`, stem:`${pre}し`, helper:'た', shift:`${tag} → し + た`, lesson:11 },
+        te_iru: polite ? { jp:`${pre}しています`, kana:`${kPre}しています`, stem:`${pre}して`, helper:'います', shift:`${tag} → して + います`, lesson:12 }
+                       : { jp:`${pre}している`, kana:`${kPre}している`, stem:`${pre}して`, helper:'いる', shift:`${tag} → して + いる`, lesson:12 },
+        tai: polite ? { jp:`${pre}したいです`, kana:`${kPre}したいです`, stem:`${pre}し`, helper:'たいです', shift:`${tag} → し + たいです`, lesson:16 }
+                    : { jp:`${pre}したい`, kana:`${kPre}したい`, stem:`${pre}し`, helper:'たい', shift:`${tag} → し + たい`, lesson:16 },
+        potential: polite ? { jp:`${pre}できます`, kana:`${kPre}できます`, stem:`${pre}でき`, helper:'ます', shift:`${tag} potential is ${pre}できる`, lesson:19 }
+                          : { jp:`${pre}できる`, kana:`${kPre}できる`, stem:`${pre}でき`, helper:'る', shift:`${tag} potential is ${pre}できる`, lesson:19 },
         conditional: polite ? { jp:`${pre}しましたら`, kana:`${kPre}しましたら`, stem:`${pre}しました`, helper:'ら', shift:`${tag} → Past + ら (if / when)`, lesson:25 }
                             : { jp:`${pre}したら`, kana:`${kPre}したら`, stem:`${pre}した`, helper:'ら', shift:`${tag} → Past + ら (if / when)`, lesson:25 },
-        te_miru:     polite ? { jp:`${pre}してみます`, kana:`${kPre}してみます`, stem:`${pre}して`, helper:'みます', shift:`${tag} → て-form + みます (try doing)`, lesson:26 }
-                            : { jp:`${pre}してみる`, kana:`${kPre}してみる`, stem:`${pre}して`, helper:'みる', shift:`${tag} → て-form + みる (try doing)`, lesson:26 }
+        te_miru: polite ? { jp:`${pre}してみます`, kana:`${kPre}してみます`, stem:`${pre}して`, helper:'みます', shift:`${tag} → て-form + みます (try doing)`, lesson:26 }
+                        : { jp:`${pre}してみる`, kana:`${kPre}してみる`, stem:`${pre}して`, helper:'みる', shift:`${tag} → て-form + みる (try doing)`, lesson:26 }
       };
       return map[targetForm] || map.plain;
     }
@@ -195,22 +256,22 @@ export function conjugateVerb(word, targetForm, polite = false) {
       const kPre = kana.slice(0, -2);
       const kChar = surface.endsWith('来る') ? '来' : 'く';
       const map = {
-        plain:       polite ? { jp:`${pre}${kChar}ます`, kana:`${kPre}きます`, stem:`${pre}${kChar}(き)`, helper:'ます', shift:'Irregular · 来る → き + ます', lesson:9 }
-                            : { jp:`${pre}${kChar}る`, kana:`${kPre}くる`, stem:`${pre}${kChar}る`, helper:'', shift:'Plain engine', lesson:1 },
-        negative:    polite ? { jp:`${pre}${kChar}ません`, kana:`${kPre}きません`, stem:`${pre}${kChar}(き)`, helper:'ません', shift:'Irregular · 来る → き + ません', lesson:10 }
-                            : { jp:`${pre}${kChar}ない`, kana:`${kPre}こない`, stem:`${pre}${kChar}(こ)`, helper:'ない', shift:'Irregular · 来る → こ + ない', lesson:10 },
-        past:        polite ? { jp:`${pre}${kChar}ました`, kana:`${kPre}きました`, stem:`${pre}${kChar}(き)`, helper:'ました', shift:'Irregular · 来る → き + ました', lesson:11 }
-                            : { jp:`${pre}${kChar}た`, kana:`${kPre}きた`, stem:`${pre}${kChar}(き)`, helper:'た', shift:'Irregular · 来る → き + た', lesson:11 },
-        te_iru:      polite ? { jp:`${pre}${kChar}ています`, kana:`${kPre}きています`, stem:`${pre}${kChar}て`, helper:'います', shift:'Irregular · 来る → きて + います', lesson:12 }
-                            : { jp:`${pre}${kChar}ている`, kana:`${kPre}きている`, stem:`${pre}${kChar}て`, helper:'いる', shift:'Irregular · 来る → きて + いる', lesson:12 },
-        tai:         polite ? { jp:`${pre}${kChar}たいです`, kana:`${kPre}きたいです`, stem:`${pre}${kChar}(き)`, helper:'たいです', shift:'Irregular · 来る → き + たいです', lesson:16 }
-                            : { jp:`${pre}${kChar}たい`, kana:`${kPre}きたい`, stem:`${pre}${kChar}(き)`, helper:'たい', shift:'Irregular · 来る → き + たい', lesson:16 },
-        potential:   polite ? { jp:`${pre}${kChar}られます`, kana:`${kPre}こられます`, stem:`${pre}${kChar}(こ)`, helper:'られます', shift:'Irregular · 来る → こ + られる', lesson:19 }
-                            : { jp:`${pre}${kChar}られる`, kana:`${kPre}こられる`, stem:`${pre}${kChar}(こ)`, helper:'られる', shift:'Irregular · 来る → こ + られる', lesson:19 },
+        plain: polite ? { jp:`${pre}${kChar}ます`, kana:`${kPre}きます`, stem:`${pre}${kChar}(き)`, helper:'ます', shift:'Irregular · 来る → き + ます', lesson:9 }
+                      : { jp:`${pre}${kChar}る`, kana:`${kPre}くる`, stem:`${pre}${kChar}る`, helper:'', shift:'Plain engine', lesson:1 },
+        negative: polite ? { jp:`${pre}${kChar}ません`, kana:`${kPre}きません`, stem:`${pre}${kChar}(き)`, helper:'ません', shift:'Irregular · 来る → き + ません', lesson:10 }
+                         : { jp:`${pre}${kChar}ない`, kana:`${kPre}こない`, stem:`${pre}${kChar}(こ)`, helper:'ない', shift:'Irregular · 来る → こ + ない', lesson:10 },
+        past: polite ? { jp:`${pre}${kChar}ました`, kana:`${kPre}きました`, stem:`${pre}${kChar}(き)`, helper:'ました', shift:'Irregular · 来る → き + ました', lesson:11 }
+                     : { jp:`${pre}${kChar}た`, kana:`${kPre}きた`, stem:`${pre}${kChar}(き)`, helper:'た', shift:'Irregular · 来る → き + た', lesson:11 },
+        te_iru: polite ? { jp:`${pre}${kChar}ています`, kana:`${kPre}きています`, stem:`${pre}${kChar}て`, helper:'います', shift:'Irregular · 来る → きて + います', lesson:12 }
+                       : { jp:`${pre}${kChar}ている`, kana:`${kPre}きている`, stem:`${pre}${kChar}て`, helper:'いる', shift:'Irregular · 来る → きて + いる', lesson:12 },
+        tai: polite ? { jp:`${pre}${kChar}たいです`, kana:`${kPre}きたいです`, stem:`${pre}${kChar}(き)`, helper:'たいです', shift:'Irregular · 来る → き + たいです', lesson:16 }
+                    : { jp:`${pre}${kChar}たい`, kana:`${kPre}きたい`, stem:`${pre}${kChar}(き)`, helper:'たい', shift:'Irregular · 来る → き + たい', lesson:16 },
+        potential: polite ? { jp:`${pre}${kChar}られます`, kana:`${kPre}こられます`, stem:`${pre}${kChar}(こ)`, helper:'られます', shift:'Irregular · 来る → こ + られる', lesson:19 }
+                          : { jp:`${pre}${kChar}られる`, kana:`${kPre}こられる`, stem:`${pre}${kChar}(こ)`, helper:'られる', shift:'Irregular · 来る → こ + られる', lesson:19 },
         conditional: polite ? { jp:`${pre}${kChar}ましたら`, kana:`${kPre}きましたら`, stem:`${pre}${kChar}ました`, helper:'ら', shift:'Irregular · 来る → Past + ら (if / when)', lesson:25 }
                             : { jp:`${pre}${kChar}たら`, kana:`${kPre}きたら`, stem:`${pre}${kChar}た`, helper:'ら', shift:'Irregular · 来る → Past + ら (if / when)', lesson:25 },
-        te_miru:     polite ? { jp:`${pre}${kChar}てみます`, kana:`${kPre}きてみます`, stem:`${pre}${kChar}て`, helper:'みます', shift:'Irregular · 来る → て-form + みます', lesson:26 }
-                            : { jp:`${pre}${kChar}てみる`, kana:`${kPre}きてみる`, stem:`${pre}${kChar}て`, helper:'みる', shift:'Irregular · 来る → て-form + みる', lesson:26 }
+        te_miru: polite ? { jp:`${pre}${kChar}てみます`, kana:`${kPre}きてみます`, stem:`${pre}${kChar}て`, helper:'みます', shift:'Irregular · 来る → て-form + みます', lesson:26 }
+                        : { jp:`${pre}${kChar}てみる`, kana:`${kPre}きてみる`, stem:`${pre}${kChar}て`, helper:'みる', shift:'Irregular · 来る → て-form + みる', lesson:26 }
       };
       return map[targetForm] || map.plain;
     }
@@ -377,15 +438,30 @@ export function conjugateEnginePolite(word, form = 'plain') {
 }
 
 function verbEnglish(word, form) {
-  const base = word.meaning.split('/')[0].replace(/^to\s+/i, '').trim();
+  const base = getVerbBase(word);
   if (form === 'negative') return `don't ${base}`;
-  if (form === 'past') return `did ${base}`;
-  if (form === 'te_iru') return `${base}ing right now`;
+  if (form === 'past') return formatVerbPastEn(base);
+  if (form === 'te_iru') return `am ${formatVerbIngEn(base)} right now`;
   if (form === 'tai') return `want to ${base}`;
   if (form === 'potential') return `can ${base}`;
   if (form === 'conditional') return `if I ${base}`;
-  if (form === 'te_miru') return `try ${base}ing`;
+  if (form === 'te_miru') return `try ${formatVerbIngEn(base)}`;
   return base;
+}
+
+export function formatHelperClauseEnglish(verb, form, obj = null) {
+  const base = getVerbBase(verb);
+  const np = obj ? formatEnNounPhrase(obj, 'indef') : '';
+  const tail = np ? ` ${np}` : '';
+
+  if (form === 'negative') return `I don't ${base}${tail}.`;
+  if (form === 'past') return `I ${formatVerbPastEn(base)}${tail}.`;
+  if (form === 'te_iru') return `I am ${formatVerbIngEn(base)}${tail} right now.`;
+  if (form === 'tai') return `I want to ${base}${tail}.`;
+  if (form === 'potential') return `I can ${base}${tail}.`;
+  if (form === 'conditional') return `If I ${base}${tail}…`;
+  if (form === 'te_miru') return `I'll try ${formatVerbIngEn(base)}${tail}.`;
+  return `I ${base}${tail}.`;
 }
 
 function toPoliteTokens(tokens, engineWord, form = 'plain') {
@@ -444,9 +520,9 @@ function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd =
   if (!op) return null;
   const aPlainTokens = parseRubyTokens(op.aPlain);
   const aPoliteTokens = parseRubyTokens(op.aPolite);
-  const tailTok = { surface: bEnd, kana: bEnd, role: 'particle' };
-  const bPlainTokens = [...plainTokens, tailTok];
-  const bPoliteTokens = [...politeTokens, tailTok];
+  const tailTok = bEnd ? { surface: bEnd, kana: bEnd, role: 'particle' } : null;
+  const bPlainTokens = tailTok ? [...plainTokens, tailTok] : [...plainTokens];
+  const bPoliteTokens = tailTok ? [...politeTokens, tailTok] : [...politeTokens];
   const nuancedBEn = formatBLineGloss(bEn, bEnd);
 
   return {
@@ -501,10 +577,10 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
 
     if (conj && conjPol) {
       const formMeta = {
-        negative:  { prompt: 'Snap the NEGATIVE helper onto the あ-stem', correct: 'ない', choices: ['ない', 'た', 'いる', 'たい'] },
-        past:      { prompt: 'Snap the PAST helper onto the shifted stem', correct: conj.helper, choices: ['た', 'だ', 'ない', 'たい'] },
-        te_iru:    { prompt: 'Snap the ONGOING STATE engine onto the て-stem', correct: 'いる', choices: ['いる', 'ない', 'た', 'たい'] },
-        tai:       { prompt: 'Snap the DESIRE helper onto the い-stem', correct: 'たい', choices: ['たい', 'ない', 'た', 'いる'] },
+        negative: { prompt: 'Snap the NEGATIVE helper onto the あ-stem', correct: 'ない', choices: ['ない', 'た', 'いる', 'たい'] },
+        past: { prompt: 'Snap the PAST helper onto the shifted stem', correct: conj.helper, choices: ['た', 'だ', 'ない', 'たい'] },
+        te_iru: { prompt: 'Snap the ONGOING STATE engine onto the て-stem', correct: 'いる', choices: ['いる', 'ない', 'た', 'たい'] },
+        tai: { prompt: 'Snap the DESIRE helper onto the い-stem', correct: 'たい', choices: ['たい', 'ない', 'た', 'いる'] },
         potential: {
           prompt: verb.pos === 'ichidan'
             ? 'Snap the POTENTIAL helper onto the Ichidan stem'
@@ -530,10 +606,10 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       const obj = verb.tags?.includes('takes_wo_edible')
         ? findMatch(isEdible)
         : verb.tags?.includes('takes_wo_drinkable')
-          ? findMatch(isDrinkable)
-          : verb.tags?.includes('takes_wo_readable')
-            ? findMatch(isReadable)
-            : null;
+        ? findMatch(isDrinkable)
+        : verb.tags?.includes('takes_wo_readable')
+        ? findMatch(isReadable)
+        : null;
 
       const objPart = form === 'potential' ? 'が' : 'を';
       const objGloss = form === 'potential' ? 'doable target' : 'direct target';
@@ -561,45 +637,66 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         { kind: 'engine', jp: conjPol.jp, kana: conjPol.kana, gloss: conjPol.shift }
       ];
 
-      const eng = obj
-        ? (form === 'potential' ? `I can ${getVerbBase(verb)} ${formatEnNounPhrase(obj, 'indef')}.` : `I ${verbEnglish(verb, form)} (${getGloss(obj)}).`)
-        : `I ${verbEnglish(verb, form)}.`;
+      const eng = formatHelperClauseEnglish(verb, form, obj);
+      const vBaseEn = getVerbBase(verb);
+      const vPlainPol = conjugateVerb(verb, 'plain', true);
+      const vPastPlain = conjugateVerb(verb, 'past', false);
+      const vPastPol = conjugateVerb(verb, 'past', true);
+      const vTeMiruPlain = conjugateVerb(verb, 'te_miru', false);
+      const vTeMiruPol = conjugateVerb(verb, 'te_miru', true);
+      const vTokRuby = verb.kanji !== verb.kana ? `${verb.kanji}[${verb.kana}]` : verb.kanji;
+      const vPolRuby = vPlainPol && vPlainPol.jp !== vPlainPol.kana ? `${vPlainPol.jp}[${vPlainPol.kana}]` : (vPlainPol?.jp || verb.kanji);
+      const objRuby = obj ? `${obj.kanji !== obj.kana ? `${obj.kanji}[${obj.kana}]` : obj.kanji} を ` : '';
+      const objEnTail = obj ? ` ${formatEnNounPhrase(obj, 'indef')}` : '';
 
       const helperOpeners = {
         past: [
-          { aPlain: 'もう 終わった[おわった]？', aPolite: 'もう 終わりました[おわりました] か？', aEn: 'Already finished?' },
-          { aPlain: 'さっき どう した の？', aPolite: 'さっき どう しました か？', aEn: 'What did you do just now?' },
-          { aPlain: '今日[きょう] もう した？', aPolite: '今日[きょう] もう しました か？', aEn: 'Did you do it today already?' }
+          {
+            aPlain: `もう ${objRuby}${vPastPlain.jp !== vPastPlain.kana ? `${vPastPlain.jp}[${vPastPlain.kana}]` : vPastPlain.jp}？`,
+            aPolite: `もう ${objRuby}${vPastPol.jp !== vPastPol.kana ? `${vPastPol.jp}[${vPastPol.kana}]` : vPastPol.jp} か？`,
+            aEn: `Did you already ${vBaseEn}${objEnTail}?`
+          },
+          { aPlain: 'さっき どう した の？', aPolite: 'さっき どう しました か？', aEn: 'What did you do just now?' }
         ],
         tai: [
           { aPlain: '今[いま] 何[なに] が したい？', aPolite: '今[いま] 何[なに] が したい です か？', aEn: 'What do you feel like doing now?' },
-          { aPlain: '次[つぎ] は どう したい？', aPolite: '次[つぎ] は どう したい です か？', aEn: 'What do you want to do next?' },
-          { aPlain: '今日[きょう] は 何[なに] か したい？', aPolite: '今日[きょう] は 何[なに] か したい です か？', aEn: 'Feel like doing anything today?' }
+          { aPlain: '次[つぎ] は どう したい？', aPolite: '次[つぎ] は どう したい です か？', aEn: 'What do you want to do next?' }
         ],
         potential: [
           { aPlain: 'それ、できる？', aPolite: 'それ は できます か？', aEn: 'Can you do that?' },
-          { aPlain: 'これ は 大丈夫[だいじょうぶ]？', aPolite: 'これ は 大丈夫[だいじょうぶ] です か？', aEn: 'Are you okay with this?' },
-          { aPlain: 'もう 慣れた[なれた]？', aPolite: 'もう 慣れました[なれました] か？', aEn: 'Gotten used to it yet?' }
+          { aPlain: 'これ は 大丈夫[だいじょうぶ]？', aPolite: 'これ は 大丈夫[だいじょうぶ] です か？', aEn: 'Are you okay with this?' }
         ],
         negative: [
-          { aPlain: '今[いま] する の？', aPolite: '今[いま] します か？', aEn: 'Doing it right now?' },
-          { aPlain: 'それ、いつ も する？', aPolite: 'それ は いつ も します か？', aEn: 'Do you usually do that?' },
-          { aPlain: '今日[きょう] も する の？', aPolite: '今日[きょう] も します か？', aEn: 'Doing it today too?' }
+          {
+            aPlain: `今[いま] ${objRuby}${vTokRuby} の？`,
+            aPolite: `今[いま] ${objRuby}${vPolRuby} か？`,
+            aEn: `Are you going to ${vBaseEn}${objEnTail} now?`
+          },
+          {
+            aPlain: `今日[きょう] は ${objRuby}${vTokRuby}？`,
+            aPolite: `今日[きょう] は ${objRuby}${vPolRuby} か？`,
+            aEn: `Will you ${vBaseEn}${objEnTail} today?`
+          }
         ],
         te_iru: [
           { aPlain: '今[いま] 何[なに] を してる の？', aPolite: '今[いま] 何[なに] を しています か？', aEn: 'What are you up to right now?' },
-          { aPlain: 'ちょっと 忙しい[いそがしい]？', aPolite: '今[いま] 忙しい[いそがしい] です か？', aEn: 'Busy at the moment?' },
-          { aPlain: 'そこで 何[なに] を してる？', aPolite: 'そこで 何[なに] を しています か？', aEn: 'What are you doing over there?' }
+          { aPlain: 'ちょっと 忙しい[いそがしい]？', aPolite: '今[いま] 忙しい[いそがしい] です か？', aEn: 'Busy at the moment?' }
         ],
         conditional: [
-          { aPlain: 'その 後[あと] は どう する？', aPolite: 'その 後[あと] は どう します か？', aEn: 'What will you do after that?' },
-          { aPlain: '準備[じゅんび] は できた？', aPolite: '準備[じゅんび] は できました か？', aEn: 'All ready?' }
+          { aPlain: 'いつ に する の？', aPolite: 'いつ に します か？', aEn: 'When are you going to do it?' },
+          { aPlain: 'いつ 休む[やすむ] の？', aPolite: 'いつ 休みます[やすみます] か？', aEn: 'When will you take a break?' }
         ],
         te_miru: [
-          { aPlain: 'これ、試して[ためして] みる？', aPolite: 'これ を 試して[ためして] みます か？', aEn: 'Want to give this a try?' },
+          {
+            aPlain: `ちょっと ${objRuby}${vTeMiruPlain.jp !== vTeMiruPlain.kana ? `${vTeMiruPlain.jp}[${vTeMiruPlain.kana}]` : vTeMiruPlain.jp}？`,
+            aPolite: `少し[すこし] ${objRuby}${vTeMiruPol.jp !== vTeMiruPol.kana ? `${vTeMiruPol.jp}[${vTeMiruPol.kana}]` : vTeMiruPol.jp} か？`,
+            aEn: `Want to try ${formatVerbIngEn(vBaseEn)}${objEnTail}?`
+          },
           { aPlain: 'ちょっと 気[き] に なる ね！', aPolite: '少し[すこし] 気[き] に なります ね！', aEn: 'Sounds intriguing!' }
         ]
       }[form];
+
+      const bEnd = form === 'conditional' ? '…' : 'よ。';
 
       return {
         kind: 'helper',
@@ -617,23 +714,24 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         politeJp: politeTokens.map(t => t.surface).join(' '),
         politeKana: politeTokens.map(t => t.kana).join(' '),
         english: eng,
-        explanation: `${verb.kanji} (${verb.kana}) → ${conj.jp} / ${conjPol.jp}: ${conj.shift}`,
+        explanation: `${verb.kanji} (${verb.kana}) → ${conj.jp}: ${conj.shift}`,
+        politeExplanation: `${verb.kanji} (${verb.kana}) → ${conjPol.jp}: ${conjPol.shift}`,
         tokens: plainTokens,
         politeTokens,
         cars: plainCars,
         politeCars,
-        exchange: buildInteractiveExchange(helperOpeners, plainTokens, politeTokens, 'よ。', eng)
+        exchange: buildInteractiveExchange(helperOpeners, plainTokens, politeTokens, bEnd, eng)
       };
     }
   }
 
   const templates = [];
-  const hasDrink  = priorityWords.some(w => isDrinkable(w) || w.tags?.includes('takes_wo_drinkable'));
-  const hasFood   = priorityWords.some(w => isEdible(w) || w.tags?.includes('takes_wo_edible'));
-  const hasPlace  = priorityWords.some(w => isRealDestPlace(w) || w.tags?.includes('takes_ni_place'));
-  const hasRead   = priorityWords.some(w => isReadable(w) || w.tags?.includes('takes_wo_readable'));
-  const hasAdj    = priorityWords.some(w => w.pos === 'i_adj');
-  const hasLike   = priorityWords.some(w => w.kana === 'すき') || pool.some(w => w.kana === 'すき');
+  const hasDrink = priorityWords.some(w => isDrinkable(w) || w.tags?.includes('takes_wo_drinkable'));
+  const hasFood = priorityWords.some(w => isEdible(w) || w.tags?.includes('takes_wo_edible'));
+  const hasPlace = priorityWords.some(w => isRealDestPlace(w) || w.tags?.includes('takes_ni_place'));
+  const hasRead = priorityWords.some(w => isReadable(w) || w.tags?.includes('takes_wo_readable'));
+  const hasAdj = priorityWords.some(w => w.pos === 'i_adj');
+  const hasLike = priorityWords.some(w => w.kana === 'すき') || pool.some(w => w.kana === 'すき');
   const hasAnimal = priorityWords.some(isAnimalSubject);
 
   if (hasAnimal && animalSubj) {
@@ -785,8 +883,8 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
         : [{ word: place, surface: place.kanji, kana: place.kana, role: 'car', gloss: placeGloss }];
 
       const eng = useTopic
-        ? `(${timeGloss}) I'm heading ${formatEnDest(place)}.`
-        : `I'm going ${formatEnDest(place)}.`;
+        ? `(${timeGloss}) I'll go ${formatEnDest(place)}.`
+        : `I'll go ${formatEnDest(place)}.`;
 
       templates.push({
         lesson: 5,
@@ -1690,11 +1788,6 @@ function buildFallbackWeaverClause(pool, allDictionary) {
   };
 }
 
-/**
- * Splits a token list into structured carriage token-arrays + engine token-array
- * so Clause Weaver Hint can suggest the exact next missing piece even after
- * valid Japanese carriage reordering or は/が topic swaps (zero duplicates!).
- */
 function splitTokenGroups(tokens) {
   let bodyEnd = tokens.length - 1;
   let engineGroup = [tokens[tokens.length - 1]];
@@ -1728,10 +1821,6 @@ function splitTokenGroups(tokens) {
   return { carriages, engineGroup };
 }
 
-/**
- * Returns the next missing token for Clause Weaver Hint without ever duplicating
- * an already-placed carriage (even when the user reordered carriages validly!).
- */
 export function getNextWeaverHint(placedItems, puzzle) {
   if (!puzzle || !Array.isArray(puzzle.tokens) || !puzzle.tokens.length) {
     return { token: null, mismatch: false };
@@ -1745,7 +1834,6 @@ export function getNextWeaverHint(placedItems, puzzle) {
 
   let i = 0;
   while (i < placedSurfs.length) {
-    // Try matching a complete remaining carriage starting at index i
     let matchedIdx = -1;
     let matchedLen = 0;
     for (let c = 0; c < remaining.length; c++) {
@@ -1765,8 +1853,6 @@ export function getNextWeaverHint(placedItems, puzzle) {
       continue;
     }
 
-    // If we're at the tail of placedSurfs, check if the tail is a valid prefix
-    // of any remaining carriage (or of engineGroup when all carriages are placed)
     const tail = placedSurfs.slice(i);
     for (let c = 0; c < remaining.length; c++) {
       const targetSurfs = remaining[c].map(t => t.surface);
@@ -1781,21 +1867,15 @@ export function getNextWeaverHint(placedItems, puzzle) {
       }
     }
 
-    // User placed an invalid or out-of-place chip
     return { token: null, mismatch: true };
   }
 
-  // All placed chips so far form complete valid carriages
   if (remaining.length > 0) {
     return { token: remaining[0][0], mismatch: false };
   }
   return { token: engineGroup[0] || null, mismatch: false };
 }
 
-/**
- * Builds 4 deterministic morphological choices (1 correct + 3 realistic stem traps)
- * for Engine Shift verb-mutation drills.
- */
 export function buildVerbShiftChoices(word, targetForm, polite = false) {
   const correct = conjugateVerb(word, targetForm, polite);
   if (!correct) return null;
@@ -1812,14 +1892,12 @@ export function buildVerbShiftChoices(word, targetForm, polite = false) {
     }
   };
 
-  // Cross-form confusables from the same verb
   for (const f of ['negative', 'past', 'te_iru', 'potential', 'conditional', 'te_miru', 'tai', 'plain']) {
     if (f === targetForm) continue;
     const alt = conjugateVerb(word, f, polite);
     if (alt) addCand(alt.jp);
   }
 
-  // Targeted Ichidan-vs-Godan stem traps
   if (word.pos === 'godan') {
     const aChar = GODAN_A[kLast] || '';
     const iChar = GODAN_I[kLast] || '';
@@ -1878,7 +1956,6 @@ export function buildVerbShiftChoices(word, targetForm, polite = false) {
     }
   }
 
-  // Prioritize stem-trap distractors first, then cross-forms
   const traps = [...distractors].slice(0, 3);
   while (traps.length < 3) {
     const pad = base + ['ない', 'た', 'ている', 'れる'][traps.length];
@@ -1892,11 +1969,6 @@ export function buildVerbShiftChoices(word, targetForm, polite = false) {
   };
 }
 
-/**
- * Builds an Unspaced Slicer (wakachigaki) puzzle from the active pool:
- * joins logical carriages into one unspaced Japanese string and computes
- * exact target cut indices between characters.
- */
 export function buildSlicerPuzzle(pool, allDictionary, { polite = false, kanaOnly = false } = {}) {
   let puzzle = null;
   let groups = null;
@@ -1958,44 +2030,18 @@ export function buildSlicerPuzzle(pool, allDictionary, { polite = false, kanaOnl
 
 // =========================================================================
 // v0.4.0: SWITCHYARD — Interleaved Minimal-Pair Contrast & Circuit-Debug Game
-// Closes the word-bank elimination loophole with a 2-phase mechanical loop:
-//   Phase 1: Diagnose & tap the exact fault/pivot bolt on the live Japanese track (zero choices shown)
-//   Phase 2: Flip the switch via minimal-pair contrast OR Blind unaided recall
 // =========================================================================
 
 export const SWITCHYARD_FAMILIES = [
-  { id: 'all',          label: 'All · Interleaved' },
-  { id: 'ni_de',        label: 'に vs で' },
-  { id: 'aru_iru',      label: 'ある vs いる' },
-  { id: 'wa_ga',        label: 'は vs が / も' },
-  { id: 'ga_wo',        label: 'が vs を · 自他' },
-  { id: 'adj_copula',   label: 'い-Adj & だ' },
-  { id: 'engine_shift', label: 'Engine Shift' }
+  { id: 'all', label: 'All · Interleaved' },
+  { id: 'ni_de', label: 'に vs で' },
+  { id: 'aru_iru', label: 'ある vs いる' },
+  { id: 'wa_ga', label: 'は vs が / も' },
+  { id: 'ga_wo', label: 'が vs を · 自他' },
+  { id: 'adj_copula', label: 'い-Adj & だ' },
+  { id: 'engine_shift', label: 'Engine Shift' },
+  { id: 'questions', label: 'Questions · こそあど' }
 ];
-
-function formatVerbPastEn(vBase) {
-  const irreg = {
-    eat: 'ate', drink: 'drank', read: 'read', buy: 'bought',
-    go: 'went', come: 'came', see: 'saw', make: 'made',
-    hold: 'held', take: 'took', write: 'wrote', speak: 'spoke',
-    meet: 'met', find: 'found', leave: 'left', sleep: 'slept'
-  };
-  if (irreg[vBase]) return irreg[vBase];
-  if (vBase.endsWith('e')) return `${vBase}d`;
-  if (/[^aeiou]y$/i.test(vBase)) return `${vBase.slice(0, -1)}ied`;
-  return `${vBase}ed`;
-}
-
-function formatVerbIngEn(vBase) {
-  const special = {
-    eat: 'eating', drink: 'drinking', read: 'reading', buy: 'buying',
-    go: 'going', see: 'seeing', hold: 'holding', run: 'running',
-    sit: 'sitting', swim: 'swimming', stop: 'stopping'
-  };
-  if (special[vBase]) return special[vBase];
-  if (vBase.endsWith('e') && !vBase.endsWith('ee')) return `${vBase.slice(0, -1)}ing`;
-  return `${vBase}ing`;
-}
 
 function makeSwitchChoice(surface, kana, label, isDeletion = false) {
   return { surface, kana: kana || surface, label: label || surface, isDeletion };
@@ -2584,6 +2630,170 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
         choices: choiceObjs,
         deltaSummary: `${plainTok.surface} → ${shiftedTok.surface}: ${targetConj.shift}.`
       };
+    },
+
+    questions: () => {
+      const pairOptions = [
+        { verb: byKana('のむ'), obj: findM(isDrinkable) || byKana('コーヒー') },
+        { verb: byKana('たべる'), obj: findM(isEdible) || byKana('パン') },
+        { verb: byKana('よむ'), obj: findM(isReadable) || byKana('ほん') }
+      ].filter(p => p.verb && p.obj);
+      const chosenPair = pick(pairOptions);
+      if (!chosenPair) return null;
+      const { verb, obj } = chosenPair;
+      const vt = vTok(verb, 'plain');
+      const vBase = getVerbBase(verb);
+      const np = formatEnNounPhrase(obj, 'indef');
+      const variant = pick(polite ? ['stmt_to_q', 'inplace_what', 'inplace_where', 'kono_vs_kore'] : ['stmt_to_q', 'casual_ka_trap', 'inplace_what', 'inplace_where', 'kono_vs_kore']);
+
+      if (variant === 'kono_vs_kore') {
+        const noun = findM(w => isReadable(w) || isBuyableObject(w)) || byKana('ほん');
+        const adj = byKana('おもしろい') || byKana('いい') || byKana('あたらしい');
+        if (noun && adj) {
+          const nGloss = getGloss(noun);
+          const aGloss = getGloss(adj);
+          const isPl = getSem(noun)?.article === 'plural';
+          const adjTok = polite
+            ? { word: adj, surface: `${adj.kanji}です`, kana: `${adj.kana}です`, role: 'engine', gloss: aGloss }
+            : { word: adj, surface: adj.kanji, kana: adj.kana, role: 'engine', gloss: aGloss };
+          return {
+            kind: 'fault',
+            family: 'questions',
+            familyLabel: 'こそあど · この vs これ',
+            badge: 'Pointer Fault',
+            lesson: 7,
+            contextCue: 'Prenominal modifier (この + noun) vs standalone これ',
+            beforeEnglish: null,
+            targetEnglish: `${isPl ? 'These' : 'This'} ${nGloss} ${isPl ? 'are' : 'is'} ${aGloss}.`,
+            prompt: 'これ stands alone — it cannot sit directly before a noun. Tap & flip the pointer bolt.',
+            tokens: [{ surface: 'これ', kana: 'これ', role: 'car', gloss: 'this thing' }, nTok(noun), pTok('は', 'topic flag'), adjTok],
+            fixedTokens: [{ surface: 'この', kana: 'この', role: 'car', gloss: 'this (+noun)' }, nTok(noun), pTok('は', 'topic flag'), adjTok],
+            faultIndex: 0,
+            answer: makeSwitchChoice('この', 'この', 'この · this (+ noun)'),
+            choices: [
+              makeSwitchChoice('この', 'この', 'この · this (+ noun)'),
+              makeSwitchChoice('ここ', 'ここ', 'ここ · here (place)'),
+              makeSwitchChoice('こう', 'こう', 'こう · like this (manner)')
+            ],
+            deltaSummary: `これ means "this thing" on its own. Directly in front of a noun (${noun.kanji}), switch to prenominal この (${noun.kanji}) — never これ${noun.kanji}.`
+          };
+        }
+      }
+
+      if (variant === 'casual_ka_trap' && !polite) {
+        return {
+          kind: 'fault',
+          family: 'questions',
+          familyLabel: 'Questions · か vs の？',
+          badge: 'Register Fault',
+          lesson: 13,
+          contextCue: 'Friendly casual question (avoid rough plain + か)',
+          beforeEnglish: null,
+          targetEnglish: `Are you going to ${vBase} ${np}? (friendly casual)`,
+          prompt: 'Plain verb + か sounds gruff in casual speech. Tap the harsh question bolt & soften it.',
+          tokens: [nTok(obj), pTok('を', 'target'), vt, pTok('か', 'rough Q')],
+          fixedTokens: [nTok(obj), pTok('を', 'target'), vt, pTok('の？', 'casual Q')],
+          faultIndex: 3,
+          answer: makeSwitchChoice('の？', 'の', 'の？ · natural casual question'),
+          choices: [
+            makeSwitchChoice('の？', 'の', 'の？ · natural casual question'),
+            makeSwitchChoice('だ', 'だ', 'だ · copula (invalid on verb)'),
+            makeSwitchChoice('から', 'から', 'から · because')
+          ],
+          deltaSummary: `In casual speech, attaching か directly to a plain verb (${vt.surface}か) sounds blunt or gruff — use ${vt.surface}の？ (or polite ${conjugateVerb(verb, 'plain', true)?.jp || vt.surface}か？).`
+        };
+      }
+
+      if (variant === 'inplace_where') {
+        const place = findM(isReadArena) || byKana('カフェ') || byKana('いえ');
+        const book = findM(isReadable) || byKana('ほん');
+        const readV = byKana('よむ');
+        if (place && book && readV) {
+          const rvt = vTok(readV, 'plain');
+          const qEnd = polite ? pTok('か？', 'polite Q') : pTok('の？', 'casual Q');
+          const bNp = formatEnNounPhrase(book, 'indef');
+          const loc = formatEnLocation(place);
+          return {
+            kind: 'shift',
+            family: 'questions',
+            familyLabel: 'Questions · In-Place Slot',
+            badge: 'Question Shift',
+            lesson: 6,
+            contextCue: 'Japanese never scrambles word order — drop どこ right into the place slot',
+            beforeEnglish: `You read ${bNp} ${loc}.`,
+            targetEnglish: `WHERE do you read ${bNp}?`,
+            prompt: 'Replace the place carriage in-place with the question word for "where".',
+            tokens: [nTok(place), pTok('で', 'arena'), nTok(book), pTok('を', 'target'), rvt, qEnd],
+            fixedTokens: [{ surface: 'どこ', kana: 'どこ', role: 'car', gloss: 'where' }, pTok('で', 'arena'), nTok(book), pTok('を', 'target'), rvt, qEnd],
+            faultIndex: 0,
+            answer: makeSwitchChoice('どこ', 'どこ', 'どこ · where'),
+            choices: [
+              makeSwitchChoice('どこ', 'どこ', 'どこ · where'),
+              makeSwitchChoice('だれ', 'だれ', 'だれ · who'),
+              makeSwitchChoice('何', 'なに', '何 · what')
+            ],
+            deltaSummary: `Japanese questions keep identical word order: swap ${place.kanji} directly for どこ right before で (${place.kanji}で → どこで).`
+          };
+        }
+      }
+
+      if (variant === 'inplace_what') {
+        const qEnd = polite ? pTok('か？', 'polite Q') : pTok('の？', 'casual Q');
+        return {
+          kind: 'shift',
+          family: 'questions',
+          familyLabel: 'Questions · In-Place Slot',
+          badge: 'Question Shift',
+          lesson: 4,
+          contextCue: 'Drop 何 right into the を target slot without moving the verb',
+          beforeEnglish: `You ${vBase} ${np}.`,
+          targetEnglish: `WHAT will you ${vBase}?`,
+          prompt: 'Swap the target noun in-place for the question word "what".',
+          tokens: [nTok(obj), pTok('を', 'target'), vt, qEnd],
+          fixedTokens: [{ surface: '何', kana: 'なに', role: 'car', gloss: 'what' }, pTok('を', 'target'), vt, qEnd],
+          faultIndex: 0,
+          answer: makeSwitchChoice('何', 'なに', '何 · what'),
+          choices: [
+            makeSwitchChoice('何', 'なに', '何 · what'),
+            makeSwitchChoice('どこ', 'どこ', 'どこ · where'),
+            makeSwitchChoice('だれ', 'だれ', 'だれ · who')
+          ],
+          deltaSummary: `Swap ${obj.kanji} directly for 何 right before を — no word-order scrambling or "do/does" helper needed.`
+        };
+      }
+
+      // Default: Statement -> Question mutation on the engine
+      const qMarker = polite ? 'か？' : 'の？';
+      const qKana = polite ? 'か' : 'の';
+      const qSurface = `${vt.surface}${qMarker}`;
+      const qFullKana = `${vt.kana}${qKana}`;
+      const negConj = conjugateVerb(verb, 'negative', polite);
+      const pastConj = conjugateVerb(verb, 'past', polite);
+      const qTok = { ...vt, surface: qSurface, kana: qFullKana };
+
+      return {
+        kind: 'shift',
+        family: 'questions',
+        familyLabel: `Questions · ${polite ? 'Polite か？' : 'Casual の？'}`,
+        badge: 'Question Shift',
+        lesson: polite ? 9 : 13,
+        contextCue: `Turn statement into a question (${polite ? 'Polite ます + か？' : 'Casual plain + の？'})`,
+        beforeEnglish: `You will ${vBase} ${np}.`,
+        targetEnglish: `Will you ${vBase} ${np}?`,
+        prompt: 'Keep the exact word order — tap the engine and clip on the question ending.',
+        tokens: [nTok(obj), pTok('を', 'target'), vt],
+        fixedTokens: [nTok(obj), pTok('を', 'target'), qTok],
+        faultIndex: 2,
+        answer: makeSwitchChoice(qSurface, qFullKana, `${qSurface} · question`),
+        choices: [
+          makeSwitchChoice(qSurface, qFullKana, `${qSurface} · question`),
+          ...(negConj ? [makeSwitchChoice(negConj.jp, negConj.kana, `${negConj.jp} · negative`)] : []),
+          ...(pastConj ? [makeSwitchChoice(pastConj.jp, pastConj.kana, `${pastConj.jp} · past`)] : [])
+        ],
+        deltaSummary: polite
+          ? `In polite Japanese, adding か？ straight to the end of ${vt.surface} turns any statement into a question without moving a single word.`
+          : `In friendly casual Japanese, adding の？ (or rising tone) to ${vt.surface} turns a statement into a warm question without sounding rough.`
+      };
     }
   };
 
@@ -2602,7 +2812,6 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
       return finalizeSwitchyardPuzzle(spec, kanaOnly);
     }
   }
-  // Guaranteed fallback
   const fallbackSpec = builders.ni_de() || builders.aru_iru() || builders.wa_ga();
   return finalizeSwitchyardPuzzle(fallbackSpec, kanaOnly);
 }

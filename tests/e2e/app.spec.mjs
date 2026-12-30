@@ -47,13 +47,14 @@ test('boots cleanly with editorial splash, brand assets & Active 12 bench', asyn
   await page.goto('/');
 
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('#version-badge')).toHaveText('v0.5.9');
+  await expect(page.locator('#version-badge')).toHaveText('v0.5.10');
   await expect(page.locator('.bench-chip')).toHaveCount(12);
 
-  const brokenImgs = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('img')).filter(img => !img.complete || img.naturalWidth === 0).map(i => i.src)
-  );
-  expect(brokenImgs, `Broken images: ${brokenImgs.join(', ')}`).toEqual([]);
+  await expect.poll(async () =>
+    page.evaluate(() =>
+      Array.from(document.querySelectorAll('img')).filter(img => !img.complete || img.naturalWidth === 0).map(i => i.src)
+    )
+  ).toEqual([]);
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });
 
@@ -119,13 +120,15 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
     await page.click(`.drawer-tab[data-tab="${tab}"]`);
     await expect(page.locator('#drawer-body')).not.toBeEmpty();
   }
-  const lockupOk = await page.locator('.brand-lockup-img').evaluate((img) => img.complete && img.naturalWidth > 0);
-  expect(lockupOk).toBe(true);
+  await expect(page.locator('.brand-lockup-img')).toBeVisible();
+  await expect.poll(async () =>
+    page.locator('.brand-lockup-img').evaluate((img) => img.complete && img.naturalWidth > 0)
+  ).toBe(true);
 
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });
 
-test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 68/68 in-app Self-Test', async ({ page }) => {
+test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 74/74 in-app Self-Test', async ({ page }) => {
   const errors = attachErrorGuard(page);
   await page.goto('/');
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
@@ -143,6 +146,13 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('.coverage-ring strong')).toHaveText('105');
 
+  // Training Wheels milestone card appears for 105-mastered Romaji user -> click to drop Romaji -> Polite milestone steps up
+  await expect(page.locator('#training-wheels-card[data-milestone="drop_romaji"]')).toBeVisible();
+  await page.click('#btn-apply-milestone');
+  await expect(page.locator('#training-wheels-card[data-milestone="unlock_polite"]')).toBeVisible();
+  await page.click('#btn-dismiss-milestone');
+  await expect(page.locator('#training-wheels-card')).toHaveCount(0);
+
   // Unified Hero CTA & Mode-Card highlight both agree on Rusty (Ear)
   await expect(page.locator('#home-launch-snap')).toContainText(/Rusty.*Ear Pulse/i);
   await expect(page.locator('.mode-card[data-go="pulse"].is-nudged')).toBeVisible();
@@ -155,7 +165,7 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   await expect(page.locator('[data-scope="rusty"].is-active')).toBeVisible();
   await expect(page.locator('#fp-ear-toggle')).toContainText('Auto Ear');
 
-  // Run full 68-point in-app Self-Test inside hidden Diagnostics drawer
+  // Run full 74-point in-app Self-Test inside hidden Diagnostics drawer
   await page.click('#btn-open-settings');
   await page.click('#diag-disclosure summary');
   await page.click('#btn-self-test');
@@ -165,6 +175,6 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   const passed = lines.filter(l => l.startsWith('✓'));
 
   expect(failed, `Self-test failures:\n${failed.join('\n')}`).toEqual([]);
-  expect(passed.length).toBe(68);
+  expect(passed.length).toBe(74);
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });

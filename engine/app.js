@@ -8,11 +8,11 @@ import {
   buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute,
   computeSessionReceipt, updateAxis, sanitizeStateLatencies, getRustyWords,
   armWarmupIfNeeded, getWarmupRemaining, classifyError,
-  getGrammarPatternHealth, getBenchGraduationBlocker,
+  getGrammarPatternHealth, getBenchGraduationBlocker, getTrainingWheelsMilestone,
   MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS, WARMUP_GAP_MS
 } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
-import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from './grammar.js';
+import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } from './grammar.js';
 import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks, getWordsForPackScope, getWordBadgeInScope, getWordAllPackBadges, getWordRankInScope } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
@@ -868,9 +868,33 @@ class TsugiApp {
       </section>
     ` : '';
 
+    const milestone = !showIntroCard ? getTrainingWheelsMilestone(this.state, this.dictionary) : null;
+    const milestoneHTML = milestone ? `
+      <section class="milestone-card fade-in" id="training-wheels-card" data-milestone="${escapeHtml(milestone.id)}">
+        <div class="milestone-head">
+          <div>
+            <div class="milestone-kicker">${escapeHtml(milestone.kicker)}</div>
+            <h2 class="milestone-title">${escapeHtml(milestone.title)}</h2>
+          </div>
+          <button type="button" class="receipt-close" id="btn-dismiss-milestone" aria-label="Dismiss milestone reminder">
+            <span class="material-symbols-rounded">close</span>
+          </button>
+        </div>
+        <p class="milestone-body">${escapeHtml(milestone.body)}</p>
+        <div class="milestone-actions">
+          <button type="button" class="btn-primary compact" id="btn-apply-milestone">
+            <span class="material-symbols-rounded">${escapeHtml(milestone.icon)}</span>
+            <span>${escapeHtml(milestone.ctaLabel)}</span>
+          </button>
+          <button type="button" class="chip-toggle compact-chip" id="btn-later-milestone">Not yet</button>
+        </div>
+      </section>
+    ` : '';
+
     stage.innerHTML = `
       ${homePaneBar}
       ${introHTML}
+      ${milestoneHTML}
       ${receiptHTML}
       <section class="hero-card fade-in">
         <div class="hero-top">
@@ -985,6 +1009,32 @@ class TsugiApp {
       this.saveState();
       stage.querySelector('#first-run-intro')?.remove();
     });
+    const dismissMilestone = () => {
+      if (!milestone) return;
+      if (milestone.id === 'drop_romaji') this.state.settings.romajiNudgeDismissed = true;
+      if (milestone.id === 'unlock_polite') this.state.settings.politeNudgeDismissed = true;
+      this.saveState();
+      this.renderHome(stage);
+    };
+    stage.querySelector('#btn-dismiss-milestone')?.addEventListener('click', dismissMilestone);
+    stage.querySelector('#btn-later-milestone')?.addEventListener('click', dismissMilestone);
+    stage.querySelector('#btn-apply-milestone')?.addEventListener('click', () => {
+      if (!milestone) return;
+      audio.chime('good');
+      if (milestone.id === 'drop_romaji') {
+        this.state.settings.hideRomaji = true;
+        this.state.settings.inputMode = 'kana';
+        this.state.settings.romajiNudgeDismissed = true;
+        this.saveState();
+        this.toast('Romaji hidden — Sound Decode & Repair are now pure Kana!');
+      } else if (milestone.id === 'unlock_polite') {
+        this.state.settings.register = 'polite';
+        this.state.settings.politeNudgeDismissed = true;
+        this.saveState();
+        this.toast('Default register switched to Polite (です / ます)!');
+      }
+      this.renderHome(stage);
+    });
     stage.querySelector('#btn-dismiss-receipt')?.addEventListener('click', () => {
       this.lastReceipt = null;
       stage.querySelector('#session-receipt')?.remove();
@@ -1046,10 +1096,37 @@ class TsugiApp {
       titleEl.innerHTML = `Shared Brick · <span class="jp-font brick-hero-char">${escapeHtml(brickChar)}</span>${label ? ` <span class="muted">(${escapeHtml(label)})</span>` : ''}`;
     }
 
+    const isRealKanji = /^[\u4e00-\u9faf]$/.test(brickChar);
+    const soloExamples = isRealKanji
+      ? matches.filter(w => ((w.kanji || '').match(/[\u4e00-\u9faf]/g) || []).length === 1).slice(0, 2)
+      : [];
+    const compoundExamples = isRealKanji
+      ? matches.filter(w => ((w.kanji || '').match(/[\u4e00-\u9faf]/g) || []).length >= 2).slice(0, 2)
+      : [];
+    const kunOnHTML = (soloExamples.length > 0 && compoundExamples.length > 0) ? `
+      <div class="kun-on-card">
+        <div class="diag-head">
+          <span class="setting-title">Reading Pattern · Kun vs. On</span>
+          <span class="muted small-copy">No memorization needed — notice the pattern</span>
+        </div>
+        <div class="kun-on-grid">
+          <div class="kun-on-col">
+            <span class="kun-on-lbl">Solo / +Kana (Kun'yomi)</span>
+            ${soloExamples.map(w => `<div class="kun-on-item"><strong class="jp-font">${escapeHtml(w.kanji)}</strong><span class="muted">${escapeHtml(w.kana)}</span></div>`).join('')}
+          </div>
+          <div class="kun-on-col">
+            <span class="kun-on-lbl">Compound (On'yomi)</span>
+            ${compoundExamples.map(w => `<div class="kun-on-item"><strong class="jp-font">${escapeHtml(w.kanji)}</strong><span class="muted">${escapeHtml(w.kana)}</span></div>`).join('')}
+          </div>
+        </div>
+      </div>
+    ` : '';
+
     body.innerHTML = `
       <div class="drawer-intro">
         <strong>${matches.length}</strong> ${matches.length === 1 ? 'word' : 'words'} in your Tsugi ladder share <span class="jp-font">${escapeHtml(brickChar)}</span>. Learning recurring pieces inside real words builds instant shape recognition.
       </div>
+      ${kunOnHTML}
       <div class="word-list">
         ${matches.slice(0, 40).map(w => {
           const isAct = activeSet.has(w.id);
@@ -1128,7 +1205,7 @@ class TsugiApp {
           <div class="inspect-kanji jp-font">${word.kanji}</div>
           <div class="inspect-reading">
             ${renderPitchHTML(word.kana, word.pitch)}
-            <span class="muted">(${wordToRomaji(word.kana)})</span>
+            ${this.state.settings.hideRomaji ? '' : `<span class="muted">(${wordToRomaji(word.kana)})</span>`}
           </div>
           <div class="inspect-meaning">${word.emoji} <strong>${word.meaning}</strong> · <span class="muted">${word.pos.replace('_', ' ')}</span></div>
         </div>
@@ -1893,6 +1970,10 @@ class TsugiApp {
               </div>
             </div>
             <div class="row-between">
+              <span>Hide Romaji (Kana-only reading &amp; Sound tiles)</span>
+              <input type="checkbox" id="set-hide-romaji" ${s.hideRomaji ? 'checked' : ''} />
+            </div>
+            <div class="row-between">
               <span>Natural Unspaced Japanese (wakachigaki)</span>
               <input type="checkbox" id="set-unspaced" ${s.unspacedReading ? 'checked' : ''} />
             </div>
@@ -1951,9 +2032,9 @@ class TsugiApp {
               ${bootBadge}
             </summary>
             <div class="diag-disclosure-body">
-              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 68-point suite here after updates.</div>
+              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 74-point suite here after updates.</div>
               <div class="row-wrap">
-                <button class="btn-tonal" id="btn-self-test">Run Self-Test (68)</button>
+                <button class="btn-tonal" id="btn-self-test">Run Self-Test (74)</button>
                 <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
                 <button class="btn-tonal" id="btn-force-update">Force Update App</button>
                 <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
@@ -2021,6 +2102,15 @@ class TsugiApp {
       body.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
         s.speechRate = Number(b.dataset.rate); audio.rate = s.speechRate; this.saveState(); this.renderDrawer();
       }));
+      body.querySelector('#set-hide-romaji')?.addEventListener('change', (e) => {
+        s.hideRomaji = e.target.checked;
+        if (s.hideRomaji) {
+          s.inputMode = 'kana';
+          s.romajiNudgeDismissed = true;
+        }
+        this.saveState();
+        this.toast(s.hideRomaji ? 'Romaji hidden — Kana-only mode ON.' : 'Romaji hints re-enabled.');
+      });
       body.querySelector('#set-unspaced')?.addEventListener('change', (e) => {
         s.unspacedReading = e.target.checked; this.saveState();
       });
@@ -2500,7 +2590,7 @@ class TsugiApp {
     const v2_l6a = v2_cleanState.solvedLessons['6'];
     recordLessonSolved(v2_cleanState, 6, true, true);
     const v2_l6b = v2_cleanState.solvedLessons['6'];
-    assert('True zero-mistake clean lesson counter', v2_l6a.count === 2 && v2_l6b.clean === 1, '2 practiced · 1 true clean');
+    assert('True zero-mistake clean lesson counter', v2_l6a.count === 1 && v2_l6a.clean === 0 && v2_l6b.count === 2 && v2_l6b.clean === 1, '2 practiced · 1 true clean');
 
     // Check #39: AFK latency cap (15s word recall / 35s clause assembly)
     const v21_wAx = updateAxis(null, 3, 95000, Date.now(), MAX_WORD_RESPONSE_MS);
@@ -2591,10 +2681,10 @@ class TsugiApp {
     const packOk = packTest.words.length === 2 && packTest.duplicateIds.includes('t_1') && packTest.words[1].rank === 501 && packTest.words[0].pack === 'p1';
     assert('Multi-pack lexicon merger & ID-collision guard', packOk, `merged:${packTest.words.length} · deduped:${packTest.duplicateIds.length}`);
 
-    // Check #48: Multi-pack manifest loaded all 3 Dictionary Packs cleanly
+    // Check #48: Multi-pack manifest loaded all 4 Dictionary Packs cleanly
     const packIdsLoaded = (this.installedPacks || []).map(p => p.id);
-    const hasAll3 = packIdsLoaded.includes('freq-1') && packIdsLoaded.includes('jlpt-n5') && packIdsLoaded.includes('freq-2');
-    assert('3 Dictionary Packs installed (Freq 1 · N5 · Freq 2)', hasAll3, `${packIdsLoaded.join(', ')} (${this.allPacksDictionary.length} unique)`);
+    const hasAll4 = packIdsLoaded.includes('freq-1') && packIdsLoaded.includes('jlpt-n5') && packIdsLoaded.includes('freq-2') && packIdsLoaded.includes('joinery-glue');
+    assert('4 Dictionary Packs installed (Freq 1 · N5 · Freq 2 · Glue)', hasAll4, `${packIdsLoaded.join(', ')} (${this.allPacksDictionary.length} unique)`);
 
     // Check #49: Cross-pack canonical lexeme linking
     const nekoCan = this.allPacksDictionary.find(w => w.kanji === '猫' && w.kana === 'ねこ');
@@ -2785,6 +2875,8 @@ class TsugiApp {
       const ar = createWordRecord(aid);
       ar.axes.meaning = { s: 2.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 };
       ar.axes.sound = { s: 2.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 };
+      ar.axes.kanji = { s: 2.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 };
+      ar.axes.grammar = { s: 2.0, d: 5, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 };
       rSoundState.progress[aid] = ar;
     }
     const rsRec = createWordRecord(testDict[0].id);
@@ -2846,6 +2938,84 @@ class TsugiApp {
     }
     const antiRep = selectPulseWord(wBenchState, testDict, 'bench', Date.now(), () => 0.9, { earMode: true, lastWordId: weakW.id });
     assert('Stability-weighted Bench Pulse & anti-repeat', weakHits >= 80 && antiRep.word.id === strongW.id, `weak:${weakHits}% vs strong:${100 - weakHits}%`);
+
+    // Check #69: v0.5.10 Helper Chain English inflection (no "takeing", no "I if I", phrasal verbs clean)
+    const takeW = testDict.find(w => w.kanji === '取る' && w.kana === 'とる') || { kanji: '取る', kana: 'とる', meaning: 'to take', pos: 'godan' };
+    const retW = testDict.find(w => w.kanji === '帰る' && w.kana === 'かえる') || { kanji: '帰る', kana: 'かえる', meaning: 'to return home', pos: 'godan' };
+    const takeIng = formatHelperClauseEnglish(takeW, 'te_iru');
+    const retCond = formatHelperClauseEnglish(retW, 'conditional');
+    const retPast = formatHelperClauseEnglish(retW, 'past');
+    const retIng = formatHelperClauseEnglish(retW, 'te_iru');
+    const engCleanOk =
+      takeIng === 'I am taking right now.' &&
+      retCond === 'If I return home…' &&
+      retPast === 'I returned home.' &&
+      retIng === 'I am returning home right now.';
+    assert('Helper Chain English inflection & phrasal verbs', engCleanOk, `${takeIng} | ${retCond}`);
+
+    // Check #70: v0.5.10 Helper Chain conversation openers & conditional punctuation guard
+    const deruW = testDict.find(w => w.kanji === '出る' && w.kana === 'でる') || eatW;
+    let helperConvOk = true;
+    for (let i = 0; i < 30; i++) {
+      const cl = buildClauseFromWords([deruW, retW, takeW], [deruW, retW, takeW], testDict);
+      if (cl.kind === 'helper') {
+        if (/I if I|takeing|return homeing|I did /i.test(cl.english || '')) { helperConvOk = false; break; }
+        if (cl.fullJp.endsWith('たら') && /たら\s*よ/.test(cl.exchange?.plain?.bJp || '')) { helperConvOk = false; break; }
+      }
+    }
+    assert('Helper Chain conversation & conditional guard', helperConvOk, 'Zero "I if I" · zero "takeing" · zero "たら よ"');
+
+    // Check #71: v0.5.10 Training Wheels milestones (Drop Romaji at 30+ -> Unlock Polite at 60+)
+    const twState = createDefaultState();
+    for (let i = 0; i < 65; i++) {
+      const w = testDict[i];
+      const rec = createWordRecord(w.id);
+      rec.graduated = true;
+      rec.axes.meaning.reps = 3;
+      twState.progress[w.id] = rec;
+    }
+    const m1 = getTrainingWheelsMilestone(twState, testDict);
+    twState.settings.hideRomaji = true;
+    twState.settings.inputMode = 'kana';
+    twState.settings.romajiNudgeDismissed = true;
+    const m2 = getTrainingWheelsMilestone(twState, testDict);
+    twState.settings.register = 'polite';
+    const m3 = getTrainingWheelsMilestone(twState, testDict);
+    assert('Training Wheels milestones (Romaji → Polite)', m1?.id === 'drop_romaji' && m2?.id === 'unlock_polite' && m3 === null, '30+→Romaji · 60+→Polite · done→null');
+
+    // Check #72: v0.5.10 Switchyard 7th family `questions` (Plain & Polite)
+    let qSwOk = SWITCHYARD_FAMILIES.some(f => f.id === 'questions');
+    for (let i = 0; i < 20 && qSwOk; i++) {
+      const qp = buildSwitchyardPuzzle(samplePool, testDict, { polite: i % 2 === 1, family: 'questions' });
+      const hasAns = qp?.choices?.some(c => c.surface === qp.answer.surface);
+      if (!qp || qp.family !== 'questions' || !hasAns || qp.beforeJp === qp.afterJp || qp.faultIndex < 0 || qp.faultIndex >= qp.tokens.length) {
+        qSwOk = false;
+      }
+    }
+    assert('Switchyard Questions family (か / の？ / どこ / 何)', qSwOk, '20/20 Plain & Polite OK');
+
+    // Check #73: v0.5.10 Hide Romaji setting defaults & Sync Code hydration
+    const hrDef = createDefaultState();
+    const hrRt = store.importSyncCode(store.exportSyncCode({
+      ...hrDef,
+      settings: { ...hrDef.settings, hideRomaji: true, inputMode: 'kana', politeNudgeDismissed: true }
+    }));
+    assert('Hide Romaji & milestone settings hydration', hrDef.settings.hideRomaji === false && hrRt.settings.hideRomaji === true && hrRt.settings.politeNudgeDismissed === true, 'Persists cleanly');
+
+    // Check #74: v0.5.10 Joinery Glue pack (60 words, Ko-So-A-Do, 5 W's, cross-pack link & solo resilience)
+    const glueWordsLoaded = getWordsForPackScope(testDict, ['joinery-glue'], 'joinery-glue');
+    const konoW = glueWordsLoaded.find(w => w.kana === 'この');
+    const donnaW = glueWordsLoaded.find(w => w.kana === 'どんな');
+    const demoW = glueWordsLoaded.find(w => w.kana === 'でも');
+    const koreLinked = testDict.find(w => w.kana === 'これ' && w.kanji === 'これ');
+    const glueSoloPuz = buildWeaverPuzzle(glueWordsLoaded.slice(0, 12), testDict);
+    const glueOk =
+      glueWordsLoaded.length === 60 &&
+      Boolean(konoW && donnaW && demoW) &&
+      Boolean(koreLinked?.packs?.includes('freq-1') && koreLinked?.packs?.includes('joinery-glue')) &&
+      getWordBadgeInScope(koreLinked, 'joinery-glue') === 'G #1' &&
+      Boolean(glueSoloPuz?.english);
+    assert('Joinery Glue pack (60 words · Ko-So-A-Do · 5 W\'s · Connectors)', glueOk, `${glueWordsLoaded.length} words · これ:${getWordBadgeInScope(koreLinked, 'joinery-glue')}`);
 
     return checks.join('\n');
   }

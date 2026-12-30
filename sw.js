@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tsugi-jp-0.5.9';
+const CACHE_NAME = 'tsugi-jp-0.5.10';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const CORE_ASSETS = [
   './data/freq-500.json',
   './data/jlpt-n5.json',
   './data/freq-2.json',
+  './data/joinery-glue.json',
   './data/structural-notes.json',
   './engine/version.js',
   './engine/kana.js',

@@ -47,6 +47,23 @@
         "core",
         "frequency"
       ]
+    },
+    {
+      "id": "joinery-glue",
+      "name": "Joinery Glue",
+      "shortName": "Glue",
+      "subtitle": "G #1–60 Ko-So-A-Do, 5 W's & Connectors",
+      "prefix": "G #",
+      "path": "./data/joinery-glue.json",
+      "defaultEnabled": false,
+      "enabled": true,
+      "bandOffset": 0,
+      "tags": [
+        "glue",
+        "kosoado",
+        "questions",
+        "connectors"
+      ]
     }
   ]
 }
