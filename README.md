@@ -100,3 +100,5 @@ npm test
 Tsugi is released under the [MIT License](./LICENSE).
 
 Special thanks to **Organic Japanese with Cure Dolly** for the structural perspective on Japanese grammar that inspired this project's mechanical approach, to the `Kellenok/cure-script` community contributors, and to the open-source **FSRS**, **Google Fonts**, and **Material Symbols** projects. See [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) for full credits, verified links, and copyright boundaries.
+
+
