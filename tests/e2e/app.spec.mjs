@@ -47,7 +47,7 @@ test('boots cleanly with editorial splash, brand assets & Active 12 bench', asyn
   await page.goto('/');
 
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('#version-badge')).toHaveText('v0.5.11');
+  await expect(page.locator('#version-badge')).toHaveText('v0.5.12');
   await expect(page.locator('.bench-chip')).toHaveCount(12);
 
   await expect.poll(async () =>
@@ -89,15 +89,17 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   await page.click('#btn-close-schematic');
   await page.click('#cw-next');
 
-  // 3. Focus Pulse
+  // 3. Focus Pulse (Ear + Quiz Sound->Japanese Script -> Recall -> Rusty)
   await page.click('.nav-btn[data-mode="pulse"]');
   await expect(page.locator('.pulse-ring-wrap')).toBeVisible();
+  await page.click('#fp-ear-toggle');
+  await expect(page.locator('.choice-grid[data-ear-script="1"] .ear-script-btn')).toHaveCount(4);
   await page.click('[data-pinput="recall"]');
   await page.click('#fp-reveal');
   await page.click('#fp-grade-good');
   await page.click('[data-scope="rusty"]');
 
-  // 4. Joinery Lab (Shift -> Slicer -> Switchyard)
+  // 4. Joinery Lab (Shift -> Slicer -> Switchyard -> Blind Clause Listen)
   await page.click('.nav-btn[data-mode="lab"]');
   await expect(page.locator('.stage-card')).toBeVisible();
   await page.click('[data-lab="slicer"]');
@@ -106,6 +108,14 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   await page.click('[data-lab="switchyard"]');
   await expect(page.locator('#sw-track')).toBeVisible();
   await page.locator('[data-sw-bolt]').first().click();
+  await page.click('[data-lab="listen"]');
+  await expect(page.locator('#ls-stage-card')).toBeVisible();
+  if (await page.locator('#ls-reveal').isVisible()) {
+    await page.click('#ls-reveal');
+  }
+  await expect(page.locator('#ls-read-tokens')).toBeVisible();
+  await page.click('#ls-grade-good');
+  await expect(page.locator('#ls-next')).toBeVisible();
 
   // 5. Kanji Brick Sheet (catches openBrickSheet paneScope crash) & Library Tabs
   await page.click('.nav-btn[data-mode="home"]');
@@ -130,7 +140,7 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });
 
-test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 75/75 in-app Self-Test', async ({ page }) => {
+test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 80/80 in-app Self-Test', async ({ page }) => {
   const errors = attachErrorGuard(page);
   await page.goto('/');
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
@@ -165,7 +175,7 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   await expect(page.locator('[data-scope="rusty"].is-active')).toBeVisible();
   await expect(page.locator('#fp-ear-toggle')).toContainText('Auto Ear');
 
-  // Verify 3-way Register control (Plain | Mixed | Polite) & run full 75-point in-app Self-Test
+  // Verify 3-way Speech Style control (Casual | Mixed | Everyday) & run full 80-point in-app Self-Test
   await page.click('#btn-open-settings');
   await page.click('#drawer-body [data-reg="mixed"]');
   await expect(page.locator('#drawer-body [data-reg="mixed"].is-active')).toBeVisible();
@@ -177,6 +187,6 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   const passed = lines.filter(l => l.startsWith('✓'));
 
   expect(failed, `Self-test failures:\n${failed.join('\n')}`).toEqual([]);
-  expect(passed.length).toBe(75);
+  expect(passed.length).toBe(80);
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });

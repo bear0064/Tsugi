@@ -185,6 +185,26 @@ export function weakestAxis(word, record, scriptMode = 'ladder') {
   return best;
 }
 
+export function recordEarPractice(state, telemetry = {}, now = Date.now()) {
+  if (!state || typeof state !== 'object') return null;
+  const prevEar = state.earStats && typeof state.earStats === 'object'
+    ? state.earStats
+    : createEmptyAxis();
+  const grade = inferGrade(telemetry);
+  const inWarmup = getWarmupRemaining(state) > 0;
+  const errorType = grade === 1 ? classifyError(prevEar, telemetry) : null;
+  const capMs = telemetry.isClause ? MAX_CLAUSE_RESPONSE_MS : MAX_WORD_RESPONSE_MS;
+  state.earStats = updateAxis(prevEar, grade, telemetry.responseMs || 2500, now, capMs, {
+    warmup: inWarmup,
+    errorType
+  });
+  if (telemetry.consumeWarmup && inWarmup) {
+    state.warmupRepsRemaining = Math.max(0, getWarmupRemaining(state) - 1);
+  }
+  state.lastActiveAt = now;
+  return state.earStats;
+}
+
 export function recordGrammarPattern(state, lessonNum, telemetry = {}, now = Date.now()) {
   const num = Number(lessonNum);
   if (!state || !Number.isFinite(num) || num <= 0) return null;
@@ -244,9 +264,19 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
     });
   }
 
-  if (grade >= 2 && (axis === 'kanji' || (axis === 'sound' && telemetry.earMode))) {
+  if (grade >= 2 && axis === 'kanji') {
     const crossGrade = Math.min(grade, 3);
     rec.axes.meaning = updateAxis(rec.axes.meaning, crossGrade, telemetry.responseMs || 2500, now);
+  } else if (grade >= 2 && axis === 'sound' && telemetry.earMode) {
+    const crossGrade = Math.min(grade, 3);
+    if (telemetry.earScriptQuiz) {
+      // Sound -> Japanese Script quiz proves audio-to-orthography, not English meaning.
+      if (telemetry.earScriptKanji && word.script === 'kanji') {
+        rec.axes.kanji = updateAxis(rec.axes.kanji, crossGrade, telemetry.responseMs || 2500, now);
+      }
+    } else {
+      rec.axes.meaning = updateAxis(rec.axes.meaning, crossGrade, telemetry.responseMs || 2500, now);
+    }
   }
 
   if (grade === 1) {
@@ -1193,17 +1223,17 @@ export function getRegisterContext(effectiveRegister) {
     return {
       register: 'polite',
       isPolite: true,
-      badge: 'Everyday · です/ます',
-      hint: 'Standard polite Japanese with strangers, staff & acquaintances',
+      badge: '丁寧 · Everyday (です/ます)',
+      hint: 'Standard speech with strangers, staff & acquaintances',
       exchangeLabel: 'In Real Conversation · Everyday (です/ます)'
     };
   }
   return {
     register: 'plain',
     isPolite: false,
-    badge: 'Casual · Friends & Thought',
-    hint: 'Plain dictionary engine — friends, family & grammar roots',
-    exchangeLabel: 'In Real Conversation · Casual (Friends)'
+    badge: 'タメ口 · Casual',
+    hint: 'Friends, family & grammar roots (普通形)',
+    exchangeLabel: 'In Real Conversation · Casual (タメ口)'
   };
 }
 
@@ -1235,13 +1265,16 @@ export function getTrainingWheelsMilestone(state, dictionary) {
     };
   }
 
-  if (!s.politeNudgeDismissed && s.register === 'plain' && totalGraduated >= 110) {
+  const minGradForRegister = typeof s.romajiDroppedAtGraduated === 'number'
+    ? Math.max(110, s.romajiDroppedAtGraduated + 15)
+    : 110;
+  if (!s.politeNudgeDismissed && s.register === 'plain' && totalGraduated >= minGradForRegister) {
     return {
       id: 'expand_register',
       kicker: 'Register Expansion · Real-World Japanese',
-      title: 'Ready to mix in Everyday Polite (です / ます)?',
-      body: `Plain is the grammar engine and friends register across your ${totalGraduated} mastered words; です / ます is everyday polite speech with strangers. Mixed mode keeps mechanics in Plain while alternating Read & Weaver with social cues.`,
-      ctaLabel: 'Enable Mixed Register',
+      title: 'Ready to mix in Everyday Japanese (です / ます)?',
+      body: `Casual (タメ口) is the grammar engine and inner-circle register across your ${totalGraduated} mastered words; Everyday (丁寧 · です / ます) is normal speech with strangers. Mixed mode keeps mechanics in root form while alternating Read & Weaver with social cues.`,
+      ctaLabel: 'Enable Mixed Style',
       icon: 'record_voice_over'
     };
   }

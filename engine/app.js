@@ -4,7 +4,7 @@ import { audio } from './audio.js';
 import {
   refillActiveBucket, switchPackScope, getEffectivePackScope, getWordMasteryPips,
   getFrequencyCoverage, getBandCoverage, getProgressDiagnostics, createWordRecord,
-  recordAttempt, weakestAxis, recordLessonSolved, recordGrammarPattern,
+  recordAttempt, recordEarPractice, weakestAxis, recordLessonSolved, recordGrammarPattern,
   buildTelemetrySnapshot, recordDailySnapshot, getWeakestAxisNudge, getSmartModeRoute,
   computeSessionReceipt, updateAxis, sanitizeStateLatencies, getRustyWords,
   armWarmupIfNeeded, getWarmupRemaining, classifyError,
@@ -18,7 +18,7 @@ import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks,
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
 import { mountSnapRun } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
-import { mountFocusPulse, selectPulseWord } from '../modes/focus-pulse.js';
+import { mountFocusPulse, selectPulseWord, pickPulseDistractors } from '../modes/focus-pulse.js';
 import { mountJoineryLab } from '../modes/joinery-lab.js';
 
 const THEMES = {
@@ -946,7 +946,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">linear_scale</span></div>
           <div class="mode-copy">
             <div class="mode-title-row"><strong>Snap &amp; Run</strong>${nudgePillFor('snap')}</div>
-            <span>Charge &amp; Output → Couple clause → Read Plain/Polite</span>
+            <span>Charge &amp; Output → Couple clause → Read Casual / Everyday</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -973,7 +973,7 @@ class TsugiApp {
           <div class="mode-icon"><span class="material-symbols-rounded">science</span></div>
           <div class="mode-copy">
             <div class="mode-title-row"><strong>Joinery Lab</strong>${nudgePillFor('lab')}</div>
-            <span>Engine Shift · Unspaced Slicer · Switchyard contrast debugger</span>
+            <span>Engine Shift · Slicer · Switchyard · Blind Clause Listen</span>
           </div>
           <span class="material-symbols-rounded mode-arrow">chevron_right</span>
         </button>
@@ -1023,16 +1023,20 @@ class TsugiApp {
       if (!milestone) return;
       audio.chime('good');
       if (milestone.id === 'drop_romaji') {
+        const gradNow = Object.values(this.state.progress || {}).filter(r => r?.graduated).length;
         this.state.settings.hideRomaji = true;
         this.state.settings.inputMode = 'kana';
         this.state.settings.romajiNudgeDismissed = true;
+        if (typeof this.state.settings.romajiDroppedAtGraduated !== 'number') {
+          this.state.settings.romajiDroppedAtGraduated = gradNow;
+        }
         this.saveState();
         this.toast('Romaji hidden — Sound Decode & Repair are now pure Kana!');
       } else if (milestone.id === 'expand_register' || milestone.id === 'unlock_polite') {
         this.state.settings.register = 'mixed';
         this.state.settings.politeNudgeDismissed = true;
         this.saveState();
-        this.toast('Mixed Register ON — Read & Weaver alternate Casual & Everyday (です / ます)!');
+        this.toast('Mixed Style ON — Read & Weaver alternate Casual (タメ口) & Everyday (です / ます)!');
       }
       this.renderHome(stage);
     });
@@ -1242,9 +1246,9 @@ class TsugiApp {
           <div class="verb-xray-card">
             <div class="diag-head">
               <span class="setting-title">Verb Engine X-Ray (${word.pos})</span>
-              <div class="pace-group" role="group" aria-label="Compare verb register">
-                <button type="button" class="pace-btn ${!polite ? 'is-active' : ''}" data-wi-reg="plain">Plain</button>
-                <button type="button" class="pace-btn ${polite ? 'is-active' : ''}" data-wi-reg="polite">Polite</button>
+              <div class="pace-group" role="group" aria-label="Compare Casual vs Everyday verb forms">
+                <button type="button" class="pace-btn ${!polite ? 'is-active' : ''}" data-wi-reg="plain">Casual</button>
+                <button type="button" class="pace-btn ${polite ? 'is-active' : ''}" data-wi-reg="polite">Everyday</button>
               </div>
             </div>
             <div class="verb-xray-list">
@@ -1967,19 +1971,19 @@ class TsugiApp {
               </div>
             </div>
             <div class="row-between">
-              <span>Default Clause Register</span>
-              <div class="pace-group" role="group" aria-label="Default Clause Register">
-                <button class="pace-btn ${(s.register || 'plain') === 'plain' ? 'is-active' : ''}" data-reg="plain">Plain</button>
+              <span>Default Speech Style</span>
+              <div class="pace-group" role="group" aria-label="Default Speech Style">
+                <button class="pace-btn ${(s.register || 'plain') === 'plain' ? 'is-active' : ''}" data-reg="plain">Casual</button>
                 <button class="pace-btn ${s.register === 'mixed' ? 'is-active' : ''}" data-reg="mixed">Mixed</button>
-                <button class="pace-btn ${s.register === 'polite' ? 'is-active' : ''}" data-reg="polite">Polite</button>
+                <button class="pace-btn ${s.register === 'polite' ? 'is-active' : ''}" data-reg="polite">Everyday</button>
               </div>
             </div>
             <div class="muted small-copy setting-subnote">
               ${s.register === 'mixed'
-                ? 'Mixed: core mechanics stay Plain while Read, Weaver &amp; Lab alternate Casual (friends) &amp; Everyday (です/ます) with social cues.'
+                ? 'Mixed: core mechanics stay in root form while Read, Weaver &amp; Lab alternate Casual (タメ口) &amp; Everyday (です/ます) with social cues.'
                 : s.register === 'polite'
-                  ? 'Polite: Everyday です/ます default for Read, Weaver &amp; Lab (flip any card locally to compare Plain).'
-                  : 'Plain: dictionary-root mechanics &amp; casual speech (flip any Read/Weaver card locally to compare です/ます).'}
+                  ? 'Everyday (丁寧 · です/ます): standard adult speech with strangers &amp; staff (flip any card locally to compare Casual / タメ口).'
+                  : 'Casual (タメ口): inner-circle speech &amp; dictionary-root mechanics (flip any Read/Weaver card locally to compare です/ます).'}
             </div>
             <div class="row-between">
               <span>Default Speech Speed</span>
@@ -2051,9 +2055,9 @@ class TsugiApp {
               ${bootBadge}
             </summary>
             <div class="diag-disclosure-body">
-              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 75-point suite here after updates.</div>
+              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 80-point suite here after updates.</div>
               <div class="row-wrap">
-                <button class="btn-tonal" id="btn-self-test">Run Self-Test (75)</button>
+                <button class="btn-tonal" id="btn-self-test">Run Self-Test (80)</button>
                 <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
                 <button class="btn-tonal" id="btn-force-update">Force Update App</button>
                 <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
@@ -2130,6 +2134,9 @@ class TsugiApp {
         if (s.hideRomaji) {
           s.inputMode = 'kana';
           s.romajiNudgeDismissed = true;
+          if (typeof s.romajiDroppedAtGraduated !== 'number') {
+            s.romajiDroppedAtGraduated = Object.values(this.state.progress || {}).filter(r => r?.graduated).length;
+          }
         }
         this.saveState();
         this.toast(s.hideRomaji ? 'Romaji hidden — Kana-only mode ON.' : 'Romaji hints re-enabled.');
@@ -3065,10 +3072,86 @@ class TsugiApp {
     }));
     const regOk =
       regPlain === 'plain' && regMix0 === 'plain' && regMix1 === 'polite' && regPol === 'polite' &&
-      ctxPlain.isPolite === false && /Casual/i.test(ctxPlain.badge) &&
-      ctxPol.isPolite === true && /Everyday/i.test(ctxPol.badge) &&
+      ctxPlain.isPolite === false && /タメ口.*Casual/i.test(ctxPlain.badge) &&
+      ctxPol.isPolite === true && /丁寧.*Everyday/i.test(ctxPol.badge) &&
       mixRt.settings.register === 'mixed' && badRegRt.settings.register === 'plain';
-    assert('3-way Register (Plain | Mixed | Polite) & social context cues', regOk, `mixed:[${regMix0},${regMix1}] · hydrate:${mixRt.settings.register}`);
+    assert('3-way Speech Style (Casual | Mixed | Everyday) & タメ口/丁寧 cues', regOk, `mixed:[${regMix0},${regMix1}] · hydrate:${mixRt.settings.register}`);
+
+    // Check #76: v0.5.11 Post-Romaji breathing room (+15 words) & Everyday politeExplanation on Weaver/particle clauses
+    const brState = createDefaultState();
+    for (let i = 0; i < 118; i++) {
+      const w = testDict[i];
+      const rec = createWordRecord(w.id);
+      rec.graduated = true;
+      rec.axes.meaning.reps = 3;
+      brState.progress[w.id] = rec;
+    }
+    brState.settings.hideRomaji = true;
+    brState.settings.inputMode = 'kana';
+    brState.settings.romajiNudgeDismissed = true;
+    brState.settings.romajiDroppedAtGraduated = 112;
+    const brWait = getTrainingWheelsMilestone(brState, testDict);
+    for (let i = 118; i < 128; i++) {
+      const w = testDict[i];
+      const rec = createWordRecord(w.id);
+      rec.graduated = true;
+      rec.axes.meaning.reps = 3;
+      brState.progress[w.id] = rec;
+    }
+    const brReady = getTrainingWheelsMilestone(brState, testDict);
+    const wvPolSample = buildWeaverPuzzle(samplePool, testDict);
+    const polExpOk = Boolean(wvPolSample?.politeExplanation) && (
+      wvPolSample.politeJp === wvPolSample.fullJp ||
+      wvPolSample.politeExplanation.includes('Everyday') ||
+      wvPolSample.politeExplanation.includes('です') ||
+      wvPolSample.politeExplanation.includes('ます')
+    );
+    assert('Post-Romaji breathing room (+15) & Everyday Weaver explanation', brWait === null && brReady?.id === 'expand_register' && polExpOk, '112+6→calm · 112+16→Mixed · Everyday note OK');
+
+    // Check #77: v0.5.12 Homophone-free & uniform-script Ear+Quiz distractors (incl. tiny Glue pack fallback)
+    const kaeruW = testDict.find(w => w.kanji === '帰る' && w.kana === 'かえる') || eatW;
+    const chocoW = testDict.find(w => w.kana === 'チョコ') || testDict.find(w => w.script === 'katakana') || eatW;
+    let homoClean = true;
+    for (let i = 0; i < 20; i++) {
+      const ds1 = pickPulseDistractors(kaeruW, testDict, 3, { earScriptQuiz: true, useKanji: true, fallbackDictionary: testDict });
+      const ds2 = pickPulseDistractors(chocoW, testDict, 3, { earScriptQuiz: true, useKanji: false, fallbackDictionary: testDict });
+      const dsTiny = pickPulseDistractors(chocoW, glueWordsLoaded, 3, { earScriptQuiz: true, useKanji: false, fallbackDictionary: testDict });
+      if (ds1.length !== 3 || ds1.some(d => d.kana === kaeruW.kana) || ds2.length !== 3 || ds2.some(d => d.script !== chocoW.script || d.kana === chocoW.kana) || dsTiny.length !== 3) {
+        homoClean = false;
+        break;
+      }
+    }
+    assert('Homophone-free & uniform-script Ear+Quiz distractors', homoClean, '0 same-kana collisions · tiny-pack fallback OK');
+
+    // Check #78: v0.5.12 Ear+Quiz FSRS safeguard (no false meaning graduation; kanji cross-credit; Recall keeps meaning)
+    const eqState = createDefaultState();
+    recordAttempt(eqState, testDict, chocoW.id, 'sound', { correct: true, responseMs: 1800, earMode: true, earScriptQuiz: true, earScriptKanji: false });
+    const chocoMeanAfterQuiz = eqState.progress[chocoW.id]?.axes?.meaning?.reps || 0;
+    const chocoSoundAfterQuiz = eqState.progress[chocoW.id]?.axes?.sound?.reps || 0;
+    recordAttempt(eqState, testDict, kaeruW.id, 'sound', { correct: true, responseMs: 1800, earMode: true, earScriptQuiz: true, earScriptKanji: true });
+    const kaeruKanjiAfterQuiz = eqState.progress[kaeruW.id]?.axes?.kanji?.reps || 0;
+    const kaeruMeanAfterQuiz = eqState.progress[kaeruW.id]?.axes?.meaning?.reps || 0;
+    recordAttempt(eqState, testDict, chocoW.id, 'sound', { correct: true, responseMs: 1800, earMode: true, earScriptQuiz: false });
+    const chocoMeanAfterRecall = eqState.progress[chocoW.id]?.axes?.meaning?.reps || 0;
+    assert('Ear+Quiz FSRS safeguard (no false meaning credit)', chocoSoundAfterQuiz === 1 && chocoMeanAfterQuiz === 0 && kaeruKanjiAfterQuiz === 1 && kaeruMeanAfterQuiz === 0 && chocoMeanAfterRecall === 1, 'ScriptQuiz→sound/kanji · Recall→sound+meaning');
+
+    // Check #79: v0.5.12 Standalone recordEarPractice() & labSubmode:'listen' hydration
+    const lsState = createDefaultState();
+    recordEarPractice(lsState, { correct: true, responseMs: 4200, isClause: true, consumeWarmup: true });
+    const lsRt = store.importSyncCode(store.exportSyncCode({
+      ...lsState,
+      settings: { ...lsState.settings, labSubmode: 'listen', pulseInput: 'quiz' }
+    }));
+    const badLabRt = store.importSyncCode(store.exportSyncCode({
+      ...lsState,
+      settings: { ...lsState.settings, labSubmode: 'bogus_tab' }
+    }));
+    assert('Standalone Ear Practice stats & Lab Listen hydration', (lsState.earStats?.reps || 0) === 1 && lsRt.settings.labSubmode === 'listen' && badLabRt.settings.labSubmode === 'shift', 'earStats:+1 · labSubmode:listen');
+
+    // Check #80: v0.5.12 Fair clause word-lapse isolation (1 slip = Hard Grade 2, not Grade-1 lapse)
+    const fairState = createDefaultState();
+    const fairRes = recordAttempt(fairState, testDict, chocoW.id, 'grammar', { correct: true, responseMs: 4200, mistakes: 1, peeked: true });
+    assert('Fair clause word-lapse isolation (self-corrected slip = Hard)', fairRes.grade === 2 && (fairState.progress[chocoW.id]?.axes?.grammar?.lapses || 0) === 0, 'grade:2 · lapses:0');
 
     return checks.join('\n');
   }

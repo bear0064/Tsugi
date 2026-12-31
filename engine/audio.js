@@ -358,7 +358,8 @@ class AudioEngine {
             if (window.__tsugiActiveUtt === utt) window.__tsugiActiveUtt = null;
             resolve(ok);
           };
-          const watchdog = setTimeout(() => finish(true), 4200);
+          const watchdogMs = Math.min(12000, Math.max(4200, Math.round((String(text || '').length * 260 + 2200) / Math.max(0.5, playRate || 1.0))));
+          const watchdog = setTimeout(() => finish(true), watchdogMs);
           utt.onend = () => finish(true);
           utt.onerror = (e) => {
             this.lastError = e.error || 'Speech error';

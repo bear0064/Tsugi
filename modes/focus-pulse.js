@@ -4,16 +4,52 @@ import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
-function pickSamePosDistractors(word, dictionary, count = 3) {
+export function pickPulseDistractors(word, dictionary, count = 3, opts = {}) {
+  if (!word) return [];
+  const { earScriptQuiz = false, useKanji = false, fallbackDictionary = null } = opts || {};
   const posGroup = (p) => ['ichidan', 'godan', 'irregular'].includes(p) ? 'verb' : p;
   const targetGroup = posGroup(word.pos);
-  const samePos = shuffle(dictionary.filter(d =>
-    d.id !== word.id && d.meaning !== word.meaning && posGroup(d.pos) === targetGroup
-  ));
-  const fallback = shuffle(dictionary.filter(d =>
-    d.id !== word.id && d.meaning !== word.meaning && posGroup(d.pos) !== targetGroup
-  ));
-  return [...samePos, ...fallback].slice(0, count);
+  const targetDisplay = useKanji ? word.kanji : word.kana;
+
+  const usedIds = new Set([word.id]);
+  const usedKana = new Set([word.kana]);
+  const usedMeanings = new Set([word.meaning]);
+  const usedDisplays = new Set([targetDisplay]);
+  const picked = [];
+
+  const takeFrom = (list) => {
+    for (const d of shuffle(list)) {
+      if (picked.length >= count) break;
+      if (!d || usedIds.has(d.id) || usedKana.has(d.kana) || usedMeanings.has(d.meaning)) continue;
+      const disp = useKanji ? d.kanji : d.kana;
+      if (earScriptQuiz && usedDisplays.has(disp)) continue;
+      usedIds.add(d.id);
+      usedKana.add(d.kana);
+      usedMeanings.add(d.meaning);
+      usedDisplays.add(disp);
+      picked.push(d);
+    }
+  };
+
+  const primary = Array.isArray(dictionary) ? dictionary : [];
+  const secondary = Array.isArray(fallbackDictionary) && fallbackDictionary.length ? fallbackDictionary : [];
+
+  const addCascade = (pool) => {
+    if (!pool.length || picked.length >= count) return;
+    if (earScriptQuiz) {
+      takeFrom(pool.filter(d => d.script === word.script && posGroup(d.pos) === targetGroup));
+      takeFrom(pool.filter(d => d.script === word.script));
+      takeFrom(pool.filter(d => posGroup(d.pos) === targetGroup));
+      takeFrom(pool);
+    } else {
+      takeFrom(pool.filter(d => posGroup(d.pos) === targetGroup));
+      takeFrom(pool);
+    }
+  };
+
+  addCascade(primary);
+  if (picked.length < count) addCascade(secondary);
+  return picked.slice(0, count);
 }
 
 function pickWeightedBenchWord(pool, state, rand = Math.random, opts = {}) {
@@ -127,7 +163,11 @@ export function mountFocusPulse(container, ctx) {
   let rafId = null;
   let card = null;
   let advanceTimer = null;
-  function clearAdvanceTimer() { if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; } }
+  let audioGateTimer = null;
+  function clearAdvanceTimer() {
+    if (advanceTimer) { clearTimeout(advanceTimer); advanceTimer = null; }
+    if (audioGateTimer) { clearTimeout(audioGateTimer); audioGateTimer = null; }
+  }
   let cleared = 0;
   let streak = 0;
   let paused = false;
@@ -167,15 +207,24 @@ export function mountFocusPulse(container, ctx) {
     const word = selection.word;
     const rec = ctx.state.progress[word.id];
     const showKanji = shouldShowKanji(word, rec, ctx.state.settings.scriptMode);
-    const distractors = pickSamePosDistractors(word, ctx.dictionary, 3);
     const rustyAutoAxis = selection.effectiveScope === 'rusty' ? (selection.rustyAxis || null) : null;
     const earMode = rustyAutoAxis ? (rustyAutoAxis === 'sound') : !!ctx.state.settings.pulseEarMode;
+    const isRecall = ctx.state.settings.pulseInput === 'recall';
+    const earScriptQuiz = earMode && !isRecall;
+    const useKanjiForChoices = word.script === 'kanji' && showKanji;
+    const distractors = pickPulseDistractors(word, ctx.dictionary, 3, {
+      earScriptQuiz,
+      useKanji: useKanjiForChoices,
+      fallbackDictionary: ctx.glueDictionary
+    });
 
     card = {
       word,
       showKanji,
+      useKanjiForChoices,
       earMode,
       rustyAutoAxis,
+      awaitingAudio: earMode,
       earRevealed: false,
       peeked: false,
       recallRevealed: false,
@@ -188,21 +237,38 @@ export function mountFocusPulse(container, ctx) {
     };
 
     render();
-    startLoop();
-
     if (earMode) {
-      fireEarAudio(word);
+      fireEarAudio(card);
+    } else {
+      startLoop();
     }
   }
 
-  async function fireEarAudio(word) {
-    const ok = await audio.speak(word.kana, { apiKey: ctx.getApiKey() });
-    if (!ok && !destroyed && card && card.word.id === word.id && !card.resolved) {
-      card.earRevealed = true;
-      card.peeked = true;
+  function releaseAudioGate(targetCard) {
+    if (audioGateTimer) { clearTimeout(audioGateTimer); audioGateTimer = null; }
+    if (destroyed || !targetCard || card !== targetCard || targetCard.resolved || targetCard.recallRevealed) return;
+    if (!targetCard.awaitingAudio) return;
+    targetCard.awaitingAudio = false;
+    targetCard.startTs = performance.now();
+    targetCard.elapsedSnapshot = 0;
+    startLoop();
+  }
+
+  async function fireEarAudio(targetCard, { slow = false } = {}) {
+    if (!targetCard?.word) return;
+    if (targetCard.awaitingAudio) {
+      if (audioGateTimer) clearTimeout(audioGateTimer);
+      audioGateTimer = setTimeout(() => releaseAudioGate(targetCard), 1800);
+    }
+    const ok = await audio.speak(targetCard.word.kana, { slow, apiKey: ctx.getApiKey() });
+    if (destroyed || card !== targetCard) return;
+    if (!ok && !targetCard.resolved) {
+      targetCard.earRevealed = true;
+      targetCard.peeked = true;
       ctx.toast('Voice unavailable offline — showing script');
       render();
     }
+    releaseAudioGate(targetCard);
   }
 
   function stopLoop() {
@@ -248,9 +314,14 @@ export function mountFocusPulse(container, ctx) {
     clearAdvanceTimer();
     if (!card || card.resolved) return;
     stopLoop();
+    const wasAwaitingAudio = !!card.awaitingAudio;
+    card.awaitingAudio = false;
     card.resolved = true;
     card.outcome = outcome;
-    const elapsed = performance.now() - card.startTs;
+    if (card.earMode) card.earRevealed = true;
+    const isRecall = ctx.state.settings.pulseInput === 'recall';
+    const earScriptQuiz = card.earMode && !isRecall;
+    const elapsed = wasAwaitingAudio ? 1200 : Math.max(250, performance.now() - card.startTs);
     const axis = card.earMode ? 'sound' : (card.showKanji ? 'kanji' : 'meaning');
 
     const res = recordAttempt(ctx.state, ctx.dictionary, card.word.id, axis, {
@@ -259,6 +330,8 @@ export function mountFocusPulse(container, ctx) {
       mistakes: correct ? 0 : 1,
       peeked: card.peeked,
       earMode: card.earMode,
+      earScriptQuiz,
+      earScriptKanji: earScriptQuiz && card.useKanjiForChoices && card.word.script === 'kanji',
       timeout: outcome === 'timeout'
     });
 
@@ -274,7 +347,7 @@ export function mountFocusPulse(container, ctx) {
       ctx.maybeBackupNudge();
       render();
       clearAdvanceTimer();
-      advanceTimer = setTimeout(() => { advanceTimer = null; if (!destroyed) nextCard(); }, card.earMode ? 1250 : 800);
+      advanceTimer = setTimeout(() => { advanceTimer = null; if (!destroyed) nextCard(); }, earScriptQuiz ? 1450 : (card.earMode ? 1150 : 800));
     } else {
       streak = 0;
       audio.chime('miss');
@@ -289,7 +362,7 @@ export function mountFocusPulse(container, ctx) {
 
     const isRecall = ctx.state.settings.pulseInput === 'recall';
 
-    if (card.resolved && card.outcome !== 'good') {
+    if (card.resolved) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         audio.stop();
@@ -321,12 +394,12 @@ export function mountFocusPulse(container, ctx) {
       }
 
       if (e.key === 'p' || e.key === 'P') {
-        if (card.earMode && !card.earRevealed) {
+        if (card.earMode && isRecall && !card.earRevealed) {
           card.earRevealed = true;
           card.peeked = true;
           audio.chime('tap');
           render();
-        } else if (card.showKanji && card.word.kanji !== card.word.kana) {
+        } else if (!card.earMode && card.showKanji && card.word.kanji !== card.word.kana) {
           card.peeked = true;
           audio.chime('tap');
           render();
@@ -445,6 +518,27 @@ export function mountFocusPulse(container, ctx) {
           </div>
         `;
       }
+    } else if (isEar) {
+      const hitConfirmHtml = card.resolved && card.outcome === 'good' ? `
+        <div class="pulse-hit-banner fade-in" id="fp-hit-confirm">
+          <span class="jp-font hit-jp">${escapeHtml(w.kanji)}${w.kanji !== w.kana ? ` <span class="muted">(${escapeHtml(w.kana)})</span>` : ''}</span>
+          <span class="hit-meaning">${w.emoji} ${escapeHtml(w.meaning)}</span>
+        </div>
+      ` : '';
+      bottomHtml = `
+        ${hitConfirmHtml}
+        <div class="choice-grid" data-ear-script="1">
+          ${card.choices.map((opt, idx) => {
+            const optScript = card.useKanjiForChoices ? opt.kanji : opt.kana;
+            return `
+              <button class="choice-btn ear-script-btn jp-font ${card.resolved && opt.id === w.id ? 'is-correct' : ''}" data-id="${opt.id}">
+                <span class="kbd-hint">${idx + 1}</span>
+                <span class="choice-text">${escapeHtml(optScript)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
     } else {
       bottomHtml = `
         <div class="choice-grid">
@@ -452,7 +546,7 @@ export function mountFocusPulse(container, ctx) {
             <button class="choice-btn ${card.resolved && opt.id === w.id ? 'is-correct' : ''}" data-id="${opt.id}">
               <span class="kbd-hint">${idx + 1}</span>
               ${showEmojis ? `<span class="choice-emoji">${opt.emoji}</span>` : ''}
-              <span class="choice-text">${opt.meaning}</span>
+              <span class="choice-text">${escapeHtml(opt.meaning)}</span>
             </button>
           `).join('')}
         </div>
@@ -466,7 +560,7 @@ export function mountFocusPulse(container, ctx) {
             <button class="pace-btn ${!isRecall ? 'is-active' : ''}" data-pinput="quiz">Quiz</button>
             <button class="pace-btn ${isRecall ? 'is-active' : ''}" data-pinput="recall">Recall</button>
           </div>
-          <button class="chip-toggle ${isEar ? 'is-active' : ''}" id="fp-ear-toggle" title="${card.rustyAutoAxis ? 'Auto-matched to decaying axis in Rusty triage' : 'Listening-First Blind Mode (defaults to Recall)'}">
+          <button class="chip-toggle ${isEar ? 'is-active' : ''}" id="fp-ear-toggle" title="${card.rustyAutoAxis ? 'Auto-matched to decaying axis in Rusty triage' : 'Listening-First Mode (Quiz = Sound → Japanese Script · Recall = Pure Meaning)'}">
             <span class="material-symbols-rounded">${isEar ? 'headphones' : 'visibility'}</span>
             <span>${card.rustyAutoAxis ? `Auto ${isEar ? 'Ear' : 'Text'}` : (isEar ? 'Ear' : 'Text')}</span>
           </button>
@@ -514,7 +608,8 @@ export function mountFocusPulse(container, ctx) {
         </div>
         <div class="pulse-submeta">
           <span>${escapeHtml(fmtBadge(w))} · ${scopeMetaText} · Streak ${streak} · ${cleared} cleared</span>
-          ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek script</button>` : (hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
+          ${hideTextInRing ? ` · <button type="button" class="inline-link-btn" id="fp-slow-audio">0.75×</button>` : ''}
+          ${hideTextInRing && isRecall ? ` · <button type="button" class="inline-link-btn" id="fp-peek-text">peek script</button>` : (!card.earMode && hasKanjiPeek && !card.peeked && !card.resolved ? ' · tap word to peek' : '')}
           ${card.earMode && !isRecall && !card.resolved ? ` · <button type="button" class="inline-link-btn" id="fp-try-recall">try Recall</button>` : ''}
         </div>
         ${card.peeked && hasKanjiPeek && !card.resolved && !card.recallRevealed ? `
@@ -538,18 +633,34 @@ export function mountFocusPulse(container, ctx) {
 
     container.querySelector('#fp-ear-toggle')?.addEventListener('click', () => {
       audio.unlock();
-      if (card.rustyAutoAxis) {
+      if (card.rustyAutoAxis && !card.resolved) {
+        stopLoop();
+        clearAdvanceTimer();
         card.earMode = !card.earMode;
+        card.earRevealed = false;
+        card.peeked = false;
+        card.recallRevealed = false;
+        card.awaitingAudio = card.earMode;
+        card.elapsedSnapshot = 0;
+        card.startTs = performance.now();
+        const earScriptQuiz = card.earMode && ctx.state.settings.pulseInput !== 'recall';
+        const newDistractors = pickPulseDistractors(w, ctx.dictionary, 3, {
+          earScriptQuiz,
+          useKanji: card.useKanjiForChoices,
+          fallbackDictionary: ctx.glueDictionary
+        });
+        card.choices = shuffle([w, ...newDistractors]);
         ctx.toast(`Overriding to ${card.earMode ? 'Ear' : 'Text'} for this card.`);
         render();
-        if (card.earMode) fireEarAudio(w);
+        if (card.earMode) fireEarAudio(card);
+        else startLoop();
         return;
       }
       const turningOn = !ctx.state.settings.pulseEarMode;
       ctx.state.settings.pulseEarMode = turningOn;
-      if (turningOn && ctx.state.settings.pulseInput !== 'recall') {
-        ctx.state.settings.pulseInput = 'recall';
-        ctx.toast('Ear ON → Recall mode (zero-choice listening).');
+      if (turningOn) {
+        const isRec = ctx.state.settings.pulseInput === 'recall';
+        ctx.toast(isRec ? 'Ear ON — Blind Meaning Recall.' : 'Ear ON — Sound → Japanese Script.');
       }
       ctx.saveState();
       nextCard();
@@ -576,6 +687,13 @@ export function mountFocusPulse(container, ctx) {
       ctx.state.settings.pulseInput = 'recall';
       ctx.saveState();
       render();
+    });
+    container.querySelector('#fp-slow-audio')?.addEventListener('click', () => {
+      audio.speak(w.kana, { slow: true, apiKey: ctx.getApiKey() });
+    });
+    container.querySelector('#fp-hit-confirm')?.addEventListener('click', () => {
+      audio.stop();
+      nextCard();
     });
 
     container.querySelectorAll('.pace-btn[data-sec]').forEach(btn => {

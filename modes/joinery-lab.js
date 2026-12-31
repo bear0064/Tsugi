@@ -1,7 +1,7 @@
-import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext } from '../engine/fsrs.js';
-import { conjugateVerb, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from '../engine/grammar.js';
+import { buildSessionPool, recordAttempt, recordEarPractice, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext } from '../engine/fsrs.js';
+import { conjugateVerb, buildVerbShiftChoices, buildClauseFromWords, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from '../engine/grammar.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
-import { escapeHtml, linkifyJapaneseWordsHTML } from '../engine/bricks.js';
+import { escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
 
 const SHIFT_CHAIN = [
@@ -22,13 +22,14 @@ export function mountJoineryLab(container, ctx) {
   const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
   const fmtBadge = (w) => (ctx.formatWordBadge ? ctx.formatWordBadge(w) : (w ? `#${w.rank}` : ''));
 
-  // Shared Lab submode persisted in settings: 'shift' | 'slicer' | 'switchyard'
-  const getSubmode = () => (['shift', 'slicer', 'switchyard'].includes(ctx.state.settings.labSubmode) ? ctx.state.settings.labSubmode : 'shift');
+  // Shared Lab submode persisted in settings: 'shift' | 'slicer' | 'switchyard' | 'listen'
+  const getSubmode = () => (['shift', 'slicer', 'switchyard', 'listen'].includes(ctx.state.settings.labSubmode) ? ctx.state.settings.labSubmode : 'shift');
   const getRegSetting = () => (['plain', 'mixed', 'polite'].includes(ctx.state.settings.register) ? ctx.state.settings.register : 'plain');
 
   // --- Engine Shift state ---
   let shiftVerb = null;
   let shiftVerbCount = 0;
+  let shiftRegister = 'plain';
   let shiftStepIdx = 0;
   let shiftChoices = [];
   let shiftCorrect = null;
@@ -42,6 +43,7 @@ export function mountJoineryLab(container, ctx) {
 
   // --- Unspaced Slicer state ---
   let slicerPuzzle = null;
+  let slicerRegister = 'plain';
   let selectedCuts = new Set();
   let slicerSolved = false;
   let slicerMistakes = 0;
@@ -52,6 +54,7 @@ export function mountJoineryLab(container, ctx) {
 
   // --- Switchyard (Contrast & Circuit-Debug) state ---
   let swPuzzle = null;
+  let swRegister = 'plain';
   let swPhase = 'locate'; // 'locate' | 'flip' | 'solved'
   let swMistakes = 0;
   let swWrongBoltIdx = -1;
@@ -61,22 +64,143 @@ export function mountJoineryLab(container, ctx) {
   let swCompleted = 0;
   let swLastFamily = null;
 
-  const getEffectiveRegister = (submode = getSubmode()) => {
-    const seq = submode === 'shift'
-      ? Math.max(0, shiftVerbCount - 1)
-      : submode === 'slicer'
-        ? slicerCompleted
-        : swCompleted;
-    return resolveClauseRegister(getRegSetting(), seq);
+  // --- Blind Clause Listening state ---
+  let listenClause = null;
+  let listenRegister = 'plain';
+  let listenRegisterOverridden = false;
+  let listenRevealed = false;
+  let listenResolved = false;
+  let listenOutcome = null;
+  let listenStartTs = 0;
+  let listenCompleted = 0;
+  let recentListenClauses = [];
+
+  const isPolite = (submode = getSubmode()) => {
+    if (submode === 'shift') return shiftRegister === 'polite';
+    if (submode === 'slicer') return slicerRegister === 'polite';
+    if (submode === 'listen') return listenRegister === 'polite';
+    return swRegister === 'polite';
   };
-  const isPolite = (submode = getSubmode()) => getEffectiveRegister(submode) === 'polite';
+
+  function getListenSpokenKana(cl = listenClause, reg = listenRegister) {
+    if (!cl) return '';
+    return reg === 'polite' ? (cl.politeKana || cl.fullKana) : cl.fullKana;
+  }
+
+  async function fireListenAudio(targetClause, { slow = false, reg = listenRegister } = {}) {
+    if (!targetClause) return;
+    const spoken = getListenSpokenKana(targetClause, reg);
+    if (!spoken) return;
+    const ok = await audio.speak(spoken, { slow, apiKey: ctx.getApiKey() });
+    if (!ok && !destroyed && listenClause === targetClause && !listenRevealed) {
+      listenRevealed = true;
+      ctx.toast('Voice unavailable offline — showing clause script');
+      render();
+    }
+  }
+
+  function nextListenClause() {
+    audio.stop();
+    const activePool = buildSessionPool(ctx.state, ctx.dictionary, 12);
+    const graduatedExtras = shuffle(ctx.dictionary.filter(w => ctx.state.progress?.[w.id]?.graduated)).slice(0, 6);
+    const seenIds = new Set(activePool.map(w => w.id));
+    const blended = [...activePool];
+    for (const w of graduatedExtras) {
+      if (!seenIds.has(w.id)) {
+        seenIds.add(w.id);
+        blended.push(w);
+      }
+    }
+    let chosen = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const priority = shuffle(blended).slice(0, 3);
+      const cand = buildClauseFromWords(priority, blended, getGlueDict());
+      if (cand && (!recentListenClauses.includes(cand.fullJp) || attempt === 5)) {
+        chosen = cand;
+        break;
+      }
+    }
+    listenClause = chosen;
+    if (chosen?.fullJp) {
+      recentListenClauses = [...recentListenClauses.filter(k => k !== chosen.fullJp), chosen.fullJp].slice(-6);
+    }
+    listenRegister = resolveClauseRegister(getRegSetting(), listenCompleted);
+    listenRegisterOverridden = false;
+    listenRevealed = false;
+    listenResolved = false;
+    listenOutcome = null;
+    listenStartTs = performance.now();
+    render();
+    if (listenClause) fireListenAudio(listenClause, { reg: listenRegister });
+  }
+
+  function resolveListen(correct) {
+    if (!listenClause || listenResolved) return;
+    listenResolved = true;
+    listenOutcome = correct ? 'good' : 'miss';
+    const elapsed = Math.max(400, performance.now() - listenStartTs);
+
+    recordEarPractice(ctx.state, {
+      correct,
+      responseMs: elapsed,
+      mistakes: correct ? 0 : 1,
+      isClause: true,
+      consumeWarmup: true
+    });
+    if (listenClause.lesson) {
+      recordGrammarPattern(ctx.state, listenClause.lesson, {
+        correct,
+        responseMs: elapsed,
+        mistakes: correct ? 0 : 1
+      });
+    }
+
+    const seenWordIds = new Set();
+    const clauseWords = [];
+    for (const t of (listenClause.tokens || [])) {
+      if (t.word && !seenWordIds.has(t.word.id)) {
+        seenWordIds.add(t.word.id);
+        clauseWords.push(t.word);
+      }
+    }
+    if (correct) {
+      for (const w of clauseWords) {
+        recordAttempt(ctx.state, ctx.dictionary, w.id, 'sound', {
+          correct: true,
+          responseMs: Math.min(elapsed, 6000),
+          mistakes: 0,
+          peeked: false
+        });
+      }
+      listenCompleted += 1;
+      ctx.state.clausesBuilt = (ctx.state.clausesBuilt || 0) + 1;
+      audio.chime('join');
+    } else {
+      const engineTok = [...(listenClause.tokens || [])].reverse().find(t => t.role === 'engine' && t.word);
+      const targetWord = engineTok?.word || clauseWords[clauseWords.length - 1];
+      if (targetWord) {
+        recordAttempt(ctx.state, ctx.dictionary, targetWord.id, 'sound', {
+          correct: false,
+          responseMs: Math.min(elapsed, 8000),
+          mistakes: 1,
+          peeked: false
+        });
+      }
+      audio.chime('miss');
+    }
+
+    ctx.saveState();
+    ctx.maybeBackupNudge?.();
+    render();
+  }
 
   function nextSwitchyardPuzzle() {
     audio.stop();
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
     const fam = ctx.state.settings.labSwitchFamily || 'all';
+    swRegister = resolveClauseRegister(getRegSetting(), swCompleted);
     swPuzzle = buildSwitchyardPuzzle(pool, getGlueDict(), {
-      polite: isPolite('switchyard'),
+      polite: swRegister === 'polite',
       kanaOnly: ctx.state.settings.scriptMode === 'kana',
       family: fam,
       lastFamily: swLastFamily
@@ -120,9 +244,20 @@ export function mountJoineryLab(container, ctx) {
     swSolvedClean = clean;
     swPhase = 'solved';
 
+    const seenSwIds = new Set();
+    const swUniqueWords = [];
     for (const w of (swPuzzle.words || [])) {
+      if (w && !seenSwIds.has(w.id)) {
+        seenSwIds.add(w.id);
+        swUniqueWords.push(w);
+      }
+    }
+    const primarySwWordId = swPuzzle.tokens?.[swPuzzle.faultIndex]?.word?.id || swUniqueWords[swUniqueWords.length - 1]?.id || null;
+    for (const w of swUniqueWords) {
+      const lapseThisWord = !correct && w.id === primarySwWordId;
+      if (!correct && !lapseThisWord) continue;
       recordAttempt(ctx.state, ctx.dictionary, w.id, 'grammar', {
-        correct,
+        correct: !lapseThisWord,
         responseMs: elapsed,
         mistakes: swMistakes + (correct ? 0 : 1),
         peeked: !clean
@@ -188,8 +323,9 @@ export function mountJoineryLab(container, ctx) {
   function loadShiftStep() {
     if (!shiftVerb) return;
     const step = SHIFT_CHAIN[shiftStepIdx];
-    const pack = buildVerbShiftChoices(shiftVerb, step.form, isPolite('shift'));
-    shiftCorrect = pack ? pack.correct : conjugateVerb(shiftVerb, step.form, isPolite('shift'));
+    shiftRegister = resolveClauseRegister(getRegSetting(), Math.max(0, shiftVerbCount - 1));
+    const pack = buildVerbShiftChoices(shiftVerb, step.form, shiftRegister === 'polite');
+    shiftCorrect = pack ? pack.correct : conjugateVerb(shiftVerb, step.form, shiftRegister === 'polite');
     shiftChoices = pack ? pack.choices : [];
     shiftResolved = false;
     shiftOutcome = null;
@@ -248,8 +384,9 @@ export function mountJoineryLab(container, ctx) {
   function nextSlicerPuzzle() {
     audio.stop();
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
+    slicerRegister = resolveClauseRegister(getRegSetting(), slicerCompleted);
     slicerPuzzle = buildSlicerPuzzle(pool, getGlueDict(), {
-      polite: isPolite('slicer'),
+      polite: slicerRegister === 'polite',
       kanaOnly: ctx.state.settings.scriptMode === 'kana'
     });
     selectedCuts = new Set();
@@ -279,12 +416,22 @@ export function mountJoineryLab(container, ctx) {
       slicerCompleted += 1;
       audio.chime('join');
       const elapsed = performance.now() - slicerStartTs;
-      for (const w of slicerPuzzle.words) {
+      const seenSlIds = new Set();
+      const slUniqueWords = [];
+      for (const w of (slicerPuzzle.words || [])) {
+        if (w && !seenSlIds.has(w.id)) {
+          seenSlIds.add(w.id);
+          slUniqueWords.push(w);
+        }
+      }
+      const primarySlWordId = slUniqueWords[slUniqueWords.length - 1]?.id || null;
+      for (const w of slUniqueWords) {
+        const lapseThisWord = slicerMistakes >= 2 && w.id === primarySlWordId;
         recordAttempt(ctx.state, ctx.dictionary, w.id, 'grammar', {
-          correct: slicerMistakes === 0,
+          correct: !lapseThisWord,
           responseMs: elapsed,
           mistakes: slicerMistakes,
-          peeked: slicerUsedHint
+          peeked: slicerUsedHint || slicerMistakes > 0
         });
       }
       ctx.state.clausesBuilt += 1;
@@ -402,6 +549,23 @@ export function mountJoineryLab(container, ctx) {
           if (swPuzzle?.choices?.[idx]) handleSwitchyardChoice(idx);
         }
       }
+    } else if (getSubmode() === 'listen' && listenClause) {
+      if (e.key === 'r' || e.key === 'R') {
+        fireListenAudio(listenClause, { reg: listenRegister });
+        return;
+      }
+      if (!listenRevealed && (e.key === ' ' || e.key === 'Enter')) {
+        e.preventDefault();
+        listenRevealed = true;
+        audio.chime('tap');
+        render();
+      } else if (listenRevealed && !listenResolved) {
+        if (e.key === '1' || e.key === 'ArrowLeft') resolveListen(false);
+        if (e.key === '2' || e.key === 'Enter' || e.key === 'ArrowRight') resolveListen(true);
+      } else if (listenResolved && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        nextListenClause();
+      }
     }
   }
   window.addEventListener('keydown', onKeyDown);
@@ -409,40 +573,54 @@ export function mountJoineryLab(container, ctx) {
   function renderHeader(submode) {
     const regSetting = getRegSetting();
     const curFam = ctx.state.settings.labSwitchFamily || 'all';
+    const regGroup = `
+      <div class="pace-group" role="group" aria-label="Speech style">
+        <button class="pace-btn ${regSetting === 'plain' ? 'is-active' : ''}" data-reg="plain">Casual</button>
+        <button class="pace-btn ${regSetting === 'mixed' ? 'is-active' : ''}" data-reg="mixed">Mix</button>
+        <button class="pace-btn ${regSetting === 'polite' ? 'is-active' : ''}" data-reg="polite">Everyday</button>
+      </div>
+    `;
     return `
       <div class="pulse-controls">
-        <div class="pulse-ctrl-row">
-          <div class="pace-group" role="group" aria-label="Lab drill">
+        <div class="pulse-ctrl-row lab-tabs-row">
+          <div class="pace-group lab-tabs-group" role="group" aria-label="Lab drill">
             <button class="pace-btn ${submode === 'shift' ? 'is-active' : ''}" data-lab="shift">Shift</button>
             <button class="pace-btn ${submode === 'slicer' ? 'is-active' : ''}" data-lab="slicer">Slicer</button>
             <button class="pace-btn ${submode === 'switchyard' ? 'is-active' : ''}" data-lab="switchyard">Switchyard</button>
-          </div>
-          <div class="pace-group" role="group" aria-label="Register">
-            <button class="pace-btn ${regSetting === 'plain' ? 'is-active' : ''}" data-reg="plain">Plain</button>
-            <button class="pace-btn ${regSetting === 'mixed' ? 'is-active' : ''}" data-reg="mixed">Mix</button>
-            <button class="pace-btn ${regSetting === 'polite' ? 'is-active' : ''}" data-reg="polite">Polite</button>
+            <button class="pace-btn ${submode === 'listen' ? 'is-active' : ''}" data-lab="listen">Listen</button>
           </div>
         </div>
         ${submode === 'shift' ? `
           <div class="pulse-ctrl-row">
-            <div class="pace-group" role="group" aria-label="Shift answer mode">
-              <button class="pace-btn ${ctx.state.settings.labShiftInput !== 'recall' ? 'is-active' : ''}" data-sinput="quiz">Quiz</button>
-              <button class="pace-btn ${ctx.state.settings.labShiftInput === 'recall' ? 'is-active' : ''}" data-sinput="recall">Recall</button>
+            ${regGroup}
+            <div class="row-gap">
+              <div class="pace-group" role="group" aria-label="Shift answer mode">
+                <button class="pace-btn ${ctx.state.settings.labShiftInput !== 'recall' ? 'is-active' : ''}" data-sinput="quiz">Quiz</button>
+                <button class="pace-btn ${ctx.state.settings.labShiftInput === 'recall' ? 'is-active' : ''}" data-sinput="recall">Recall</button>
+              </div>
+              <span class="circuit-badge">Shifted ${shiftCompleted}</span>
             </div>
-            <span class="circuit-badge">Shifted ${shiftCompleted}</span>
           </div>
         ` : submode === 'slicer' ? `
           <div class="pulse-ctrl-row">
-            <span class="muted small-copy">Tap gaps between characters to slice carriages</span>
+            ${regGroup}
             <span class="circuit-badge">Sliced ${slicerCompleted}</span>
+          </div>
+        ` : submode === 'listen' ? `
+          <div class="pulse-ctrl-row">
+            ${regGroup}
+            <span class="circuit-badge">Heard ${listenCompleted}</span>
           </div>
         ` : `
           <div class="pulse-ctrl-row">
-            <div class="pace-group" role="group" aria-label="Switchyard mode">
-              <button class="pace-btn ${ctx.state.settings.labSwitchInput !== 'blind' ? 'is-active' : ''}" data-swinput="contrast">Contrast</button>
-              <button class="pace-btn ${ctx.state.settings.labSwitchInput === 'blind' ? 'is-active' : ''}" data-swinput="blind">Blind Recall</button>
+            ${regGroup}
+            <div class="row-gap">
+              <div class="pace-group" role="group" aria-label="Switchyard mode">
+                <button class="pace-btn ${ctx.state.settings.labSwitchInput !== 'blind' ? 'is-active' : ''}" data-swinput="contrast">Contrast</button>
+                <button class="pace-btn ${ctx.state.settings.labSwitchInput === 'blind' ? 'is-active' : ''}" data-swinput="blind">Blind</button>
+              </div>
+              <span class="circuit-badge">Switched ${swCompleted}</span>
             </div>
-            <span class="circuit-badge">Switched ${swCompleted}</span>
           </div>
           <div class="sw-family-bar" role="group" aria-label="Contrast family filter">
             ${SWITCHYARD_FAMILIES.map(f => `
@@ -489,7 +667,7 @@ export function mountJoineryLab(container, ctx) {
     } else if (isRecall) {
       actionHtml = !shiftRevealed ? `
         <div class="recall-prompt-box">
-          <div class="muted small-copy">Say or think the <strong>${step.label}</strong> (${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · Plain'}) form aloud, then reveal.</div>
+          <div class="muted small-copy">Say or think the <strong>${step.label}</strong> (${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · タメ口'}) form aloud, then reveal.</div>
           <button class="btn-primary full-width" id="lb-reveal-shift">
             <span class="material-symbols-rounded">visibility</span>
             <span>Reveal Form</span>
@@ -499,7 +677,7 @@ export function mountJoineryLab(container, ctx) {
         <div class="repair-card fade-in">
           <div class="repair-top">
             <div>
-              <div class="repair-label">${step.label} (${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · Plain'})</div>
+              <div class="repair-label">${step.label} (${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · タメ口'})</div>
               <div class="shift-answer-jp jp-font">${shiftCorrect.jp}</div>
               <div class="muted small-copy">${shiftCorrect.kana}</div>
             </div>
@@ -557,7 +735,7 @@ export function mountJoineryLab(container, ctx) {
           </button>
           <div class="shift-meaning">${shiftVerb.emoji} <strong>${escapeHtml(shiftVerb.meaning)}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(shiftVerb.id)}" title="Open word card &amp; Verb X-Ray">Inspect</button></div>
           <div class="shift-target-pill">
-            Mutate → <strong>${step.label}</strong> <span class="muted">(${step.cue} · ${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · Plain'})</span>
+            Mutate → <strong>${step.label}</strong> <span class="muted">(${step.cue} · ${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · タメ口'})</span>
           </div>
         </div>
       </div>
@@ -581,7 +759,7 @@ export function mountJoineryLab(container, ctx) {
         </div>
 
         ${getRegSetting() === 'mixed' ? (() => {
-          const rc = getRegisterContext(getEffectiveRegister('slicer'));
+          const rc = getRegisterContext(slicerRegister);
           return `<div class="register-context-bar ${rc.isPolite ? 'is-polite' : 'is-plain'}"><span class="reg-ctx-badge">${escapeHtml(rc.badge)}</span><span class="reg-ctx-hint">${escapeHtml(rc.hint)}</span></div>`;
         })() : ''}
         <div class="slicer-strip jp-font ${slicerSolved ? 'is-solved' : ''}" id="sl-strip" aria-label="Unspaced Japanese clause">
@@ -737,7 +915,7 @@ export function mountJoineryLab(container, ctx) {
         </div>
 
         ${getRegSetting() === 'mixed' ? (() => {
-          const rc = getRegisterContext(getEffectiveRegister('switchyard'));
+          const rc = getRegisterContext(swRegister);
           return `<div class="register-context-bar ${rc.isPolite ? 'is-polite' : 'is-plain'}"><span class="reg-ctx-badge">${escapeHtml(rc.badge)}</span><span class="reg-ctx-hint">${escapeHtml(rc.hint)}</span></div>`;
         })() : ''}
         ${swPuzzle.contextCue ? `<div class="spotlight-tag">${escapeHtml(swPuzzle.contextCue)}</div>` : ''}
@@ -771,15 +949,187 @@ export function mountJoineryLab(container, ctx) {
     `;
   }
 
+  function renderListenBody() {
+    if (!listenClause) return '';
+    const cl = listenClause;
+    const isPol = listenRegister === 'polite';
+    const regCtx = getRegisterContext(listenRegister);
+    const isUnspaced = !!ctx.state.settings.unspacedReading;
+    const activeTokens = isPol ? (cl.politeTokens || cl.tokens) : cl.tokens;
+    const activeCars = isPol ? (cl.politeCars || cl.cars) : cl.cars;
+    const activeExplanation = isPol ? (cl.politeExplanation || cl.explanation) : cl.explanation;
+    const ex = cl.exchange ? (isPol ? cl.exchange.polite : cl.exchange.plain) : null;
+
+    if (!listenRevealed) {
+      return `
+        <div class="stage-card fade-in" id="ls-stage-card">
+          <div class="stage-head">
+            <span class="meta-tag gold">Blind Clause Listen</span>
+            <button type="button" class="why-chip" id="ls-why">
+              <span class="material-symbols-rounded">help</span>
+              <span>Why?</span>
+            </button>
+          </div>
+          <div class="register-context-bar ${isPol ? 'is-polite' : 'is-plain'}" id="ls-reg-context">
+            <span class="reg-ctx-badge">${escapeHtml(regCtx.badge)}</span>
+            <span class="reg-ctx-hint">${escapeHtml(regCtx.hint)}</span>
+          </div>
+          <button type="button" class="listen-mask-card" id="ls-replay-hero" title="Tap to replay full clause">
+            <span class="material-symbols-rounded listen-mask-icon">graphic_eq</span>
+            <span class="listen-mask-title">Picture the scene directly in Japanese</span>
+            <span class="muted small-copy">Tap to replay audio · zero English crutches</span>
+          </button>
+          <div class="read-actions">
+            <button type="button" class="btn-tonal" id="ls-hear">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear</span>
+            </button>
+            <button type="button" class="btn-tonal" id="ls-slow">
+              <span class="material-symbols-rounded">slow_motion_video</span>
+              <span>0.75×</span>
+            </button>
+            <button type="button" class="btn-primary flex-1" id="ls-reveal">
+              <span class="material-symbols-rounded">visibility</span>
+              <span>Reveal Clause</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="stage-card stage-read fade-in" id="ls-stage-card">
+        <div class="stage-meta">
+          <div class="row-gap">
+            <div class="pace-group" role="group" aria-label="Compare Casual vs Everyday on this clause">
+              <button type="button" class="pace-btn ${!isPol ? 'is-active' : ''}" data-ls-reg="plain" title="Compare Casual / タメ口 (this card only)">Casual</button>
+              <button type="button" class="pace-btn ${isPol ? 'is-active' : ''}" data-ls-reg="polite" title="Compare Everyday / です・ます (this card only)">Everyday</button>
+            </div>
+            <span class="meta-tag ${listenResolved ? (listenOutcome === 'good' ? 'success' : 'err') : 'gold'}">
+              ${listenResolved ? (listenOutcome === 'good' ? 'Caught It ✓' : 'Logged for Ear') : 'Check Understanding'}
+            </span>
+          </div>
+          <button type="button" class="why-chip" id="ls-why">
+            <span class="material-symbols-rounded">help</span>
+            <span>Why?</span>
+          </button>
+        </div>
+
+        <div class="register-context-bar ${isPol ? 'is-polite' : 'is-plain'}" id="ls-reg-context">
+          <span class="reg-ctx-badge">${escapeHtml(regCtx.badge)}</span>
+          <span class="reg-ctx-hint">${escapeHtml(listenRegisterOverridden ? 'Comparing on this card only (global default unchanged)' : regCtx.hint)}</span>
+        </div>
+
+        <div class="read-sentence jp-font ${isUnspaced ? 'is-unspaced' : ''}" id="ls-read-tokens">
+          ${activeTokens.map((t, idx) => {
+            const hasKanji = t.surface !== t.kana;
+            const resolved = findWordForToken(t, getGlueDict());
+            return `
+              <button type="button" class="read-tok ${t.role} ${resolved ? 'has-word' : ''}" data-idx="${idx}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasKanji ? '1' : '0'}" title="${hasKanji ? 'Tap to peek reading · tap again to expand' : (resolved ? 'Tap to expand word' : '')}">
+                ${hasKanji ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}
+                <span>${escapeHtml(t.surface)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="inspect-micro-hint">Tap word to peek reading · tap again to expand</div>
+        <div class="read-english">${escapeHtml(cl.english)}</div>
+
+        <div class="train-diagram">
+          ${activeCars.map(car => {
+            const speakable = car.kind !== 'ghost' && (car.kana || car.jp);
+            const carJpHtml = car.kind === 'ghost' ? escapeHtml(car.jp) : linkifyJapaneseWordsHTML(car.jp, getGlueDict(), 'is-car-link');
+            return `
+              <div class="train-car is-${car.kind} ${speakable ? 'is-tappable' : ''}" ${speakable ? `role="button" tabindex="0" data-speak-chunk="${escapeHtml(car.kana || car.jp)}" title="Tap word to inspect · tap card to hear"` : ''}>
+                <div class="car-jp jp-font">${carJpHtml}</div>
+                <div class="car-gloss">${escapeHtml(car.gloss)}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        ${ex ? `
+          <div class="exchange-card">
+            <div class="exchange-head">
+              <span class="exchange-label">${escapeHtml(regCtx.exchangeLabel)}</span>
+              <button type="button" class="chip-toggle" id="ls-hear-exchange">
+                <span class="material-symbols-rounded">forum</span>
+                <span>Hear A+B</span>
+              </button>
+            </div>
+            <div class="exchange-row">
+              <span class="ex-badge is-a">A</span>
+              <div class="flex-1">
+                <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
+                  ${(ex.aTokens || []).map(t => {
+                    const hasK = t.surface !== t.kana;
+                    const resolved = findWordForToken(t, getGlueDict());
+                    return `<button type="button" class="read-tok ex-tok ${resolved ? 'has-word' : ''}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasK ? '1' : '0'}">${hasK ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}<span>${escapeHtml(t.surface)}</span></button>`;
+                  }).join('')}
+                </div>
+                <div class="ex-en">${escapeHtml(ex.aEn)}</div>
+              </div>
+            </div>
+            <div class="exchange-row">
+              <span class="ex-badge is-b">B</span>
+              <div class="flex-1">
+                <div class="ex-line jp-font ${isUnspaced ? 'is-unspaced' : ''}">
+                  ${(ex.bTokens || []).map(t => {
+                    const hasK = t.surface !== t.kana;
+                    const resolved = findWordForToken(t, getGlueDict());
+                    return `<button type="button" class="read-tok ex-tok ${t.role || ''} ${resolved ? 'has-word' : ''}" ${resolved ? `data-word-id="${escapeHtml(resolved.id)}"` : ''} data-has-furi="${hasK ? '1' : '0'}">${hasK ? `<span class="tok-furi">${escapeHtml(t.kana)}</span>` : ''}<span>${escapeHtml(t.surface)}</span></button>`;
+                  }).join('')}
+                </div>
+                <div class="ex-en">${escapeHtml(ex.bEn)}</div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="read-note">${linkifyJapaneseWordsHTML(activeExplanation, getGlueDict())}</div>
+
+        ${!listenResolved ? `
+          <div class="read-actions">
+            <button type="button" class="btn-tonal" id="ls-hear">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear</span>
+            </button>
+            <button type="button" class="btn-tonal flex-1 btn-err-outline" id="ls-grade-miss">Missed</button>
+            <button type="button" class="btn-primary flex-1" id="ls-grade-good">Got It</button>
+          </div>
+        ` : `
+          <div class="read-actions">
+            <button type="button" class="btn-tonal" id="ls-hear">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear</span>
+            </button>
+            <button type="button" class="btn-tonal" id="ls-slow">
+              <span class="material-symbols-rounded">slow_motion_video</span>
+              <span>0.75×</span>
+            </button>
+            <button type="button" class="btn-primary flex-1" id="ls-next">Next Clause →</button>
+          </div>
+        `}
+      </div>
+    `;
+  }
+
   function render() {
     if (destroyed) return;
     const submode = getSubmode();
-    container.innerHTML = renderHeader(submode) + (submode === 'shift' ? renderShiftBody() : submode === 'slicer' ? renderSlicerBody() : renderSwitchyardBody());
+    const bodyHtml = submode === 'shift'
+      ? renderShiftBody()
+      : submode === 'slicer'
+        ? renderSlicerBody()
+        : submode === 'listen'
+          ? renderListenBody()
+          : renderSwitchyardBody();
+    container.innerHTML = renderHeader(submode) + bodyHtml;
 
     // Header listeners
     container.querySelectorAll('[data-lab]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const next = ['shift', 'slicer', 'switchyard'].includes(btn.dataset.lab) ? btn.dataset.lab : 'shift';
+        const next = ['shift', 'slicer', 'switchyard', 'listen'].includes(btn.dataset.lab) ? btn.dataset.lab : 'shift';
         if (next === getSubmode()) return;
         ctx.state.settings.labSubmode = next;
         ctx.saveState();
@@ -787,17 +1137,21 @@ export function mountJoineryLab(container, ctx) {
         if (next === 'shift' && !shiftVerb) pickNextVerb();
         else if (next === 'slicer' && !slicerPuzzle) nextSlicerPuzzle();
         else if (next === 'switchyard' && !swPuzzle) nextSwitchyardPuzzle();
+        else if (next === 'listen' && !listenClause) nextListenClause();
         else render();
       });
     });
 
     container.querySelectorAll('[data-reg]').forEach(btn => {
       btn.addEventListener('click', () => {
-        ctx.state.settings.register = btn.dataset.reg;
+        const nextReg = ['plain', 'mixed', 'polite'].includes(btn.dataset.reg) ? btn.dataset.reg : 'plain';
+        ctx.state.settings.register = nextReg;
+        if (nextReg !== 'plain') ctx.state.settings.politeNudgeDismissed = true;
         ctx.saveState();
         audio.chime('tap');
         if (getSubmode() === 'shift') loadShiftStep();
         else if (getSubmode() === 'slicer') nextSlicerPuzzle();
+        else if (getSubmode() === 'listen') nextListenClause();
         else nextSwitchyardPuzzle();
       });
     });
@@ -904,10 +1258,64 @@ export function mountJoineryLab(container, ctx) {
       if (swPuzzle) audio.speak(swPuzzle.afterKana || swPuzzle.afterJp, { apiKey: ctx.getApiKey() });
     });
     container.querySelector('#sw-next')?.addEventListener('click', () => nextSwitchyardPuzzle());
+
+    // Blind Clause Listening listeners
+    container.querySelector('#ls-why')?.addEventListener('click', () => {
+      ctx.openSchematic(listenClause?.lesson || 1);
+    });
+    container.querySelector('#ls-replay-hero')?.addEventListener('click', () => {
+      fireListenAudio(listenClause, { reg: listenRegister });
+    });
+    container.querySelector('#ls-hear')?.addEventListener('click', () => {
+      fireListenAudio(listenClause, { reg: listenRegister });
+    });
+    container.querySelector('#ls-slow')?.addEventListener('click', () => {
+      fireListenAudio(listenClause, { slow: true, reg: listenRegister });
+    });
+    container.querySelector('#ls-reveal')?.addEventListener('click', () => {
+      listenRevealed = true;
+      audio.chime('tap');
+      render();
+    });
+    container.querySelector('#ls-grade-miss')?.addEventListener('click', () => resolveListen(false));
+    container.querySelector('#ls-grade-good')?.addEventListener('click', () => resolveListen(true));
+    container.querySelector('#ls-next')?.addEventListener('click', () => nextListenClause());
+    container.querySelectorAll('[data-ls-reg]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        listenRegister = btn.dataset.lsReg === 'polite' ? 'polite' : 'plain';
+        listenRegisterOverridden = true;
+        render();
+        fireListenAudio(listenClause, { reg: listenRegister });
+      });
+    });
+    container.querySelector('#ls-hear-exchange')?.addEventListener('click', () => {
+      if (!listenClause?.exchange) return;
+      const ex = listenRegister === 'polite' ? listenClause.exchange.polite : listenClause.exchange.plain;
+      if (ex) audio.speakSequence([ex.aKana, ex.bKana], { apiKey: ctx.getApiKey() });
+    });
+    container.querySelectorAll('#ls-stage-card .read-tok').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const hasFuri = btn.dataset.hasFuri === '1';
+        const wid = btn.dataset.wordId;
+        if (hasFuri && !btn.classList.contains('is-peeked')) {
+          btn.classList.add('is-peeked');
+          audio.chime('tap');
+          return;
+        }
+        if (wid && ctx.openWordInspect) {
+          audio.chime('tap');
+          ctx.openWordInspect(wid);
+          return;
+        }
+        btn.classList.toggle('is-peeked');
+        audio.chime('tap');
+      });
+    });
   }
 
   if (getSubmode() === 'slicer') nextSlicerPuzzle();
   else if (getSubmode() === 'switchyard') nextSwitchyardPuzzle();
+  else if (getSubmode() === 'listen') nextListenClause();
   else pickNextVerb();
 
   return {

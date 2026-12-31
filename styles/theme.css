@@ -3478,3 +3478,98 @@ html, body {
   align-items: center;
   gap: 8px;
 }
+
+/* === v0.5.12: Ear Sound->Script, Audio Kana Spell & Lab Blind Clause Listening === */
+.choice-btn.ear-script-btn {
+  min-height: 62px;
+  justify-content: center;
+  font-size: 1.24rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.choice-btn.ear-script-btn .kbd-hint {
+  position: absolute;
+  left: 10px;
+}
+.choice-btn.ear-script-btn {
+  position: relative;
+}
+.pulse-hit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: rgba(89, 209, 155, 0.14);
+  border: 1px solid rgba(89, 209, 155, 0.45);
+  color: var(--ink);
+  cursor: pointer;
+}
+.pulse-hit-banner .hit-jp {
+  font-size: 1.02rem;
+  font-weight: 760;
+  color: var(--ok);
+}
+.pulse-hit-banner .hit-meaning {
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.audio-spell-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.audio-spell-btn {
+  min-height: 92px;
+}
+.audio-spell-icon {
+  font-size: 2.3rem;
+  color: var(--pri);
+}
+.audio-spell-links {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.lab-tabs-row {
+  justify-content: center;
+}
+.lab-tabs-group {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.lab-tabs-group .pace-btn {
+  text-align: center;
+  padding: 6px 4px;
+}
+.listen-mask-card {
+  width: 100%;
+  border: 1px dashed var(--border);
+  background: var(--surf2);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  padding: 26px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.listen-mask-card:active {
+  transform: scale(0.98);
+  border-color: var(--pri);
+}
+.listen-mask-icon {
+  font-size: 2.7rem;
+  color: var(--pri);
+}
+.listen-mask-title {
+  font-size: 0.94rem;
+  font-weight: 720;
+}

@@ -109,6 +109,7 @@ export function createDefaultState() {
       pulseSeconds: 9,
       introDismissed: false,
       romajiNudgeDismissed: false,
+      romajiDroppedAtGraduated: null,
       politeNudgeDismissed: false,
       activePacks: ['freq-1'],
       activePackScope: 'all'
@@ -144,6 +145,15 @@ function hydrate(raw) {
       register: ['plain', 'mixed', 'polite'].includes(raw.settings?.register)
         ? raw.settings.register
         : 'plain',
+      labSubmode: ['shift', 'slicer', 'switchyard', 'listen'].includes(raw.settings?.labSubmode)
+        ? raw.settings.labSubmode
+        : 'shift',
+      pulseInput: ['quiz', 'recall'].includes(raw.settings?.pulseInput)
+        ? raw.settings.pulseInput
+        : 'quiz',
+      romajiDroppedAtGraduated: typeof raw.settings?.romajiDroppedAtGraduated === 'number' && Number.isFinite(raw.settings.romajiDroppedAtGraduated)
+        ? Math.max(0, Math.floor(raw.settings.romajiDroppedAtGraduated))
+        : null,
       activePacks: Array.isArray(raw.settings?.activePacks) && raw.settings.activePacks.length
         ? [...new Set(raw.settings.activePacks)]
         : ['freq-1']

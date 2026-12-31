@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.5.11` (3-Way Plain / Mixed / Polite Register, Social Context Cues & Local Comparators)
+> **Status:** `v0.5.12` (Zero-English Ear Sound → Script, Blind Clause Listening, Audio Kana Spell & Fair Grammar Attribution)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
@@ -26,7 +26,7 @@ Instead of isolating vocabulary, reading, and grammar into separate flashcard ch
   1. **Snap & Run (3-Beat Circuit):** Charge 3 Active 12 words → immediately couple them into a live clause with a missing logical particle or verb helper brick → read the finished sentence with tap-to-peek furigana, tappable carriage audio, and a 1-tap **"Why?"** schematic.
   2. **Clause Weaver:** A tactile 6-word tile board + particle dock where you actively assemble Japanese clauses from your current Active 12 with a 1-tile hint cap and drag/tap reordering.
   3. **Focus Pulse:** A calm center-locked contracting focus ring with **Bench | Sweep | Rusty** scopes and Text or blind **Ear** mode; misses unfold Kanji component bricks, homophones, and pitch accent in place.
-  4. **Joinery Lab:** Deterministic **Engine Shift** 6-step verb-stem mutation chains, **Unspaced Slicer** (`wakachigaki`) carriage-boundary drills, and **Switchyard** minimal-pair contrast debugging.
+  4. **Joinery Lab:** Deterministic **Engine Shift** 6-step verb-stem mutation chains, **Unspaced Slicer** (`wakachigaki`) carriage-boundary drills, **Switchyard** minimal-pair contrast debugging, and **Blind Clause Listen** audio-first sentence comprehension.
 - **Invisible Memory Math & Cognitive Hygiene:** Tracks 4 independent axes (`Sound`, `Meaning`, `Kanji`, `Grammar`) silently in **IndexedDB** using FSRS-inspired stability math—featuring legacy AFK latency clamping, Slip vs. Gap error tagging, and a gentle 5-rep post-break warm-up buffer.
 - **Zero-Build Native Modules:** Pure browser ES Modules (`<script type="module">`) with no bundlers, build pipelines, or required backend.
 
@@ -63,7 +63,7 @@ tsugi-jp/
 │   ├── grammar.js               # Deterministic clause, Switchyard & verb helper-chain engine
 │   ├── audio.js                 # Web Audio chimes + ja-JP speech (+ optional local TTS key)
 │   ├── store.js                 # IndexedDB persistence, latency sanitization & sync codes
-│   └── app.js                   # Main UI shell, boot probe, library drawer & 75-point self-test runner
+│   └── app.js                   # Main UI shell, boot probe, library drawer & 80-point self-test runner
 └── modes/                       # Interchangeable practice modes
     ├── snap-run.js              # Mode 1: Snap & Run (3-Beat Circuit)
     ├── clause-weaver.js         # Mode 2: Clause Weaver (Board Builder)

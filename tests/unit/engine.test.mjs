@@ -42,6 +42,7 @@ const {
   resolveClauseRegister,
   getRegisterContext,
   recordAttempt,
+  recordEarPractice,
   armWarmupIfNeeded,
   getWarmupRemaining,
   classifyError,
@@ -50,7 +51,7 @@ const {
 } = fsrsMod;
 const { mergeLexiconPacks, getWordsForPackScope, validateLexiconSemantics } = semMod;
 const { buildClauseFromWords, buildWeaverPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } = gramMod;
-const { selectPulseWord } = pulseMod;
+const { selectPulseWord, pickPulseDistractors } = pulseMod;
 
 const packsManifest = readAppJSON('data', 'packs.json');
 const installedPacks = packsManifest.packs
@@ -72,8 +73,8 @@ function loadFreshBackupState() {
   return store.importJSON(fixtureRawText);
 }
 
-test('v0.5.11 version & multi-pack catalog integrity', () => {
-  assert.equal(versionMod.APP_VERSION, '0.5.11');
+test('v0.5.12 version & multi-pack catalog integrity', () => {
+  assert.equal(versionMod.APP_VERSION, '0.5.12');
   assert.ok(installedPacks.length >= 4, 'Expected at least 4 dictionary packs (Freq 1, N5, Freq 2, Glue)');
   assert.ok(allPacksDict.length >= 1100, `Expected >= 1100 unique words, got ${allPacksDict.length}`);
   const val = validateLexiconSemantics(allPacksDict);
@@ -266,28 +267,41 @@ test('v0.5.11 3-way register, milestones on real backup & Switchyard Questions f
   state.settings.romajiNudgeDismissed = true;
   assert.equal(getTrainingWheelsMilestone(state, dict), null);
 
-  // Reaching 110+ mastered words unlocks Register Expansion (Mixed Mode)
-  let added = 0;
-  for (const w of dict) {
-    if (added >= 6) break;
-    if (!state.progress[w.id]?.graduated) {
-      state.progress[w.id] = {
-        id: w.id,
-        graduated: true,
-        firstSeen: Date.now(),
-        axes: {
-          sound: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
-          meaning: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
-          kanji: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
-          grammar: { s: 1.5, d: 4, reps: 1, lapses: 0, last: Date.now(), avgMs: 6000 }
-        }
-      };
-      added += 1;
+  const addGraduated = (n) => {
+    let added = 0;
+    for (const w of dict) {
+      if (added >= n) break;
+      if (!state.progress[w.id]?.graduated) {
+        state.progress[w.id] = {
+          id: w.id,
+          graduated: true,
+          firstSeen: Date.now(),
+          axes: {
+            sound: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
+            meaning: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
+            kanji: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
+            grammar: { s: 1.5, d: 4, reps: 1, lapses: 0, last: Date.now(), avgMs: 6000 }
+          }
+        };
+        added += 1;
+      }
     }
-  }
+  };
+
+  // Reaching 111 mastered words with romajiDroppedAtGraduated=105 still waits (+15 breathing room)
+  state.settings.romajiDroppedAtGraduated = 105;
+  addGraduated(6);
+  assert.equal(getTrainingWheelsMilestone(state, dict), null);
+
+  // Crossing 105 + 15 = 120 mastered words unlocks Register Expansion (Mixed Mode)
+  addGraduated(9);
   const m2 = getTrainingWheelsMilestone(state, dict);
   assert.equal(m2?.id, 'expand_register');
   assert.match(m2.kicker, /Register Expansion/i);
+
+  // Particle & Weaver puzzles carry Everyday politeExplanation bridges
+  const wpSample = buildWeaverPuzzle(dict.slice(0, 12), allPacksDict);
+  assert.ok(wpSample?.politeExplanation, 'Expected politeExplanation on Weaver puzzle');
 
   // Switching to Mixed clears milestones completely & alternates Plain / Polite with context cues
   state.settings.register = 'mixed';
@@ -297,7 +311,9 @@ test('v0.5.11 3-way register, milestones on real backup & Switchyard Questions f
   assert.equal(resolveClauseRegister('mixed', 1), 'polite');
   assert.equal(resolveClauseRegister('polite', 0), 'polite');
   assert.equal(getRegisterContext('plain').isPolite, false);
+  assert.match(getRegisterContext('plain').badge, /タメ口.*Casual/);
   assert.equal(getRegisterContext('polite').isPolite, true);
+  assert.match(getRegisterContext('polite').badge, /丁寧.*Everyday/);
 
   // Sync Code hydration preserves 'mixed' and sanitizes invalid register values to 'plain'
   const rtMixed = store.importSyncCode(store.exportSyncCode(state));
@@ -344,4 +360,64 @@ test('v0.5.10 Joinery Glue pack (60 words): Ko-So-A-Do, 5 W\'s, Connectors & cro
     const sp = buildSwitchyardPuzzle(soloBench, allPacksDict, { polite: i % 2 === 1, family: 'questions' });
     assert.ok(sp && sp.beforeJp !== sp.afterJp);
   }
+});
+
+test('v0.5.12 Ear Sound->Script distractors, FSRS safeguard, standalone Ear stats & Lab Listen hydration', () => {
+  const kaeru = allPacksDict.find(w => w.kanji === '帰る' && w.kana === 'かえる');
+  const hana = allPacksDict.find(w => w.kanji === '花' && w.kana === 'はな');
+  const choco = allPacksDict.find(w => w.kana === 'チョコ');
+  const glueWords = getWordsForPackScope(allPacksDict, ['joinery-glue'], 'joinery-glue');
+  assert.ok(kaeru && hana && choco, 'Expected 帰る, 花, and チョコ in catalog');
+
+  // 1. Homophone-free & uniform-script distractors across 30 draws + solo Glue tiny-pack fallback
+  for (let i = 0; i < 30; i++) {
+    const dKaeru = pickPulseDistractors(kaeru, allPacksDict, 3, { earScriptQuiz: true, useKanji: true, fallbackDictionary: allPacksDict });
+    assert.equal(dKaeru.length, 3);
+    assert.ok(dKaeru.every(d => d.kana !== kaeru.kana && d.id !== kaeru.id), 'Homophone leaked into 帰る Ear distractors');
+
+    const dHana = pickPulseDistractors(hana, allPacksDict, 3, { earScriptQuiz: true, useKanji: true, fallbackDictionary: allPacksDict });
+    assert.equal(dHana.length, 3);
+    assert.ok(dHana.every(d => d.kana !== hana.kana), 'Homophone 鼻 leaked into 花 Ear distractors');
+
+    const dChoco = pickPulseDistractors(choco, allPacksDict, 3, { earScriptQuiz: true, useKanji: false, fallbackDictionary: allPacksDict });
+    assert.equal(dChoco.length, 3);
+    assert.ok(dChoco.every(d => d.script === 'katakana' && d.kana !== choco.kana), 'Non-katakana distractor leaked on チョコ');
+
+    const dTiny = pickPulseDistractors(choco, glueWords, 3, { earScriptQuiz: true, useKanji: false, fallbackDictionary: allPacksDict });
+    assert.equal(dTiny.length, 3, 'Tiny-pack fallback failed to return 3 distractors');
+  }
+
+  // 2. Ear+Quiz FSRS safeguard: Sound->Script skips false meaning credit & cross-credits kanji when kanji shown
+  const state = loadFreshBackupState();
+  const dict = getWordsForPackScope(allPacksDict, state.settings.activePacks, 'all');
+  const freshKatakana = dict.find(w => w.script === 'katakana' && !state.progress[w.id]) || choco;
+  const freshKanji = dict.find(w => w.script === 'kanji' && !state.progress[w.id]) || kaeru;
+
+  recordAttempt(state, dict, freshKatakana.id, 'sound', { correct: true, responseMs: 1700, earMode: true, earScriptQuiz: true, earScriptKanji: false });
+  assert.equal(state.progress[freshKatakana.id].axes.sound.reps, 1);
+  assert.equal(state.progress[freshKatakana.id].axes.meaning.reps, 0, 'Ear+Quiz must not falsely cross-credit meaning');
+
+  recordAttempt(state, dict, freshKanji.id, 'sound', { correct: true, responseMs: 1700, earMode: true, earScriptQuiz: true, earScriptKanji: true });
+  assert.equal(state.progress[freshKanji.id].axes.kanji.reps, 1, 'Ear+Quiz kanji tap should cross-credit kanji');
+  assert.equal(state.progress[freshKanji.id].axes.meaning.reps, 0);
+
+  // Ear+Recall continues to cross-credit meaning
+  recordAttempt(state, dict, freshKatakana.id, 'sound', { correct: true, responseMs: 1700, earMode: true, earScriptQuiz: false });
+  assert.equal(state.progress[freshKatakana.id].axes.meaning.reps, 1);
+
+  // 3. Standalone recordEarPractice() & labSubmode:'listen' hydration
+  const repsBefore = state.earStats?.reps || 0;
+  recordEarPractice(state, { correct: true, responseMs: 5200, isClause: true, consumeWarmup: true });
+  assert.equal(state.earStats.reps, repsBefore + 1);
+
+  const rtListen = store.importSyncCode(store.exportSyncCode({
+    ...state,
+    settings: { ...state.settings, labSubmode: 'listen' }
+  }));
+  assert.equal(rtListen.settings.labSubmode, 'listen');
+  const rtBad = store.importSyncCode(store.exportSyncCode({
+    ...state,
+    settings: { ...state.settings, labSubmode: 'invalid_lab' }
+  }));
+  assert.equal(rtBad.settings.labSubmode, 'shift');
 });
