@@ -110,10 +110,15 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   await page.locator('[data-sw-bolt]').first().click();
   await page.click('[data-lab="listen"]');
   await expect(page.locator('#ls-stage-card')).toBeVisible();
-  if (await page.locator('#ls-reveal').isVisible()) {
-    await page.click('#ls-reveal');
+  const lsRead = page.locator('#ls-read-tokens');
+  const lsReveal = page.locator('#ls-reveal');
+  await expect(lsRead.or(lsReveal)).toBeVisible();
+  if (!(await lsRead.isVisible())) {
+    // Headless Chromium has no ja-JP TTS voice, so fireListenAudio() may auto-reveal
+    // and detach #ls-reveal right as we attempt to click it.
+    await lsReveal.click({ timeout: 2500 }).catch(() => {});
   }
-  await expect(page.locator('#ls-read-tokens')).toBeVisible();
+  await expect(lsRead).toBeVisible();
   await page.click('#ls-grade-good');
   await expect(page.locator('#ls-next')).toBeVisible();
 
