@@ -1,5 +1,5 @@
 import { parseMorae, buildSoundTiles, matchesMoraTile, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
-import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
+import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext } from '../engine/fsrs.js';
 import { buildClauseFromWords } from '../engine/grammar.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -26,6 +26,8 @@ export function mountSnapRun(container, ctx) {
   let chargeIdx = 0;
   let currentCard = null;
   let currentClause = null;
+  let cardRegister = 'plain';
+  let cardRegisterOverridden = false;
 
   function pickChargeQueue() {
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
@@ -192,8 +194,10 @@ export function mountSnapRun(container, ctx) {
       recordLessonSolved(ctx.state, currentClause.lesson, currentClause.mistakes === 0, currentClause.mistakes === 0);
       ctx.saveState();
       beat = 3;
+      cardRegister = resolveClauseRegister(ctx.state.settings.register, circuitNum - 1);
+      cardRegisterOverridden = false;
       render();
-      const isPolite = ctx.state.settings.register === 'polite';
+      const isPolite = cardRegister === 'polite';
       const spoken = isPolite ? (currentClause.politeKana || currentClause.fullKana) : currentClause.fullKana;
       audio.speak(spoken, { apiKey: ctx.getApiKey() });
     } else {
@@ -523,7 +527,8 @@ export function mountSnapRun(container, ctx) {
 
     if (beat === 3 && currentClause) {
       const cl = currentClause;
-      const isPolite = ctx.state.settings.register === 'polite';
+      const isPolite = cardRegister === 'polite';
+      const regCtx = getRegisterContext(cardRegister);
       const isUnspaced = !!ctx.state.settings.unspacedReading;
       const activeTokens = isPolite ? (cl.politeTokens || cl.tokens) : cl.tokens;
       const activeCars = isPolite ? (cl.politeCars || cl.cars) : cl.cars;
@@ -536,9 +541,9 @@ export function mountSnapRun(container, ctx) {
         <div class="stage-card stage-read fade-in">
           <div class="stage-meta">
             <div class="row-gap">
-              <div class="pace-group" role="group" aria-label="Speech register">
-                <button class="pace-btn ${!isPolite ? 'is-active' : ''}" data-reg="plain">Plain</button>
-                <button class="pace-btn ${isPolite ? 'is-active' : ''}" data-reg="polite">Polite</button>
+              <div class="pace-group" role="group" aria-label="Compare Plain vs Polite on this card">
+                <button class="pace-btn ${!isPolite ? 'is-active' : ''}" data-reg="plain" title="Compare Plain (this card only)">Plain</button>
+                <button class="pace-btn ${isPolite ? 'is-active' : ''}" data-reg="polite" title="Compare Polite (this card only)">Polite</button>
               </div>
               <button class="chip-toggle ${isUnspaced ? 'is-active' : ''}" id="sr-toggle-spacing" title="Toggle natural unspaced Japanese">
                 ${isUnspaced ? 'Natural' : 'Spaced'}
@@ -548,6 +553,11 @@ export function mountSnapRun(container, ctx) {
               <span class="material-symbols-rounded">schema</span>
               <span>Why?</span>
             </button>
+          </div>
+
+          <div class="register-context-bar ${isPolite ? 'is-polite' : 'is-plain'}" id="sr-reg-context">
+            <span class="reg-ctx-badge">${escapeHtml(regCtx.badge)}</span>
+            <span class="reg-ctx-hint">${escapeHtml(cardRegisterOverridden ? 'Comparing on this card only (global default unchanged)' : regCtx.hint)}</span>
           </div>
 
           <div class="read-sentence jp-font ${isUnspaced ? 'is-unspaced' : ''}" id="sr-read-tokens">
@@ -582,7 +592,7 @@ export function mountSnapRun(container, ctx) {
           ${ex ? `
             <div class="exchange-card">
               <div class="exchange-head">
-                <span class="exchange-label">In Real Conversation (${isPolite ? 'Polite です/ます' : 'Casual'})</span>
+                <span class="exchange-label">${escapeHtml(regCtx.exchangeLabel)}</span>
                 <button class="chip-toggle" id="sr-hear-exchange">
                   <span class="material-symbols-rounded">forum</span>
                   <span>Hear A+B</span>
@@ -638,10 +648,10 @@ export function mountSnapRun(container, ctx) {
 
       container.querySelectorAll('[data-reg]').forEach(btn => {
         btn.addEventListener('click', () => {
-          ctx.state.settings.register = btn.dataset.reg;
-          ctx.saveState();
+          cardRegister = btn.dataset.reg === 'polite' ? 'polite' : 'plain';
+          cardRegisterOverridden = true;
           render();
-          const spoken = btn.dataset.reg === 'polite' ? (cl.politeKana || cl.fullKana) : cl.fullKana;
+          const spoken = cardRegister === 'polite' ? (cl.politeKana || cl.fullKana) : cl.fullKana;
           audio.speak(spoken, { apiKey: ctx.getApiKey() });
         });
       });

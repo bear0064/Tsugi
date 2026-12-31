@@ -2,6 +2,21 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.11] - 2026-12-30
+
+### Added
+- **3-Way Clause Register (`Plain` | `Mixed` | `Polite`) (`engine/fsrs.js`, `engine/store.js`, `engine/app.js`, `modes/joinery-lab.js`):** Replaced the binary global register flip with a 3-way setting validated in `hydrate()`. **Plain** stays anchored to dictionary-root mechanics and casual speech, **Mixed** alternates Casual & Everyday (`です/ます`) deterministically across Read, Weaver, and Lab, and **Polite** sets Everyday `です/ます` as the default.
+- **Social-Distance Context Cues (`modes/snap-run.js`, `modes/clause-weaver.js`, `modes/joinery-lab.js`, `styles/theme.css`):** Added a compact `.register-context-bar` labeling each clause as **Casual · Friends & Thought** vs. **Everyday · です/ます** so learners map register to social distance rather than arbitrary mode switches.
+- **Local Per-Card Comparators (`modes/snap-run.js`, `modes/clause-weaver.js`, `engine/app.js`):** Demoted the `Plain | Polite` pills on Snap Beat 3 and Clause Weaver solved banners to card-local comparators (speaking the flipped form without mutating your global setting) and added an in-place `Plain | Polite` comparator directly inside the Word Inspector's **Verb Engine X-Ray**.
+
+### Changed
+- **Reframed Milestone 2 — `Register Expansion` at `110+` Words (`engine/fsrs.js`, `engine/app.js`):** Removed `"Training Wheels Off"` from Polite (Plain is the morphological root, not training wheels), raised the gate from `60+` to `110+` mastered words for breathing room after dropping Romaji, and updated the CTA to **Enable Mixed Register**.
+- **75-Point In-App Self-Test & CI Coverage (`engine/app.js`, `tests/unit/engine.test.mjs`, `tests/e2e/app.spec.mjs`):** Added check `#75` covering 3-way register resolution, social context cues, and Sync Code hydration; updated Node unit and Playwright E2E suites and synced SemVer/Service Worker cache to `v0.5.11`.
+
+### Fixed
+- **Engine Shift `Hide Romaji` Leak (`modes/joinery-lab.js`):** Suppressed the parenthetical romaji reading on resolved Engine Shift cards when **Hide Romaji** is enabled.
+- **Clause Weaver Polite Explanation Fallback (`modes/clause-weaver.js`):** Solved Weaver cards now prefer `puzzle.politeExplanation` when viewing the Polite form.
+
 ## [0.5.10] - 2026-12-30
 
 ### Added

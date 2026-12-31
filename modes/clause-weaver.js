@@ -1,4 +1,4 @@
-import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
+import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext } from '../engine/fsrs.js';
 import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
 import { escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -200,6 +200,8 @@ export function mountClauseWeaver(container, ctx) {
   let startTs = 0;
   let solvedCount = 0;
   let showGlosses = false;
+  let cardRegister = 'plain';
+  let cardRegisterOverridden = false;
   let recentClauses = [];
   let lastEngine = '';
 
@@ -234,13 +236,15 @@ export function mountClauseWeaver(container, ctx) {
     selectedIdx = -1;
     dragIdx = -1;
     dragOverIdx = -1;
+    cardRegister = resolveClauseRegister(ctx.state.settings.register, solvedCount);
+    cardRegisterOverridden = false;
     startTs = performance.now();
     render();
   }
 
   function speakCurrentClause() {
     if (!puzzle) return;
-    const isPolite = ctx.state.settings.register === 'polite';
+    const isPolite = cardRegister === 'polite';
     const text = (isPolite && puzzle.politeKana) ? puzzle.politeKana : (puzzle.fullKana || puzzle.fullJp);
     audio.speak(text.replace(/\s+/g, ''), { apiKey: ctx.getApiKey() });
   }
@@ -405,13 +409,15 @@ export function mountClauseWeaver(container, ctx) {
   function render() {
     if (destroyed || !puzzle) return;
     const finished = solved || revealed;
-    const isPolite = ctx.state.settings.register === 'polite';
+    const isPolite = cardRegister === 'polite';
+    const regCtx = getRegisterContext(cardRegister);
     const isUnspaced = !!ctx.state.settings.unspacedReading;
     const isKanaOnly = ctx.state.settings.scriptMode === 'kana';
     const usedWordIds = new Set(placed.filter(p => p.wordId).map(p => p.wordId));
     const activeCars = (isPolite && puzzle.politeCars) ? puzzle.politeCars : (puzzle.cars || []);
     const activeTokens = isPolite ? (puzzle.politeTokens || puzzle.tokens) : puzzle.tokens;
     const activeSentence = (isPolite && puzzle.politeJp) ? puzzle.politeJp : puzzle.fullJp;
+    const activeExplanation = isPolite ? (puzzle.politeExplanation || puzzle.explanation) : puzzle.explanation;
     const displaySentence = isUnspaced ? activeSentence.replace(/\s+/g, '') : activeSentence;
 
     const hintBtnLabel = hintsUsed >= 1
@@ -429,9 +435,9 @@ export function mountClauseWeaver(container, ctx) {
         </div>
         <div class="row-wrap" style="gap:6px;">
           ${finished ? `
-            <div class="pace-group" role="group" aria-label="Politeness register">
-              <button type="button" class="pace-btn ${!isPolite ? 'is-active' : ''}" data-cw-reg="plain">Plain</button>
-              <button type="button" class="pace-btn ${isPolite ? 'is-active' : ''}" data-cw-reg="polite">Polite</button>
+            <div class="pace-group" role="group" aria-label="Compare Plain vs Polite on this clause">
+              <button type="button" class="pace-btn ${!isPolite ? 'is-active' : ''}" data-cw-reg="plain" title="Compare Plain (this card only)">Plain</button>
+              <button type="button" class="pace-btn ${isPolite ? 'is-active' : ''}" data-cw-reg="polite" title="Compare Polite (this card only)">Polite</button>
             </div>
           ` : `
             <button type="button" class="chip-toggle ${showGlosses ? 'is-active' : ''}" id="cw-glosses">${showGlosses ? 'Meanings' : 'Kana'}</button>
@@ -453,6 +459,10 @@ export function mountClauseWeaver(container, ctx) {
         <div class="weaver-track ${revealed ? 'is-revealed' : (solved ? 'is-solved' : '')}">
           ${finished ? `
             <div class="cw-solved-wrap">
+              <div class="register-context-bar ${isPolite ? 'is-polite' : 'is-plain'}" id="cw-reg-context">
+                <span class="reg-ctx-badge">${escapeHtml(regCtx.badge)}</span>
+                <span class="reg-ctx-hint">${escapeHtml(cardRegisterOverridden ? 'Comparing on this card only' : regCtx.hint)}</span>
+              </div>
               <div class="read-sentence ${isUnspaced ? 'is-unspaced' : ''}" style="background:transparent;padding:4px 0;gap:${isUnspaced ? '0px' : '6px'};">
                 ${activeTokens.map(t => {
                   const text = isKanaOnly ? (t.kana || t.surface) : t.surface;
@@ -514,7 +524,7 @@ export function mountClauseWeaver(container, ctx) {
               `;
             }).join('')}
           </div>
-          <div class="read-note">${linkifyJapaneseWordsHTML(puzzle.explanation, getGlueDict())}</div>
+          <div class="read-note">${linkifyJapaneseWordsHTML(activeExplanation, getGlueDict())}</div>
           <div class="read-actions">
             <button type="button" class="btn-tonal" id="cw-hear">
               <span class="material-symbols-rounded">volume_up</span>
@@ -563,9 +573,10 @@ export function mountClauseWeaver(container, ctx) {
     });
     container.querySelectorAll('[data-cw-reg]').forEach(btn => {
       btn.addEventListener('click', () => {
-        ctx.state.settings.register = btn.dataset.cwReg;
-        ctx.saveState();
+        cardRegister = btn.dataset.cwReg === 'polite' ? 'polite' : 'plain';
+        cardRegisterOverridden = true;
         render();
+        speakCurrentClause();
       });
     });
 

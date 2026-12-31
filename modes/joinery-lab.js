@@ -1,4 +1,4 @@
-import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern } from '../engine/fsrs.js';
+import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext } from '../engine/fsrs.js';
 import { conjugateVerb, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES } from '../engine/grammar.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { escapeHtml, linkifyJapaneseWordsHTML } from '../engine/bricks.js';
@@ -22,12 +22,13 @@ export function mountJoineryLab(container, ctx) {
   const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
   const fmtBadge = (w) => (ctx.formatWordBadge ? ctx.formatWordBadge(w) : (w ? `#${w.rank}` : ''));
 
-  // Shared Lab submode persisted in settings: 'shift' | 'slicer'
+  // Shared Lab submode persisted in settings: 'shift' | 'slicer' | 'switchyard'
   const getSubmode = () => (['shift', 'slicer', 'switchyard'].includes(ctx.state.settings.labSubmode) ? ctx.state.settings.labSubmode : 'shift');
-  const isPolite = () => ctx.state.settings.register === 'polite';
+  const getRegSetting = () => (['plain', 'mixed', 'polite'].includes(ctx.state.settings.register) ? ctx.state.settings.register : 'plain');
 
   // --- Engine Shift state ---
   let shiftVerb = null;
+  let shiftVerbCount = 0;
   let shiftStepIdx = 0;
   let shiftChoices = [];
   let shiftCorrect = null;
@@ -60,12 +61,22 @@ export function mountJoineryLab(container, ctx) {
   let swCompleted = 0;
   let swLastFamily = null;
 
+  const getEffectiveRegister = (submode = getSubmode()) => {
+    const seq = submode === 'shift'
+      ? Math.max(0, shiftVerbCount - 1)
+      : submode === 'slicer'
+        ? slicerCompleted
+        : swCompleted;
+    return resolveClauseRegister(getRegSetting(), seq);
+  };
+  const isPolite = (submode = getSubmode()) => getEffectiveRegister(submode) === 'polite';
+
   function nextSwitchyardPuzzle() {
     audio.stop();
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
     const fam = ctx.state.settings.labSwitchFamily || 'all';
     swPuzzle = buildSwitchyardPuzzle(pool, getGlueDict(), {
-      polite: isPolite(),
+      polite: isPolite('switchyard'),
       kanaOnly: ctx.state.settings.scriptMode === 'kana',
       family: fam,
       lastFamily: swLastFamily
@@ -169,6 +180,7 @@ export function mountJoineryLab(container, ctx) {
     const chosen = shuffle(candidates)[0] || verbs[0];
     lastVerbId = chosen?.id || null;
     shiftVerb = chosen;
+    shiftVerbCount += 1;
     shiftStepIdx = 0;
     loadShiftStep();
   }
@@ -176,8 +188,8 @@ export function mountJoineryLab(container, ctx) {
   function loadShiftStep() {
     if (!shiftVerb) return;
     const step = SHIFT_CHAIN[shiftStepIdx];
-    const pack = buildVerbShiftChoices(shiftVerb, step.form, isPolite());
-    shiftCorrect = pack ? pack.correct : conjugateVerb(shiftVerb, step.form, isPolite());
+    const pack = buildVerbShiftChoices(shiftVerb, step.form, isPolite('shift'));
+    shiftCorrect = pack ? pack.correct : conjugateVerb(shiftVerb, step.form, isPolite('shift'));
     shiftChoices = pack ? pack.choices : [];
     shiftResolved = false;
     shiftOutcome = null;
@@ -237,7 +249,7 @@ export function mountJoineryLab(container, ctx) {
     audio.stop();
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
     slicerPuzzle = buildSlicerPuzzle(pool, getGlueDict(), {
-      polite: isPolite(),
+      polite: isPolite('slicer'),
       kanaOnly: ctx.state.settings.scriptMode === 'kana'
     });
     selectedCuts = new Set();
@@ -395,7 +407,7 @@ export function mountJoineryLab(container, ctx) {
   window.addEventListener('keydown', onKeyDown);
 
   function renderHeader(submode) {
-    const polite = isPolite();
+    const regSetting = getRegSetting();
     const curFam = ctx.state.settings.labSwitchFamily || 'all';
     return `
       <div class="pulse-controls">
@@ -406,8 +418,9 @@ export function mountJoineryLab(container, ctx) {
             <button class="pace-btn ${submode === 'switchyard' ? 'is-active' : ''}" data-lab="switchyard">Switchyard</button>
           </div>
           <div class="pace-group" role="group" aria-label="Register">
-            <button class="pace-btn ${!polite ? 'is-active' : ''}" data-reg="plain">Plain</button>
-            <button class="pace-btn ${polite ? 'is-active' : ''}" data-reg="polite">Polite</button>
+            <button class="pace-btn ${regSetting === 'plain' ? 'is-active' : ''}" data-reg="plain">Plain</button>
+            <button class="pace-btn ${regSetting === 'mixed' ? 'is-active' : ''}" data-reg="mixed">Mix</button>
+            <button class="pace-btn ${regSetting === 'polite' ? 'is-active' : ''}" data-reg="polite">Polite</button>
           </div>
         </div>
         ${submode === 'shift' ? `
@@ -456,7 +469,7 @@ export function mountJoineryLab(container, ctx) {
             <div>
               <div class="repair-label">${shiftOutcome === 'good' ? 'Engine Locked' : 'Check Shift'} · ${step.label}</div>
               <div class="shift-answer-jp jp-font">${shiftCorrect.jp}</div>
-              <div class="muted small-copy">${shiftCorrect.kana} (${wordToRomaji(shiftCorrect.kana)})</div>
+              <div class="muted small-copy">${shiftCorrect.kana}${ctx.state.settings.hideRomaji ? '' : ` (${wordToRomaji(shiftCorrect.kana)})`}</div>
             </div>
             <button class="icon-pill" id="lb-hear-shift">
               <span class="material-symbols-rounded">volume_up</span>
@@ -476,7 +489,7 @@ export function mountJoineryLab(container, ctx) {
     } else if (isRecall) {
       actionHtml = !shiftRevealed ? `
         <div class="recall-prompt-box">
-          <div class="muted small-copy">Say or think the <strong>${step.label}</strong> (${isPolite() ? 'Polite' : 'Plain'}) form aloud, then reveal.</div>
+          <div class="muted small-copy">Say or think the <strong>${step.label}</strong> (${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · Plain'}) form aloud, then reveal.</div>
           <button class="btn-primary full-width" id="lb-reveal-shift">
             <span class="material-symbols-rounded">visibility</span>
             <span>Reveal Form</span>
@@ -486,7 +499,7 @@ export function mountJoineryLab(container, ctx) {
         <div class="repair-card fade-in">
           <div class="repair-top">
             <div>
-              <div class="repair-label">${step.label} (${isPolite() ? 'Polite' : 'Plain'})</div>
+              <div class="repair-label">${step.label} (${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · Plain'})</div>
               <div class="shift-answer-jp jp-font">${shiftCorrect.jp}</div>
               <div class="muted small-copy">${shiftCorrect.kana}</div>
             </div>
@@ -544,7 +557,7 @@ export function mountJoineryLab(container, ctx) {
           </button>
           <div class="shift-meaning">${shiftVerb.emoji} <strong>${escapeHtml(shiftVerb.meaning)}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(shiftVerb.id)}" title="Open word card &amp; Verb X-Ray">Inspect</button></div>
           <div class="shift-target-pill">
-            Mutate → <strong>${step.label}</strong> <span class="muted">(${step.cue} · ${isPolite() ? 'Polite' : 'Plain'})</span>
+            Mutate → <strong>${step.label}</strong> <span class="muted">(${step.cue} · ${isPolite('shift') ? 'Everyday · です/ます' : 'Casual · Plain'})</span>
           </div>
         </div>
       </div>
@@ -567,6 +580,10 @@ export function mountJoineryLab(container, ctx) {
           </button>
         </div>
 
+        ${getRegSetting() === 'mixed' ? (() => {
+          const rc = getRegisterContext(getEffectiveRegister('slicer'));
+          return `<div class="register-context-bar ${rc.isPolite ? 'is-polite' : 'is-plain'}"><span class="reg-ctx-badge">${escapeHtml(rc.badge)}</span><span class="reg-ctx-hint">${escapeHtml(rc.hint)}</span></div>`;
+        })() : ''}
         <div class="slicer-strip jp-font ${slicerSolved ? 'is-solved' : ''}" id="sl-strip" aria-label="Unspaced Japanese clause">
           ${slicerPuzzle.chars.map((ch, idx) => {
             const cutPos = idx + 1;
@@ -719,6 +736,10 @@ export function mountJoineryLab(container, ctx) {
           </button>
         </div>
 
+        ${getRegSetting() === 'mixed' ? (() => {
+          const rc = getRegisterContext(getEffectiveRegister('switchyard'));
+          return `<div class="register-context-bar ${rc.isPolite ? 'is-polite' : 'is-plain'}"><span class="reg-ctx-badge">${escapeHtml(rc.badge)}</span><span class="reg-ctx-hint">${escapeHtml(rc.hint)}</span></div>`;
+        })() : ''}
         ${swPuzzle.contextCue ? `<div class="spotlight-tag">${escapeHtml(swPuzzle.contextCue)}</div>` : ''}
 
         ${swPuzzle.beforeEnglish ? `

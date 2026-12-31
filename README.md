@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.5.10` (Training Wheels Milestones, Hide Romaji, Switchyard Questions & Helper Polish)
+> **Status:** `v0.5.11` (3-Way Plain / Mixed / Polite Register, Social Context Cues & Local Comparators)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 
@@ -63,7 +63,7 @@ tsugi-jp/
 │   ├── grammar.js               # Deterministic clause, Switchyard & verb helper-chain engine
 │   ├── audio.js                 # Web Audio chimes + ja-JP speech (+ optional local TTS key)
 │   ├── store.js                 # IndexedDB persistence, latency sanitization & sync codes
-│   └── app.js                   # Main UI shell, boot probe, library drawer & 74-point self-test runner
+│   └── app.js                   # Main UI shell, boot probe, library drawer & 75-point self-test runner
 └── modes/                       # Interchangeable practice modes
     ├── snap-run.js              # Mode 1: Snap & Run (3-Beat Circuit)
     ├── clause-weaver.js         # Mode 2: Clause Weaver (Board Builder)

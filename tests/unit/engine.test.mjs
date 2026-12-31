@@ -39,6 +39,8 @@ const {
   getProgressDiagnostics,
   getSmartModeRoute,
   getTrainingWheelsMilestone,
+  resolveClauseRegister,
+  getRegisterContext,
   recordAttempt,
   armWarmupIfNeeded,
   getWarmupRemaining,
@@ -70,8 +72,8 @@ function loadFreshBackupState() {
   return store.importJSON(fixtureRawText);
 }
 
-test('v0.5.10 version & multi-pack catalog integrity', () => {
-  assert.equal(versionMod.APP_VERSION, '0.5.10');
+test('v0.5.11 version & multi-pack catalog integrity', () => {
+  assert.equal(versionMod.APP_VERSION, '0.5.11');
   assert.ok(installedPacks.length >= 4, 'Expected at least 4 dictionary packs (Freq 1, N5, Freq 2, Glue)');
   assert.ok(allPacksDict.length >= 1100, `Expected >= 1100 unique words, got ${allPacksDict.length}`);
   const val = validateLexiconSemantics(allPacksDict);
@@ -250,7 +252,7 @@ test('v0.5.10 Helper Chain English inflection & conversation coherence across 60
   }
 });
 
-test('v0.5.10 Training Wheels milestones on real backup & Switchyard Questions family', () => {
+test('v0.5.11 3-way register, milestones on real backup & Switchyard Questions family', () => {
   const state = loadFreshBackupState();
   const dict = getWordsForPackScope(allPacksDict, state.settings.activePacks, 'all');
 
@@ -258,16 +260,53 @@ test('v0.5.10 Training Wheels milestones on real backup & Switchyard Questions f
   const m1 = getTrainingWheelsMilestone(state, dict);
   assert.equal(m1?.id, 'drop_romaji');
 
-  // Dropping Romaji unlocks the Polite register milestone next
+  // Dropping Romaji at 105 words leaves breathing room (no back-to-back Polite nag before 110)
   state.settings.hideRomaji = true;
   state.settings.inputMode = 'kana';
   state.settings.romajiNudgeDismissed = true;
-  const m2 = getTrainingWheelsMilestone(state, dict);
-  assert.equal(m2?.id, 'unlock_polite');
-
-  // Switching to Polite clears milestones completely
-  state.settings.register = 'polite';
   assert.equal(getTrainingWheelsMilestone(state, dict), null);
+
+  // Reaching 110+ mastered words unlocks Register Expansion (Mixed Mode)
+  let added = 0;
+  for (const w of dict) {
+    if (added >= 6) break;
+    if (!state.progress[w.id]?.graduated) {
+      state.progress[w.id] = {
+        id: w.id,
+        graduated: true,
+        firstSeen: Date.now(),
+        axes: {
+          sound: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
+          meaning: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
+          kanji: { s: 2.5, d: 4, reps: 3, lapses: 0, last: Date.now(), avgMs: 2000 },
+          grammar: { s: 1.5, d: 4, reps: 1, lapses: 0, last: Date.now(), avgMs: 6000 }
+        }
+      };
+      added += 1;
+    }
+  }
+  const m2 = getTrainingWheelsMilestone(state, dict);
+  assert.equal(m2?.id, 'expand_register');
+  assert.match(m2.kicker, /Register Expansion/i);
+
+  // Switching to Mixed clears milestones completely & alternates Plain / Polite with context cues
+  state.settings.register = 'mixed';
+  assert.equal(getTrainingWheelsMilestone(state, dict), null);
+  assert.equal(resolveClauseRegister('plain', 1), 'plain');
+  assert.equal(resolveClauseRegister('mixed', 0), 'plain');
+  assert.equal(resolveClauseRegister('mixed', 1), 'polite');
+  assert.equal(resolveClauseRegister('polite', 0), 'polite');
+  assert.equal(getRegisterContext('plain').isPolite, false);
+  assert.equal(getRegisterContext('polite').isPolite, true);
+
+  // Sync Code hydration preserves 'mixed' and sanitizes invalid register values to 'plain'
+  const rtMixed = store.importSyncCode(store.exportSyncCode(state));
+  assert.equal(rtMixed.settings.register, 'mixed');
+  const rtInvalid = store.importSyncCode(store.exportSyncCode({
+    ...state,
+    settings: { ...state.settings, register: 'bogus' }
+  }));
+  assert.equal(rtInvalid.settings.register, 'plain');
 
   // Switchyard 7th family `questions` across Plain & Polite
   assert.ok(SWITCHYARD_FAMILIES.some(f => f.id === 'questions'));

@@ -9,6 +9,7 @@ import {
   computeSessionReceipt, updateAxis, sanitizeStateLatencies, getRustyWords,
   armWarmupIfNeeded, getWarmupRemaining, classifyError,
   getGrammarPatternHealth, getBenchGraduationBlocker, getTrainingWheelsMilestone,
+  resolveClauseRegister, getRegisterContext,
   MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS, WARMUP_GAP_MS
 } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
@@ -1012,7 +1013,7 @@ class TsugiApp {
     const dismissMilestone = () => {
       if (!milestone) return;
       if (milestone.id === 'drop_romaji') this.state.settings.romajiNudgeDismissed = true;
-      if (milestone.id === 'unlock_polite') this.state.settings.politeNudgeDismissed = true;
+      if (milestone.id === 'expand_register' || milestone.id === 'unlock_polite') this.state.settings.politeNudgeDismissed = true;
       this.saveState();
       this.renderHome(stage);
     };
@@ -1027,11 +1028,11 @@ class TsugiApp {
         this.state.settings.romajiNudgeDismissed = true;
         this.saveState();
         this.toast('Romaji hidden — Sound Decode & Repair are now pure Kana!');
-      } else if (milestone.id === 'unlock_polite') {
-        this.state.settings.register = 'polite';
+      } else if (milestone.id === 'expand_register' || milestone.id === 'unlock_polite') {
+        this.state.settings.register = 'mixed';
         this.state.settings.politeNudgeDismissed = true;
         this.saveState();
-        this.toast('Default register switched to Polite (です / ます)!');
+        this.toast('Mixed Register ON — Read & Weaver alternate Casual & Everyday (です / ます)!');
       }
       this.renderHome(stage);
     });
@@ -1184,7 +1185,7 @@ class TsugiApp {
     sheet.classList.add('is-open');
   }
 
-  openWordInspectSheet(word) {
+  openWordInspectSheet(word, inspectRegOverride = null) {
     const sheet = document.getElementById('brick-sheet');
     const titleEl = document.getElementById('brick-sheet-title');
     const body = document.getElementById('brick-body');
@@ -1228,7 +1229,8 @@ class TsugiApp {
       ` : ''}
 
       ${['ichidan', 'godan', 'irregular'].includes(word.pos) ? (() => {
-        const polite = this.state.settings.register === 'polite';
+        const xrayReg = inspectRegOverride || (this.state.settings.register === 'polite' ? 'polite' : 'plain');
+        const polite = xrayReg === 'polite';
         const rows = [
           ['Neg', conjugateVerb(word, 'negative', polite)],
           ['Past', conjugateVerb(word, 'past', polite)],
@@ -1240,7 +1242,10 @@ class TsugiApp {
           <div class="verb-xray-card">
             <div class="diag-head">
               <span class="setting-title">Verb Engine X-Ray (${word.pos})</span>
-              <span class="muted small-copy">${polite ? 'Polite' : 'Plain'} · tap to hear</span>
+              <div class="pace-group" role="group" aria-label="Compare verb register">
+                <button type="button" class="pace-btn ${!polite ? 'is-active' : ''}" data-wi-reg="plain">Plain</button>
+                <button type="button" class="pace-btn ${polite ? 'is-active' : ''}" data-wi-reg="polite">Polite</button>
+              </div>
             </div>
             <div class="verb-xray-list">
               ${rows.map(([lbl, r]) => `
@@ -1280,6 +1285,12 @@ class TsugiApp {
     body.querySelectorAll('[data-hear-form]').forEach(btn => {
       btn.addEventListener('click', () => {
         audio.speak(btn.dataset.hearForm, { apiKey: this.getApiKey() });
+      });
+    });
+    body.querySelectorAll('[data-wi-reg]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        audio.chime('tap');
+        this.openWordInspectSheet(word, btn.dataset.wiReg === 'polite' ? 'polite' : 'plain');
       });
     });
 
@@ -1957,10 +1968,18 @@ class TsugiApp {
             </div>
             <div class="row-between">
               <span>Default Clause Register</span>
-              <div class="pace-group">
-                <button class="pace-btn ${s.register !== 'polite' ? 'is-active' : ''}" data-reg="plain">Plain</button>
+              <div class="pace-group" role="group" aria-label="Default Clause Register">
+                <button class="pace-btn ${(s.register || 'plain') === 'plain' ? 'is-active' : ''}" data-reg="plain">Plain</button>
+                <button class="pace-btn ${s.register === 'mixed' ? 'is-active' : ''}" data-reg="mixed">Mixed</button>
                 <button class="pace-btn ${s.register === 'polite' ? 'is-active' : ''}" data-reg="polite">Polite</button>
               </div>
+            </div>
+            <div class="muted small-copy setting-subnote">
+              ${s.register === 'mixed'
+                ? 'Mixed: core mechanics stay Plain while Read, Weaver &amp; Lab alternate Casual (friends) &amp; Everyday (です/ます) with social cues.'
+                : s.register === 'polite'
+                  ? 'Polite: Everyday です/ます default for Read, Weaver &amp; Lab (flip any card locally to compare Plain).'
+                  : 'Plain: dictionary-root mechanics &amp; casual speech (flip any Read/Weaver card locally to compare です/ます).'}
             </div>
             <div class="row-between">
               <span>Default Speech Speed</span>
@@ -2032,9 +2051,9 @@ class TsugiApp {
               ${bootBadge}
             </summary>
             <div class="diag-disclosure-body">
-              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 74-point suite here after updates.</div>
+              <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 75-point suite here after updates.</div>
               <div class="row-wrap">
-                <button class="btn-tonal" id="btn-self-test">Run Self-Test (74)</button>
+                <button class="btn-tonal" id="btn-self-test">Run Self-Test (75)</button>
                 <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
                 <button class="btn-tonal" id="btn-force-update">Force Update App</button>
                 <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
@@ -2097,7 +2116,11 @@ class TsugiApp {
         s.scriptMode = b.dataset.script; this.saveState(); this.renderDrawer();
       }));
       body.querySelectorAll('[data-reg]').forEach(b => b.addEventListener('click', () => {
-        s.register = b.dataset.reg; this.saveState(); this.renderDrawer();
+        const nextReg = ['plain', 'mixed', 'polite'].includes(b.dataset.reg) ? b.dataset.reg : 'plain';
+        s.register = nextReg;
+        if (nextReg !== 'plain') s.politeNudgeDismissed = true;
+        this.saveState();
+        this.renderDrawer();
       }));
       body.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
         s.speechRate = Number(b.dataset.rate); audio.rate = s.speechRate; this.saveState(); this.renderDrawer();
@@ -2965,9 +2988,9 @@ class TsugiApp {
     }
     assert('Helper Chain conversation & conditional guard', helperConvOk, 'Zero "I if I" · zero "takeing" · zero "たら よ"');
 
-    // Check #71: v0.5.10 Training Wheels milestones (Drop Romaji at 30+ -> Unlock Polite at 60+)
+    // Check #71: v0.5.11 Progression milestones (Drop Romaji at 30+ -> breathing room at 105 -> Register Expansion Mixed at 110+)
     const twState = createDefaultState();
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 105; i++) {
       const w = testDict[i];
       const rec = createWordRecord(w.id);
       rec.graduated = true;
@@ -2978,10 +3001,18 @@ class TsugiApp {
     twState.settings.hideRomaji = true;
     twState.settings.inputMode = 'kana';
     twState.settings.romajiNudgeDismissed = true;
+    const mGap = getTrainingWheelsMilestone(twState, testDict);
+    for (let i = 105; i < 112; i++) {
+      const w = testDict[i];
+      const rec = createWordRecord(w.id);
+      rec.graduated = true;
+      rec.axes.meaning.reps = 3;
+      twState.progress[w.id] = rec;
+    }
     const m2 = getTrainingWheelsMilestone(twState, testDict);
-    twState.settings.register = 'polite';
+    twState.settings.register = 'mixed';
     const m3 = getTrainingWheelsMilestone(twState, testDict);
-    assert('Training Wheels milestones (Romaji → Polite)', m1?.id === 'drop_romaji' && m2?.id === 'unlock_polite' && m3 === null, '30+→Romaji · 60+→Polite · done→null');
+    assert('Progression milestones (30+ Romaji · 110+ Mixed Register)', m1?.id === 'drop_romaji' && mGap === null && m2?.id === 'expand_register' && m3 === null, '30+→Romaji · 105→calm · 110+→Mixed · done→null');
 
     // Check #72: v0.5.10 Switchyard 7th family `questions` (Plain & Polite)
     let qSwOk = SWITCHYARD_FAMILIES.some(f => f.id === 'questions');
@@ -3016,6 +3047,28 @@ class TsugiApp {
       getWordBadgeInScope(koreLinked, 'joinery-glue') === 'G #1' &&
       Boolean(glueSoloPuz?.english);
     assert('Joinery Glue pack (60 words · Ko-So-A-Do · 5 W\'s · Connectors)', glueOk, `${glueWordsLoaded.length} words · これ:${getWordBadgeInScope(koreLinked, 'joinery-glue')}`);
+
+    // Check #75: v0.5.11 3-way register resolver, social context cues & Sync Code hydration
+    const regPlain = resolveClauseRegister('plain', 1);
+    const regMix0 = resolveClauseRegister('mixed', 0);
+    const regMix1 = resolveClauseRegister('mixed', 1);
+    const regPol = resolveClauseRegister('polite', 0);
+    const ctxPlain = getRegisterContext(regMix0);
+    const ctxPol = getRegisterContext(regMix1);
+    const mixRt = store.importSyncCode(store.exportSyncCode({
+      ...hrDef,
+      settings: { ...hrDef.settings, register: 'mixed' }
+    }));
+    const badRegRt = store.importSyncCode(store.exportSyncCode({
+      ...hrDef,
+      settings: { ...hrDef.settings, register: 'invalid_mode' }
+    }));
+    const regOk =
+      regPlain === 'plain' && regMix0 === 'plain' && regMix1 === 'polite' && regPol === 'polite' &&
+      ctxPlain.isPolite === false && /Casual/i.test(ctxPlain.badge) &&
+      ctxPol.isPolite === true && /Everyday/i.test(ctxPol.badge) &&
+      mixRt.settings.register === 'mixed' && badRegRt.settings.register === 'plain';
+    assert('3-way Register (Plain | Mixed | Polite) & social context cues', regOk, `mixed:[${regMix0},${regMix1}] · hydrate:${mixRt.settings.register}`);
 
     return checks.join('\n');
   }

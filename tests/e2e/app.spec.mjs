@@ -47,7 +47,7 @@ test('boots cleanly with editorial splash, brand assets & Active 12 bench', asyn
   await page.goto('/');
 
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('#version-badge')).toHaveText('v0.5.10');
+  await expect(page.locator('#version-badge')).toHaveText('v0.5.11');
   await expect(page.locator('.bench-chip')).toHaveCount(12);
 
   await expect.poll(async () =>
@@ -81,7 +81,9 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   await expect(page.locator('.cw-solved-wrap')).toBeVisible();
   await expect(page.locator('#cw-next')).toBeVisible();
   await page.click('[data-cw-reg="polite"]');
+  await expect(page.locator('#cw-reg-context.is-polite')).toBeVisible();
   await page.click('[data-cw-reg="plain"]');
+  await expect(page.locator('#cw-reg-context.is-plain')).toBeVisible();
   await page.click('#cw-why');
   await expect(page.locator('#schematic-sheet.is-open')).toBeVisible();
   await page.click('#btn-close-schematic');
@@ -128,7 +130,7 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });
 
-test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 74/74 in-app Self-Test', async ({ page }) => {
+test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 75/75 in-app Self-Test', async ({ page }) => {
   const errors = attachErrorGuard(page);
   await page.goto('/');
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
@@ -146,11 +148,9 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
   await expect(page.locator('.coverage-ring strong')).toHaveText('105');
 
-  // Training Wheels milestone card appears for 105-mastered Romaji user -> click to drop Romaji -> Polite milestone steps up
+  // Training Wheels milestone card appears for 105-mastered Romaji user -> dropping Romaji leaves breathing room (no immediate Polite nag at 105)
   await expect(page.locator('#training-wheels-card[data-milestone="drop_romaji"]')).toBeVisible();
   await page.click('#btn-apply-milestone');
-  await expect(page.locator('#training-wheels-card[data-milestone="unlock_polite"]')).toBeVisible();
-  await page.click('#btn-dismiss-milestone');
   await expect(page.locator('#training-wheels-card')).toHaveCount(0);
 
   // Unified Hero CTA & Mode-Card highlight both agree on Rusty (Ear)
@@ -165,8 +165,10 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   await expect(page.locator('[data-scope="rusty"].is-active')).toBeVisible();
   await expect(page.locator('#fp-ear-toggle')).toContainText('Auto Ear');
 
-  // Run full 74-point in-app Self-Test inside hidden Diagnostics drawer
+  // Verify 3-way Register control (Plain | Mixed | Polite) & run full 75-point in-app Self-Test
   await page.click('#btn-open-settings');
+  await page.click('#drawer-body [data-reg="mixed"]');
+  await expect(page.locator('#drawer-body [data-reg="mixed"].is-active')).toBeVisible();
   await page.click('#diag-disclosure summary');
   await page.click('#btn-self-test');
   const logText = await page.locator('#self-test-log').textContent();
@@ -175,6 +177,6 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   const passed = lines.filter(l => l.startsWith('✓'));
 
   expect(failed, `Self-test failures:\n${failed.join('\n')}`).toEqual([]);
-  expect(passed.length).toBe(74);
+  expect(passed.length).toBe(75);
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });

@@ -1171,9 +1171,46 @@ export function computeSessionReceipt(startSnap, endSnap, meta = {}) {
 }
 
 /**
- * v0.5.10 "Training Wheels Off" Progression Milestones (read-only):
+ * v0.5.11 3-Way Clause Register Resolver:
+ * - 'plain'  -> always 'plain' (grammar root & casual inner-circle speech)
+ * - 'polite' -> always 'polite' (everyday です/ます social baseline)
+ * - 'mixed'  -> deterministically alternates 'plain' / 'polite' by sequence index
+ */
+export function resolveClauseRegister(registerSetting, sequenceIndex = 0) {
+  if (registerSetting === 'polite') return 'polite';
+  if (registerSetting === 'mixed') {
+    return Math.abs(Math.floor(Number(sequenceIndex) || 0)) % 2 === 1 ? 'polite' : 'plain';
+  }
+  return 'plain';
+}
+
+/**
+ * Social-distance context cues for a resolved clause register ('plain' | 'polite').
+ * Answers "why is polite/plain here?" without framing Plain as "training wheels".
+ */
+export function getRegisterContext(effectiveRegister) {
+  if (effectiveRegister === 'polite') {
+    return {
+      register: 'polite',
+      isPolite: true,
+      badge: 'Everyday · です/ます',
+      hint: 'Standard polite Japanese with strangers, staff & acquaintances',
+      exchangeLabel: 'In Real Conversation · Everyday (です/ます)'
+    };
+  }
+  return {
+    register: 'plain',
+    isPolite: false,
+    badge: 'Casual · Friends & Thought',
+    hint: 'Plain dictionary engine — friends, family & grammar roots',
+    exchangeLabel: 'In Real Conversation · Casual (Friends)'
+  };
+}
+
+/**
+ * v0.5.11 Progression Milestones (read-only):
  * 1) Drop Romaji once >= 30 words mastered (or >= 150 total reps) and still using Romaji.
- * 2) Unlock Polite register (です/ます) once >= 60 words mastered and still on Plain default.
+ * 2) Register Expansion (Mixed Mode) once >= 110 words mastered and still on Plain-only default.
  * Returns at most one active milestone so Bench stays calm.
  */
 export function getTrainingWheelsMilestone(state, dictionary) {
@@ -1198,13 +1235,13 @@ export function getTrainingWheelsMilestone(state, dictionary) {
     };
   }
 
-  if (!s.politeNudgeDismissed && s.register !== 'polite' && totalGraduated >= 60) {
+  if (!s.politeNudgeDismissed && s.register === 'plain' && totalGraduated >= 110) {
     return {
-      id: 'unlock_polite',
-      kicker: 'Training Wheels Off · Real-World Japanese',
-      title: 'Time to bring in Polite (です / ます)?',
-      body: `Your Plain-form mechanics are solid across ${totalGraduated} mastered words. Switch your default register to Polite so you build natural conversation habits for Japan (you can toggle Plain ↔ Polite anytime).`,
-      ctaLabel: 'Switch Default to Polite',
+      id: 'expand_register',
+      kicker: 'Register Expansion · Real-World Japanese',
+      title: 'Ready to mix in Everyday Polite (です / ます)?',
+      body: `Plain is the grammar engine and friends register across your ${totalGraduated} mastered words; です / ます is everyday polite speech with strangers. Mixed mode keeps mechanics in Plain while alternating Read & Weaver with social cues.`,
+      ctaLabel: 'Enable Mixed Register',
       icon: 'record_voice_over'
     };
   }

@@ -3437,3 +3437,44 @@ html, body {
 .kun-on-item span.muted {
   font-size: 0.72rem;
 }
+
+/* === v0.5.11: Register Social Context Bar & Settings Subnote === */
+.register-context-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--sec);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+.register-context-bar.is-polite {
+  border-left-color: var(--pri);
+}
+.reg-ctx-badge {
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+.register-context-bar.is-polite .reg-ctx-badge {
+  color: var(--pri);
+}
+.reg-ctx-hint {
+  color: var(--muted);
+}
+.cw-solved-wrap .register-context-bar {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.setting-subnote {
+  margin-top: -4px;
+  line-height: 1.4;
+}
+.verb-xray-card .diag-head {
+  align-items: center;
+  gap: 8px;
+}

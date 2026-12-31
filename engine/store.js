@@ -141,6 +141,9 @@ function hydrate(raw) {
     settings: {
       ...def.settings,
       ...(raw.settings || {}),
+      register: ['plain', 'mixed', 'polite'].includes(raw.settings?.register)
+        ? raw.settings.register
+        : 'plain',
       activePacks: Array.isArray(raw.settings?.activePacks) && raw.settings.activePacks.length
         ? [...new Set(raw.settings.activePacks)]
         : ['freq-1']
