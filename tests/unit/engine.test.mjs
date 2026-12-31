@@ -30,6 +30,7 @@ const fsrsMod = await import(appImportURL('engine', 'fsrs.js'));
 const semMod = await import(appImportURL('engine', 'semantics.js'));
 const gramMod = await import(appImportURL('engine', 'grammar.js'));
 const pulseMod = await import(appImportURL('modes', 'focus-pulse.js'));
+const snapMod = await import(appImportURL('modes', 'snap-run.js'));
 
 const { store } = storeMod;
 const {
@@ -47,11 +48,15 @@ const {
   getWarmupRemaining,
   classifyError,
   MAX_WORD_RESPONSE_MS,
-  MAX_CLAUSE_RESPONSE_MS
+  MAX_CLAUSE_RESPONSE_MS,
+  refillActiveBucket,
+  getWordPosLabel,
+  getWordDistractorFamily
 } = fsrsMod;
 const { mergeLexiconPacks, getWordsForPackScope, validateLexiconSemantics } = semMod;
 const { buildClauseFromWords, buildWeaverPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } = gramMod;
 const { selectPulseWord, pickPulseDistractors } = pulseMod;
+const { pickSamePosDistractors } = snapMod;
 
 const packsManifest = readAppJSON('data', 'packs.json');
 const installedPacks = packsManifest.packs
@@ -73,8 +78,8 @@ function loadFreshBackupState() {
   return store.importJSON(fixtureRawText);
 }
 
-test('v0.5.13 version & multi-pack catalog integrity', () => {
-  assert.equal(versionMod.APP_VERSION, '0.5.13');
+test('v0.5.14 version & multi-pack catalog integrity', () => {
+  assert.equal(versionMod.APP_VERSION, '0.5.14');
   assert.ok(installedPacks.length >= 4, 'Expected at least 4 dictionary packs (Freq 1, N5, Freq 2, Glue)');
   assert.ok(allPacksDict.length >= 1100, `Expected >= 1100 unique words, got ${allPacksDict.length}`);
   const val = validateLexiconSemantics(allPacksDict);
@@ -420,4 +425,56 @@ test('v0.5.12 Ear Sound->Script distractors, FSRS safeguard, standalone Ear stat
     settings: { ...state.settings, labSubmode: 'invalid_lab' }
   }));
   assert.equal(rtBad.settings.labSubmode, 'shift');
+});
+
+test('v0.5.14 Glue 3-slot cap, family distractors, live polite Weaver, spoiler-free Beat 2 & snapMeaningInput', () => {
+  // 1. Glue 3-slot cap in All scope
+  const st = store.importSyncCode(store.exportSyncCode(loadFreshBackupState()));
+  st.settings.activePacks = ['freq-1', 'jlpt-n5', 'joinery-glue'];
+  st.settings.activePackScope = 'all';
+  st.activeIds = [];
+  refillActiveBucket(st, allPacksDict, 'all');
+  const activeWords = st.activeIds.map(id => allPacksDict.find(w => w.id === id)).filter(Boolean);
+  const glueOnly = activeWords.filter(w => w.packs?.includes('joinery-glue') && w.packs.every(p => p === 'joinery-glue'));
+  assert.equal(activeWords.length, 12);
+  assert.ok(glueOnly.length <= 3, `Expected <=3 Glue-only words in All scope, got ${glueOnly.length}`);
+
+  // 2. Family-matched Glue distractors & POS labels
+  const ano = allPacksDict.find(w => w.kana === 'あの');
+  const donna = allPacksDict.find(w => w.kana === 'どんな');
+  assert.equal(getWordPosLabel(ano), 'pointer (+ noun)');
+  assert.equal(getWordPosLabel(donna), 'pointer (+ noun)');
+  assert.equal(getWordDistractorFamily(ano), 'kosoado_kono');
+  const anoDs = pickSamePosDistractors(ano, allPacksDict, 3, allPacksDict);
+  assert.equal(anoDs.length, 3);
+  assert.ok(anoDs.every(d => ['この', 'その', 'どの'].includes(d.kana)), `Unexpected あの distractors: ${anoDs.map(d => d.kana)}`);
+
+  // 3. Live polite Weaver puzzle & spoiler-free Beat 2 prompts + Everyday copula note
+  const samplePool = allPacksDict.slice(0, 40);
+  for (let i = 0; i < 20; i++) {
+    const wp = buildWeaverPuzzle(samplePool, allPacksDict, { polite: true });
+    assert.equal(wp.register, 'polite');
+    assert.ok(wp.expectedSequence.every(s => wp.wordTiles.some(w => (w.buildSurface || w.kanji) === s) || wp.particles.includes(s)));
+  }
+  for (let i = 0; i < 60; i++) {
+    const cl = buildClauseFromWords(samplePool.slice(0, 3), samplePool, allPacksDict);
+    if (cl.kind === 'particle') {
+      assert.ok(!new RegExp(`(^|\\s)${cl.answer}(\\s|$)`).test(cl.prompt), `Beat 2 spoiler in prompt: ${cl.prompt}`);
+      if (cl.answer === 'だ') {
+        assert.ok(!/だ\.$/.test(cl.politeExplanation), `Everyday copula note still ends in だ.: ${cl.politeExplanation}`);
+      }
+    }
+  }
+
+  // 4. snapMeaningInput hydration
+  const rtRec = store.importSyncCode(store.exportSyncCode({
+    ...st,
+    settings: { ...st.settings, snapMeaningInput: 'recall' }
+  }));
+  assert.equal(rtRec.settings.snapMeaningInput, 'recall');
+  const rtBad = store.importSyncCode(store.exportSyncCode({
+    ...st,
+    settings: { ...st.settings, snapMeaningInput: 'invalid' }
+  }));
+  assert.equal(rtBad.settings.snapMeaningInput, 'quiz');
 });

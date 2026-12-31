@@ -1,4 +1,4 @@
-import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext } from '../engine/fsrs.js';
+import { buildSessionPool, recordAttempt, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext, getWordPosLabel } from '../engine/fsrs.js';
 import { buildWeaverPuzzle, validateWeaverBuild, getNextWeaverHint } from '../engine/grammar.js';
 import { escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -10,7 +10,8 @@ const PARTICLE_CUES = {
   'で': 'Next: the arena / location-of-action particle',
   'は': 'Next: the topic-flag particle (sets the outer frame)',
   'の': 'Next: the connector / noun-box particle',
-  'だ': 'Next: the copula Engine closer ("is")'
+  'だ': 'Next: the Casual copula Engine closer ("is")',
+  'です': 'Next: the Everyday copula Engine closer ("is")'
 };
 
 /**
@@ -199,8 +200,9 @@ export function mountClauseWeaver(container, ctx) {
   let dragOverIdx = -1;
   let startTs = 0;
   let solvedCount = 0;
-  let showGlosses = false;
+  let tileHintLevel = 0;
   let cardRegister = 'plain';
+  let cardRegisterInitial = 'plain';
   let cardRegisterOverridden = false;
   let recentClauses = [];
   let lastEngine = '';
@@ -212,9 +214,12 @@ export function mountClauseWeaver(container, ctx) {
   }
 
   function nextPuzzle() {
+    cardRegister = resolveClauseRegister(ctx.state.settings.register, solvedCount);
+    cardRegisterInitial = cardRegister;
+    cardRegisterOverridden = false;
     const pool = buildWeaverPool(ctx.state, ctx.dictionary, 8);
     const activeSet = new Set(ctx.state.activeIds || []);
-    puzzle = selectDiverseWeaverPuzzle(() => buildWeaverPuzzle(pool, getGlueDict()), {
+    puzzle = selectDiverseWeaverPuzzle(() => buildWeaverPuzzle(pool, getGlueDict(), { polite: cardRegister === 'polite' }), {
       recentClauses,
       lastEngine,
       activeIds: activeSet,
@@ -232,12 +237,11 @@ export function mountClauseWeaver(container, ctx) {
     mistakes = 0;
     hintsUsed = 0;
     cueUsed = false;
+    tileHintLevel = 0;
     clearCue();
     selectedIdx = -1;
     dragIdx = -1;
     dragOverIdx = -1;
-    cardRegister = resolveClauseRegister(ctx.state.settings.register, solvedCount);
-    cardRegisterOverridden = false;
     startTs = performance.now();
     render();
   }
@@ -288,7 +292,8 @@ export function mountClauseWeaver(container, ctx) {
     if (!puzzle || solved || revealed) return;
     revealed = true;
     clearCue();
-    placed = puzzle.tokens.map(t => ({
+    const revealSrc = puzzle.buildTokens || puzzle.tokens;
+    placed = revealSrc.map(t => ({
       surface: t.surface,
       kind: t.word ? 'word' : 'particle',
       wordId: t.word ? t.word.id : null
@@ -439,14 +444,25 @@ export function mountClauseWeaver(container, ctx) {
               <button type="button" class="pace-btn ${!isPolite ? 'is-active' : ''}" data-cw-reg="plain" title="Compare Casual / タメ口 (this card only)">Casual</button>
               <button type="button" class="pace-btn ${isPolite ? 'is-active' : ''}" data-cw-reg="polite" title="Compare Everyday / です・ます (this card only)">Everyday</button>
             </div>
-          ` : `
-            <button type="button" class="chip-toggle ${showGlosses ? 'is-active' : ''}" id="cw-glosses">${showGlosses ? 'Meanings' : 'Kana'}</button>
-          `}
+          ` : (() => {
+            const hideRom = !!ctx.state.settings.hideRomaji;
+            const hintActive = tileHintLevel > 0;
+            const hintBtnTxt = hideRom
+              ? (tileHintLevel === 0 ? 'Kana' : tileHintLevel === 1 ? 'Meanings' : 'Hide Hints')
+              : (tileHintLevel === 0 ? 'Meanings' : 'Kana');
+            return `<button type="button" class="chip-toggle ${hintActive ? 'is-active' : ''}" id="cw-glosses" title="Cycle tile hints">${hintBtnTxt}</button>`;
+          })()}
           <button type="button" class="why-chip" id="cw-why">Why?</button>
         </div>
       </div>
 
       <div class="stage-card fade-in">
+        ${!finished ? `
+          <div class="register-context-bar weaver-reg-bar ${isPolite ? 'is-polite' : 'is-plain'}" id="cw-pre-reg-context">
+            <span class="reg-ctx-badge">${escapeHtml(regCtx.badge)}</span>
+            <span class="reg-ctx-hint">${escapeHtml(regCtx.hint)}</span>
+          </div>
+        ` : ''}
         ${puzzle.spotlightContext?.question ? `<div class="spotlight-tag">${escapeHtml(puzzle.spotlightContext.question)}</div>` : ''}
         <div class="weaver-target">“${escapeHtml(puzzle.english)}”</div>
 
@@ -549,12 +565,24 @@ export function mountClauseWeaver(container, ctx) {
       ${!finished ? `
         <div class="dock-label">Words</div>
         <div class="weaver-words ${cueKind === 'word' ? 'is-cue-dock' : ''}">
-          ${puzzle.wordTiles.map(w => `
-            <button type="button" class="board-word-btn ${usedWordIds.has(w.id) ? 'is-used' : ''}" data-wid="${w.id}" data-surf="${escapeHtml(w.kanji)}">
-              <span class="bw-jp jp-font">${escapeHtml(w.kanji)}</span>
-              <span class="bw-kana">${escapeHtml(showGlosses ? (w.semantics?.gloss || w.meaning.split('/')[0]) : (w.kana !== w.kanji ? w.kana : w.pos.replace('_', ' ')))}</span>
-            </button>
-          `).join('')}
+          ${puzzle.wordTiles.map(w => {
+            const surf = w.buildSurface || w.kanji;
+            const bKana = w.buildKana || w.kana;
+            const hideRom = !!ctx.state.settings.hideRomaji;
+            const subMode = hideRom
+              ? (tileHintLevel === 0 ? 'bare' : tileHintLevel === 1 ? 'kana' : 'meaning')
+              : (tileHintLevel === 0 ? 'kana' : 'meaning');
+            const subText = subMode === 'bare'
+              ? ''
+              : subMode === 'meaning'
+                ? (w.semantics?.gloss || w.meaning.split('/')[0])
+                : (bKana !== surf ? bKana : getWordPosLabel(w));
+            return `
+            <button type="button" class="board-word-btn ${usedWordIds.has(w.id) ? 'is-used' : ''}" data-wid="${w.id}" data-surf="${escapeHtml(surf)}">
+              <span class="bw-jp jp-font">${escapeHtml(surf)}</span>
+              ${subText ? `<span class="bw-kana">${escapeHtml(subText)}</span>` : ''}
+            </button>`;
+          }).join('')}
         </div>
 
         <div class="dock-label">Particles</div>
@@ -568,13 +596,14 @@ export function mountClauseWeaver(container, ctx) {
 
     container.querySelector('#cw-why')?.addEventListener('click', () => ctx.openSchematic(puzzle.lesson));
     container.querySelector('#cw-glosses')?.addEventListener('click', () => {
-      showGlosses = !showGlosses;
+      const maxSteps = ctx.state.settings.hideRomaji ? 3 : 2;
+      tileHintLevel = (tileHintLevel + 1) % maxSteps;
       render();
     });
     container.querySelectorAll('[data-cw-reg]').forEach(btn => {
       btn.addEventListener('click', () => {
         cardRegister = btn.dataset.cwReg === 'polite' ? 'polite' : 'plain';
-        cardRegisterOverridden = true;
+        cardRegisterOverridden = cardRegister !== cardRegisterInitial;
         render();
         speakCurrentClause();
       });

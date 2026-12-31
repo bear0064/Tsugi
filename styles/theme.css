@@ -452,7 +452,8 @@ html, body {
 .rail-rank { font-size: 0.68rem; color: var(--muted); flex-shrink: 0; white-space: nowrap; }
 
 /* Stage Meta & Hero Word */
-.stage-meta {
+.stage-meta,
+.stage-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -704,6 +705,7 @@ html, body {
 }
 
 .read-tok {
+  position: relative;
   background: transparent;
   border: none;
   border-bottom: 1.5px dashed transparent;
@@ -711,7 +713,7 @@ html, body {
   font-family: inherit;
   font-size: 1.48rem;
   font-weight: 700;
-  padding: 4px 5px;
+  padding: 18px 5px 4px;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -722,7 +724,14 @@ html, body {
 .read-tok.particle { color: var(--sec); }
 .read-tok:has(.tok-furi) { border-bottom-color: var(--border); }
 .tok-furi {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
   font-size: 0.68rem;
+  line-height: 1.1;
   color: var(--pri);
   opacity: 0;
   height: 15px;
@@ -1332,7 +1341,9 @@ html, body {
 }
 
 .read-sentence.is-unspaced { gap: 0; }
-.read-sentence.is-unspaced .read-tok { padding: 4px 1px; }
+.read-sentence.is-unspaced .read-tok { padding: 18px 0 4px; }
+.read-sentence.is-unspaced .cw-solved-word { padding: 2px 0; }
+.read-sentence.is-unspaced .cw-solved-part { padding: 2px 0; }
 
 .exchange-card {
   background: var(--surf2);
@@ -1446,9 +1457,9 @@ html, body {
 .ex-line.is-unspaced { gap: 0; }
 .read-tok.ex-tok {
   font-size: 0.98rem;
-  padding: 1px 2px;
+  padding: 13px 2px 1px;
 }
-.ex-line.is-unspaced .read-tok.ex-tok { padding: 1px 0; }
+.ex-line.is-unspaced .read-tok.ex-tok { padding: 13px 0 1px; }
 .read-tok.ex-tok .tok-furi {
   font-size: 0.62rem;
   height: 12px;
@@ -1457,7 +1468,7 @@ html, body {
 /* === v0.1.0-beta.5 additions === */
 .read-tok.clause-tok {
   font-size: 1.38rem;
-  padding: 2px 4px;
+  padding: 17px 4px 2px;
 }
 .read-tok.clause-tok .tok-furi {
   font-size: 0.68rem;
@@ -2701,7 +2712,7 @@ html, body {
   background: transparent;
   border: none;
   border-bottom: 1.5px dotted color-mix(in srgb, var(--pri) 65%, transparent);
-  padding: 0 2px 1px;
+  padding: 0 0 1px;
   margin: 0;
   color: inherit;
   font: inherit;
@@ -3572,4 +3583,18 @@ html, body {
 .listen-mask-title {
   font-size: 0.94rem;
   font-weight: 720;
+}
+
+/* === v0.5.14: Lab Slicer Hint, Inline Listen Grade Bar & Snap Recall === */
+.slicer-hint-copy {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin: -2px 0 6px;
+}
+.listen-grade-bar {
+  margin: 4px 0 6px;
+}
+.weaver-reg-bar {
+  margin-bottom: 4px;
 }

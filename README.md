@@ -1,6 +1,6 @@
 # Tsugi · 継ぎ
 
-> **Status:** `v0.5.13` (Complete Ear Sound → Script, Blind Clause Listen & Everyday Grammar Sync)
+> **Status:** `v0.5.14` (Spoiler-Free Drills, Live Casual/Everyday Inputs, Glue Balance & Lab UX Polish)
 
 **Tsugi** (from *tsugi / kintsugi*, meaning *joinery*) is a lightweight, offline-first Progressive Web App (PWA) built to bridge the gap between **kanji recognition**, **everyday frequency vocabulary**, and **mechanical Japanese sentence structure**.
 

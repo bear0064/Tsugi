@@ -2,6 +2,24 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.14] - 2026-12-31
+
+### Added
+- **True Live Register Inputs in Clause Weaver & Snap Beat 2 (`engine/grammar.js`, `modes/clause-weaver.js`, `modes/snap-run.js`):** Displayed the `タメ口 · Casual` / `丁寧 · Everyday (です/ます)` context badge *before* solving and served matching `です`/`ます` tiles, verb forms, and Everyday helper choices natively—eliminating the post-solve `だ → です` bait-and-switch.
+- **Opt-In `Quiz | Recall` Toggle on Snap Beat 1 Meaning Recall (`engine/store.js`, `modes/snap-run.js`):** Added a persistent `snapMeaningInput` (`Quiz` / `Recall`) switch matching Focus Pulse so learners can stay on fast 1-tap family-tight `Quiz` or flip to zero-choice free recall anytime.
+- **Joinery Glue & Intransitive Beat 2 Templates (`engine/grammar.js`):** Added dedicated Beat 2 templates for `Glue` prenominal pointers (`この/その/あの/どの`, `こんな/そんな/あんな/どんな`) and intransitive verbs (`休む`, `寝る`, `走る`, etc.), and prioritized your 3 charged words when picking Beat 2 circuits.
+
+### Fixed
+- **Joinery Glue Bench Rank-Flooding & Queue Balance (`engine/fsrs.js`, `modes/snap-run.js`):** Capped Glue-only words at 3 concurrent Active 12 slots in `All` scope (mirroring the Katakana Fast Lane; solo `Glue` scope still fills all 12) and reserved at least 1 content noun/verb/adj in Snap's 3-card Charge Rail.
+- **Family-Matched Glue Distractors & Accurate POS Labels (`engine/fsrs.js`, `modes/snap-run.js`, `modes/focus-pulse.js`, `engine/app.js`):** Added `getWordDistractorFamily()` and `getWordPosLabel()` so `あの` fights `この/その/どの` (and `どんな` fights `こんな/そんな/あんな`) with accurate labels (`pointer (+ noun)`, `connector`, `question`, `manner`) instead of generic `adverb`.
+- **Zero Visual Spoilers Across Snap, Weaver & Switchyard (`engine/grammar.js`, `modes/snap-run.js`, `modes/joinery-lab.js`):** Scrubbed all 7 Beat 2 prompts that printed the answer particle, masked pending Charge Rail slots (`i > chargeIdx`) until unlocked, removed literal `は`/`が` from pre-solve Weaver spotlight pills, and hid the Switchyard fault family badge in `All · Interleaved` until solved.
+- **Natural Japanese Dialogues, Everyday Copula Note & Comparator Resets (`engine/grammar.js`, `modes/snap-run.js`, `modes/clause-weaver.js`, `modes/joinery-lab.js`):** Fixed Everyday copula notes ending in `です.`, added verb-matched `potential` openers, anchored bare intransitive helper clauses (`今日は休める` / `家で休めます`), matched 3rd-person Food/Drink openers (`先生は何を飲みますか？`), fixed `も` Everyday A-lines (`みなさんも使いますか？`), humanized English time anchors (`In the morning, I…`), kept loose food out of `持つ`, and restored real social-distance hints when flipping a card comparator back to its initial register.
+- **On-Demand Weaver Kanji-Tile Kana & Tightened `Kun vs. On` Strip (`modes/clause-weaver.js`, `engine/app.js`):** Hid kana under Weaver kanji tiles by default when `Hide Romaji` is active (cycling `Kana → Meanings → Hide Hints`), fixed Active Output peek hints on pure-kana/failed cards, and required ≥1 mastered/active word before surfacing the softened `Reading Tendency · Kun vs. On` Shared Brick card.
+- **Joinery Lab Mobile Layout & Global Unspaced Typography (`modes/joinery-lab.js`, `styles/theme.css`):** Fixed `.stage-head` alignment across all 4 Lab tabs, enlarged `Engine Shift` hero verb text (`.hero-word-main`), moved `Lab · Listen` grading controls above the fold (`Self-Check`), restored `Slicer`'s inline cue, positioned `.tok-furi` out of horizontal flow to eliminate phantom gaps in `Natural` mode, tightened Weaver unspaced tokens, and removed horizontal `.jp-word-link` padding for flush punctuation.
+
+### Changed
+- **84-Point In-App Self-Test & CI Coverage (`engine/app.js`, `tests/unit/engine.test.mjs`, `tests/e2e/app.spec.mjs`):** Added checks `#81–#84` plus dedicated `v0.5.14` unit tests; bumped SemVer and offline cache (`tsugi-jp-0.5.14`).
+
 ## [0.5.13] - 2026-12-30
 
 ### Fixed

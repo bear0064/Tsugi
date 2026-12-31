@@ -334,14 +334,26 @@ export function refillActiveBucket(state, dictionary, scopeOverride = null) {
   );
   let lastUnlocked = null;
   const katakanaLane = !!state.settings?.katakanaLane;
+  const capGlueInAll = scope === 'all' && activePacks.length > 1;
+  const isGlueOnlyWord = (w) => {
+    if (!w) return false;
+    if (Array.isArray(w.packs) && w.packs.length) {
+      return w.packs.includes('joinery-glue') && w.packs.every(p => p === 'joinery-glue');
+    }
+    return w.pack === 'joinery-glue';
+  };
 
   while (state.activeIds.length < ACTIVE_BUCKET_SIZE) {
     const activeWords = state.activeIds.map(id => dictionary.find(w => w.id === id)).filter(Boolean);
     const activeKataCount = activeWords.filter(w => w.script === 'katakana').length;
+    const activeGlueCount = capGlueInAll ? activeWords.filter(isGlueOnlyWord).length : 0;
 
     let candidate = null;
     if (katakanaLane && activeKataCount < 3) {
       candidate = byRank.find(w => w.script === 'katakana' && !activeSet.has(w.id) && !graduatedSet.has(w.id));
+    }
+    if (!candidate && capGlueInAll && activeGlueCount >= 3) {
+      candidate = byRank.find(w => !isGlueOnlyWord(w) && !activeSet.has(w.id) && !graduatedSet.has(w.id));
     }
     if (!candidate) {
       candidate = byRank.find(w => !activeSet.has(w.id) && !graduatedSet.has(w.id));
@@ -1279,5 +1291,46 @@ export function getTrainingWheelsMilestone(state, dictionary) {
     };
   }
 
+  return null;
+}
+
+/**
+ * v0.5.14: Human-accurate POS display label (fixes Glue prenominals/connectors/questions
+ * displaying as generic "adverb").
+ */
+export function getWordPosLabel(word) {
+  if (!word) return '';
+  const tags = Array.isArray(word.tags) ? word.tags : [];
+  if (tags.includes('prenominal')) return 'pointer (+ noun)';
+  if (tags.includes('connector')) return 'connector';
+  if (tags.includes('question')) return 'question';
+  if (tags.includes('kosoado') && tags.includes('manner')) return 'manner';
+  if (tags.includes('kosoado') && tags.includes('location')) return 'location';
+  if (tags.includes('kosoado')) return 'pointer';
+  return String(word.pos || '').replace(/_/g, ' ');
+}
+
+/**
+ * v0.5.14: Semantic distractor family for tight minimal-pair Meaning Quiz choices
+ * (e.g. この/その/あの/どの, こんな/そんな/あんな/どんな, こう/そう/ああ/どう, connectors, questions).
+ */
+export function getWordDistractorFamily(word) {
+  if (!word) return null;
+  const tags = Array.isArray(word.tags) ? word.tags : [];
+  if (tags.includes('kosoado')) {
+    if (tags.includes('prenominal')) {
+      if (['この', 'その', 'あの', 'どの'].includes(word.kana)) return 'kosoado_kono';
+      if (['こんな', 'そんな', 'あんな', 'どんな'].includes(word.kana)) return 'kosoado_konna';
+      return 'kosoado_prenom';
+    }
+    if (tags.includes('manner')) return 'kosoado_manner';
+    if (tags.includes('location')) return 'kosoado_loc';
+    if (tags.includes('polite')) return 'kosoado_pol';
+    if (tags.includes('casual')) return 'kosoado_cas';
+    return 'kosoado_pron';
+  }
+  if (tags.includes('connector')) return 'connector';
+  if (tags.includes('question')) return 'question';
+  if (tags.includes('time_adv')) return 'time_adv';
   return null;
 }

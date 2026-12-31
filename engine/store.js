@@ -95,6 +95,7 @@ export function createDefaultState() {
       register: 'plain',
       unspacedReading: false,
       showChoiceEmojis: false,
+      snapMeaningInput: 'quiz',
       pulseInput: 'quiz',
       pulseEarMode: false,
       pulsePoolScope: 'bench',
@@ -148,6 +149,9 @@ function hydrate(raw) {
       labSubmode: ['shift', 'slicer', 'switchyard', 'listen'].includes(raw.settings?.labSubmode)
         ? raw.settings.labSubmode
         : 'shift',
+      snapMeaningInput: ['quiz', 'recall'].includes(raw.settings?.snapMeaningInput)
+        ? raw.settings.snapMeaningInput
+        : 'quiz',
       pulseInput: ['quiz', 'recall'].includes(raw.settings?.pulseInput)
         ? raw.settings.pulseInput
         : 'quiz',

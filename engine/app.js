@@ -9,14 +9,14 @@ import {
   computeSessionReceipt, updateAxis, sanitizeStateLatencies, getRustyWords,
   armWarmupIfNeeded, getWarmupRemaining, classifyError,
   getGrammarPatternHealth, getBenchGraduationBlocker, getTrainingWheelsMilestone,
-  resolveClauseRegister, getRegisterContext,
+  resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily,
   MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS, WARMUP_GAP_MS
 } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } from './grammar.js';
 import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks, getWordsForPackScope, getWordBadgeInScope, getWordAllPackBadges, getWordRankInScope } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
-import { mountSnapRun } from '../modes/snap-run.js';
+import { mountSnapRun, pickSamePosDistractors } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
 import { mountFocusPulse, selectPulseWord, pickPulseDistractors } from '../modes/focus-pulse.js';
 import { mountJoineryLab } from '../modes/joinery-lab.js';
@@ -1102,25 +1102,32 @@ class TsugiApp {
     }
 
     const isRealKanji = /^[\u4e00-\u9faf]$/.test(brickChar);
+    const isFamiliarWord = (w) => Boolean(this.state.progress[w.id]?.graduated || activeSet.has(w.id));
+    const sortByFamiliar = (arr) => [...arr].sort((a, b) => {
+      const sa = this.state.progress[a.id]?.graduated ? 0 : activeSet.has(a.id) ? 1 : 2;
+      const sb = this.state.progress[b.id]?.graduated ? 0 : activeSet.has(b.id) ? 1 : 2;
+      return sa - sb;
+    });
     const soloExamples = isRealKanji
-      ? matches.filter(w => ((w.kanji || '').match(/[\u4e00-\u9faf]/g) || []).length === 1).slice(0, 2)
+      ? sortByFamiliar(matches.filter(w => ((w.kanji || '').match(/[\u4e00-\u9faf]/g) || []).length === 1)).slice(0, 2)
       : [];
     const compoundExamples = isRealKanji
-      ? matches.filter(w => ((w.kanji || '').match(/[\u4e00-\u9faf]/g) || []).length >= 2).slice(0, 2)
+      ? sortByFamiliar(matches.filter(w => ((w.kanji || '').match(/[\u4e00-\u9faf]/g) || []).length >= 2)).slice(0, 2)
       : [];
-    const kunOnHTML = (soloExamples.length > 0 && compoundExamples.length > 0) ? `
+    const hasFamiliarKunOn = [...soloExamples, ...compoundExamples].some(isFamiliarWord);
+    const kunOnHTML = (soloExamples.length > 0 && compoundExamples.length > 0 && hasFamiliarKunOn) ? `
       <div class="kun-on-card">
         <div class="diag-head">
-          <span class="setting-title">Reading Pattern · Kun vs. On</span>
-          <span class="muted small-copy">No memorization needed — notice the pattern</span>
+          <span class="setting-title">Reading Tendency · Kun vs. On</span>
+          <span class="muted small-copy">Pattern heuristic (exceptions exist) — no memorization</span>
         </div>
         <div class="kun-on-grid">
           <div class="kun-on-col">
-            <span class="kun-on-lbl">Solo / +Kana (Kun'yomi)</span>
+            <span class="kun-on-lbl">Solo / +Kana (Often Kun'yomi)</span>
             ${soloExamples.map(w => `<div class="kun-on-item"><strong class="jp-font">${escapeHtml(w.kanji)}</strong><span class="muted">${escapeHtml(w.kana)}</span></div>`).join('')}
           </div>
           <div class="kun-on-col">
-            <span class="kun-on-lbl">Compound (On'yomi)</span>
+            <span class="kun-on-lbl">Compound (Often On'yomi)</span>
             ${compoundExamples.map(w => `<div class="kun-on-item"><strong class="jp-font">${escapeHtml(w.kanji)}</strong><span class="muted">${escapeHtml(w.kana)}</span></div>`).join('')}
           </div>
         </div>
@@ -1212,7 +1219,7 @@ class TsugiApp {
             ${renderPitchHTML(word.kana, word.pitch)}
             ${this.state.settings.hideRomaji ? '' : `<span class="muted">(${wordToRomaji(word.kana)})</span>`}
           </div>
-          <div class="inspect-meaning">${word.emoji} <strong>${word.meaning}</strong> · <span class="muted">${word.pos.replace('_', ' ')}</span></div>
+          <div class="inspect-meaning">${word.emoji} <strong>${word.meaning}</strong> · <span class="muted">${escapeHtml(getWordPosLabel(word))}</span></div>
         </div>
         <button class="icon-pill" id="wi-hear">
           <span class="material-symbols-rounded">volume_up</span>
@@ -3152,6 +3159,61 @@ class TsugiApp {
     const fairState = createDefaultState();
     const fairRes = recordAttempt(fairState, testDict, chocoW.id, 'grammar', { correct: true, responseMs: 4200, mistakes: 1, peeked: true });
     assert('Fair clause word-lapse isolation (self-corrected slip = Hard)', fairRes.grade === 2 && (fairState.progress[chocoW.id]?.axes?.grammar?.lapses || 0) === 0, 'grade:2 · lapses:0');
+
+
+    // Check #81: v0.5.14 Glue 3-slot Active 12 cap in All scope (prevents rank-flooding)
+    const capState = createDefaultState();
+    capState.settings.activePacks = ['freq-1', 'joinery-glue'];
+    capState.settings.activePackScope = 'all';
+    const mergedCap = mergeLexiconPacks([
+      { id: 'freq-1', words: testDict.filter(w => w.packs?.includes('freq-1') || !w.packs) },
+      { id: 'joinery-glue', words: glueWordsLoaded }
+    ], []).words;
+    for (const w of mergedCap.filter(x => x.packs?.includes('freq-1')).slice(0, 60)) {
+      capState.progress[w.id] = { id: w.id, graduated: true, axes: { sound:{s:3,reps:3}, meaning:{s:3,reps:3}, kanji:{s:3,reps:2}, grammar:{s:2,reps:2} } };
+    }
+    refillActiveBucket(capState, mergedCap, 'all');
+    const capActiveWords = capState.activeIds.map(id => mergedCap.find(w => w.id === id)).filter(Boolean);
+    const glueOnlyCount = capActiveWords.filter(w => w.packs?.includes('joinery-glue') && w.packs.every(p => p === 'joinery-glue')).length;
+    assert('Glue 3-slot cap in All scope (no bench rank-flooding)', capActiveWords.length === 12 && glueOnlyCount <= 3, `active:12 · glueOnly:${glueOnlyCount}/3`);
+
+    // Check #82: v0.5.14 Glue family-matched distractors & accurate POS labels
+    const anoW = glueWordsLoaded.find(w => w.kana === 'あの');
+    const anoDs = anoW ? pickSamePosDistractors(anoW, mergedCap, 3, mergedCap) : [];
+    const anoFamilyOk = Boolean(anoW) && getWordPosLabel(anoW) === 'pointer (+ noun)' && anoDs.length === 3 && anoDs.every(d => ['この', 'その', 'どの'].includes(d.kana));
+    assert('Glue family-matched distractors & accurate POS labels', anoFamilyOk, anoW ? `${anoW.kana}→${anoDs.map(d => d.kana).join('/')}` : 'missing');
+
+    // Check #83: v0.5.14 Live Everyday Weaver puzzle (です/ます) & spoiler-free Beat 2 prompts
+    const wvPolLive = buildWeaverPuzzle(samplePool, testDict, { polite: true });
+    const wvPolValid = Boolean(wvPolLive && wvPolLive.register === 'polite' && wvPolLive.expectedSequence.every(s => wvPolLive.wordTiles.some(w => (w.buildSurface || w.kanji) === s) || wvPolLive.particles.includes(s)));
+    let noBeat2Spoilers = true;
+    for (let i = 0; i < 40; i++) {
+      const c2 = buildClauseFromWords(samplePool.slice(0, 3), samplePool, testDict);
+      if (c2.kind === 'particle' && c2.prompt && new RegExp(`(^|\\s)${c2.answer}(\\s|$)`).test(c2.prompt)) {
+        noBeat2Spoilers = false;
+        break;
+      }
+    }
+    assert('Live Everyday Weaver inputs & spoiler-free Beat 2 prompts', wvPolValid && noBeat2Spoilers, 'politeWeaver:OK · 40×spoilerCheck:clean');
+
+    // Check #84: v0.5.14 snapMeaningInput hydration & Everyday copula explanation
+    const smRt = store.importSyncCode(store.exportSyncCode({
+      ...lsState,
+      settings: { ...lsState.settings, snapMeaningInput: 'recall' }
+    }));
+    const smBad = store.importSyncCode(store.exportSyncCode({
+      ...lsState,
+      settings: { ...lsState.settings, snapMeaningInput: 'bogus' }
+    }));
+    let copNoteOk = true;
+    for (let i = 0; i < 60; i++) {
+      const c3 = buildClauseFromWords(samplePool.slice(0, 3), samplePool, testDict);
+      if (c3.kind === 'particle' && c3.answer === 'だ' && c3.politeExplanation && /だ\.$/.test(c3.politeExplanation)) {
+        copNoteOk = false;
+        break;
+      }
+    }
+    assert('snapMeaningInput hydration & Everyday copula note', smRt.settings.snapMeaningInput === 'recall' && smBad.settings.snapMeaningInput === 'quiz' && copNoteOk, 'snapMeaningInput:OK · copulaNote:です.');
 
     return checks.join('\n');
   }

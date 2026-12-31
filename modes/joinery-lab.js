@@ -67,6 +67,7 @@ export function mountJoineryLab(container, ctx) {
   // --- Blind Clause Listening state ---
   let listenClause = null;
   let listenRegister = 'plain';
+  let listenRegisterInitial = 'plain';
   let listenRegisterOverridden = false;
   let listenRevealed = false;
   let listenResolved = false;
@@ -125,6 +126,7 @@ export function mountJoineryLab(container, ctx) {
       recentListenClauses = [...recentListenClauses.filter(k => k !== chosen.fullJp), chosen.fullJp].slice(-6);
     }
     listenRegister = resolveClauseRegister(getRegSetting(), listenCompleted);
+    listenRegisterInitial = listenRegister;
     listenRegisterOverridden = false;
     listenRevealed = false;
     listenResolved = false;
@@ -731,7 +733,7 @@ export function mountJoineryLab(container, ctx) {
         <div class="shift-hero">
           <button type="button" class="hero-word-btn" id="lb-peek-verb" title="Tap to peek reading & hear plain form">
             ${showKana ? `<span class="peek-furi jp-font">${shiftVerb.kana}</span>` : `<span class="peek-hint">tap to peek reading</span>`}
-            <span class="hero-jp jp-font">${ctx.state.settings.scriptMode === 'kana' ? shiftVerb.kana : shiftVerb.kanji}</span>
+            <span class="hero-word-main jp-font">${ctx.state.settings.scriptMode === 'kana' ? shiftVerb.kana : shiftVerb.kanji}</span>
           </button>
           <div class="shift-meaning">${shiftVerb.emoji} <strong>${escapeHtml(shiftVerb.meaning)}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(shiftVerb.id)}" title="Open word card &amp; Verb X-Ray">Inspect</button></div>
           <div class="shift-target-pill">
@@ -762,6 +764,7 @@ export function mountJoineryLab(container, ctx) {
           const rc = getRegisterContext(slicerRegister);
           return `<div class="register-context-bar ${rc.isPolite ? 'is-polite' : 'is-plain'}"><span class="reg-ctx-badge">${escapeHtml(rc.badge)}</span><span class="reg-ctx-hint">${escapeHtml(rc.hint)}</span></div>`;
         })() : ''}
+        ${!slicerSolved ? '<div class="slicer-hint-copy">Tap between characters to slice carriages</div>' : ''}
         <div class="slicer-strip jp-font ${slicerSolved ? 'is-solved' : ''}" id="sl-strip" aria-label="Unspaced Japanese clause">
           ${slicerPuzzle.chars.map((ch, idx) => {
             const cutPos = idx + 1;
@@ -907,7 +910,7 @@ export function mountJoineryLab(container, ctx) {
     return `
       <div class="stage-card fade-in">
         <div class="stage-head">
-          <span class="meta-tag ${isFault ? 'err' : 'gold'}">${escapeHtml(swPuzzle.badge)} · ${escapeHtml(swPuzzle.familyLabel)}</span>
+          <span class="meta-tag ${isFault ? 'err' : 'gold'}">${escapeHtml(swPuzzle.badge)}${(swPhase === 'solved' || (ctx.state.settings.labSwitchFamily || 'all') !== 'all') ? ` · ${escapeHtml(swPuzzle.familyLabel)}` : ''}</span>
           <button type="button" class="why-chip" id="sw-why">
             <span class="material-symbols-rounded">help</span>
             <span>Why?</span>
@@ -1006,7 +1009,7 @@ export function mountJoineryLab(container, ctx) {
               <button type="button" class="pace-btn ${isPol ? 'is-active' : ''}" data-ls-reg="polite" title="Compare Everyday / です・ます (this card only)">Everyday</button>
             </div>
             <span class="meta-tag ${listenResolved ? (listenOutcome === 'good' ? 'success' : 'err') : 'gold'}">
-              ${listenResolved ? (listenOutcome === 'good' ? 'Caught It ✓' : 'Logged for Ear') : 'Check Understanding'}
+              ${listenResolved ? (listenOutcome === 'good' ? 'Caught It ✓' : 'Logged') : 'Self-Check'}
             </span>
           </div>
           <button type="button" class="why-chip" id="ls-why">
@@ -1034,6 +1037,29 @@ export function mountJoineryLab(container, ctx) {
         </div>
         <div class="inspect-micro-hint">Tap word to peek reading · tap again to expand</div>
         <div class="read-english">${escapeHtml(cl.english)}</div>
+
+        ${!listenResolved ? `
+          <div class="read-actions listen-grade-bar">
+            <button type="button" class="btn-tonal" id="ls-hear">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear</span>
+            </button>
+            <button type="button" class="btn-tonal flex-1 btn-err-outline" id="ls-grade-miss">Missed</button>
+            <button type="button" class="btn-primary flex-1" id="ls-grade-good">Got It</button>
+          </div>
+        ` : `
+          <div class="read-actions listen-grade-bar">
+            <button type="button" class="btn-tonal" id="ls-hear">
+              <span class="material-symbols-rounded">volume_up</span>
+              <span>Hear</span>
+            </button>
+            <button type="button" class="btn-tonal" id="ls-slow">
+              <span class="material-symbols-rounded">slow_motion_video</span>
+              <span>0.75×</span>
+            </button>
+            <button type="button" class="btn-primary flex-1" id="ls-next">Next Clause →</button>
+          </div>
+        `}
 
         <div class="train-diagram">
           ${activeCars.map(car => {
@@ -1087,29 +1113,6 @@ export function mountJoineryLab(container, ctx) {
         ` : ''}
 
         <div class="read-note">${linkifyJapaneseWordsHTML(activeExplanation, getGlueDict())}</div>
-
-        ${!listenResolved ? `
-          <div class="read-actions">
-            <button type="button" class="btn-tonal" id="ls-hear">
-              <span class="material-symbols-rounded">volume_up</span>
-              <span>Hear</span>
-            </button>
-            <button type="button" class="btn-tonal flex-1 btn-err-outline" id="ls-grade-miss">Missed</button>
-            <button type="button" class="btn-primary flex-1" id="ls-grade-good">Got It</button>
-          </div>
-        ` : `
-          <div class="read-actions">
-            <button type="button" class="btn-tonal" id="ls-hear">
-              <span class="material-symbols-rounded">volume_up</span>
-              <span>Hear</span>
-            </button>
-            <button type="button" class="btn-tonal" id="ls-slow">
-              <span class="material-symbols-rounded">slow_motion_video</span>
-              <span>0.75×</span>
-            </button>
-            <button type="button" class="btn-primary flex-1" id="ls-next">Next Clause →</button>
-          </div>
-        `}
       </div>
     `;
   }
@@ -1283,7 +1286,7 @@ export function mountJoineryLab(container, ctx) {
     container.querySelectorAll('[data-ls-reg]').forEach(btn => {
       btn.addEventListener('click', () => {
         listenRegister = btn.dataset.lsReg === 'polite' ? 'polite' : 'plain';
-        listenRegisterOverridden = true;
+        listenRegisterOverridden = listenRegister !== listenRegisterInitial;
         render();
         fireListenAudio(listenClause, { reg: listenRegister });
       });

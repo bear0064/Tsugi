@@ -1,4 +1,4 @@
-import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining, getWordMasteryPips } from '../engine/fsrs.js';
+import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining, getWordMasteryPips, getWordPosLabel, getWordDistractorFamily } from '../engine/fsrs.js';
 import { getWordsForPackScope } from '../engine/semantics.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
@@ -34,14 +34,17 @@ export function pickPulseDistractors(word, dictionary, count = 3, opts = {}) {
   const primary = Array.isArray(dictionary) ? dictionary : [];
   const secondary = Array.isArray(fallbackDictionary) && fallbackDictionary.length ? fallbackDictionary : [];
 
+  const targetFamily = getWordDistractorFamily(word);
   const addCascade = (pool) => {
     if (!pool.length || picked.length >= count) return;
     if (earScriptQuiz) {
+      if (targetFamily) takeFrom(pool.filter(d => d.script === word.script && getWordDistractorFamily(d) === targetFamily));
       takeFrom(pool.filter(d => d.script === word.script && posGroup(d.pos) === targetGroup));
       takeFrom(pool.filter(d => d.script === word.script));
       takeFrom(pool.filter(d => posGroup(d.pos) === targetGroup));
       takeFrom(pool);
     } else {
+      if (targetFamily) takeFrom(pool.filter(d => getWordDistractorFamily(d) === targetFamily));
       takeFrom(pool.filter(d => posGroup(d.pos) === targetGroup));
       takeFrom(pool);
     }
@@ -438,7 +441,7 @@ export function mountFocusPulse(container, ctx) {
         <div class="repair-card fade-in">
           <div class="repair-top">
             <div>
-              <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · ${escapeHtml(fmtBadge(w))} · ${w.pos.replace('_', ' ')}</div>
+              <div class="repair-label">${card.outcome === 'timeout' ? 'Ring Closed' : 'Missed'} · ${escapeHtml(fmtBadge(w))} · ${escapeHtml(getWordPosLabel(w))}</div>
               <div class="repair-reading">
                 ${renderPitchHTML(w.kana, w.pitch)}
                 ${hideRomaji ? '' : `<span class="muted">(${wordToRomaji(w.kana)})</span>`}
