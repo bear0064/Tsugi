@@ -435,9 +435,9 @@ export function mountClauseWeaver(container, ctx) {
         </div>
         <div class="row-wrap" style="gap:6px;">
           ${finished ? `
-            <div class="pace-group" role="group" aria-label="Compare Plain vs Polite on this clause">
-              <button type="button" class="pace-btn ${!isPolite ? 'is-active' : ''}" data-cw-reg="plain" title="Compare Plain (this card only)">Plain</button>
-              <button type="button" class="pace-btn ${isPolite ? 'is-active' : ''}" data-cw-reg="polite" title="Compare Polite (this card only)">Polite</button>
+            <div class="pace-group" role="group" aria-label="Compare Casual vs Everyday on this clause">
+              <button type="button" class="pace-btn ${!isPolite ? 'is-active' : ''}" data-cw-reg="plain" title="Compare Casual / タメ口 (this card only)">Casual</button>
+              <button type="button" class="pace-btn ${isPolite ? 'is-active' : ''}" data-cw-reg="polite" title="Compare Everyday / です・ます (this card only)">Everyday</button>
             </div>
           ` : `
             <button type="button" class="chip-toggle ${showGlosses ? 'is-active' : ''}" id="cw-glosses">${showGlosses ? 'Meanings' : 'Kana'}</button>

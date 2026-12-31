@@ -233,7 +233,7 @@ export function conjugateVerb(word, targetForm, polite = false) {
       const tag = pre ? `Compound する (${pre} + する)` : 'Irregular · する';
       const map = {
         plain: polite ? { jp:`${pre}します`, kana:`${kPre}します`, stem:`${pre}し`, helper:'ます', shift:`${tag} → し + ます`, lesson:9 }
-                      : { jp:`${pre}する`, kana:`${kPre}する`, stem:`${pre}する`, helper:'', shift:'Plain engine', lesson:1 },
+                      : { jp:`${pre}する`, kana:`${kPre}する`, stem:`${pre}する`, helper:'', shift:'Root engine (普通形)', lesson:1 },
         negative: polite ? { jp:`${pre}しません`, kana:`${kPre}しません`, stem:`${pre}し`, helper:'ません', shift:`${tag} → し + ません`, lesson:10 }
                          : { jp:`${pre}しない`, kana:`${kPre}しない`, stem:`${pre}し`, helper:'ない', shift:`${tag} → し + ない`, lesson:10 },
         past: polite ? { jp:`${pre}しました`, kana:`${kPre}しました`, stem:`${pre}し`, helper:'ました', shift:`${tag} → し + ました`, lesson:11 }
@@ -257,7 +257,7 @@ export function conjugateVerb(word, targetForm, polite = false) {
       const kChar = surface.endsWith('来る') ? '来' : 'く';
       const map = {
         plain: polite ? { jp:`${pre}${kChar}ます`, kana:`${kPre}きます`, stem:`${pre}${kChar}(き)`, helper:'ます', shift:'Irregular · 来る → き + ます', lesson:9 }
-                      : { jp:`${pre}${kChar}る`, kana:`${kPre}くる`, stem:`${pre}${kChar}る`, helper:'', shift:'Plain engine', lesson:1 },
+                      : { jp:`${pre}${kChar}る`, kana:`${kPre}くる`, stem:`${pre}${kChar}る`, helper:'', shift:'Root engine (普通形)', lesson:1 },
         negative: polite ? { jp:`${pre}${kChar}ません`, kana:`${kPre}きません`, stem:`${pre}${kChar}(き)`, helper:'ません', shift:'Irregular · 来る → き + ません', lesson:10 }
                          : { jp:`${pre}${kChar}ない`, kana:`${kPre}こない`, stem:`${pre}${kChar}(こ)`, helper:'ない', shift:'Irregular · 来る → こ + ない', lesson:10 },
         past: polite ? { jp:`${pre}${kChar}ました`, kana:`${kPre}きました`, stem:`${pre}${kChar}(き)`, helper:'ました', shift:'Irregular · 来る → き + ました', lesson:11 }
@@ -283,7 +283,7 @@ export function conjugateVerb(word, targetForm, polite = false) {
     if (targetForm === 'plain') {
       return polite
         ? { jp: stem + 'ます', kana: kStem + 'ます', stem, helper: 'ます', shift: 'Ichidan · drop る + ます', lesson: 9 }
-        : { jp: surface, kana, stem: surface, helper: '', shift: 'Ichidan plain engine', lesson: 1 };
+        : { jp: surface, kana, stem: surface, helper: '', shift: 'Ichidan root engine (普通形)', lesson: 1 };
     }
     if (targetForm === 'negative') {
       return polite
@@ -321,7 +321,7 @@ export function conjugateVerb(word, targetForm, polite = false) {
     if (targetForm === 'plain') {
       return polite
         ? { jp: base + iChar + 'ます', kana: kBase + iChar + 'ます', stem: base + iChar, helper: 'ます', shift: `Godan · ${kLast} → ${iChar} (い-stem) + ます`, lesson: 9 }
-        : { jp: surface, kana, stem: surface, helper: '', shift: 'Godan plain engine', lesson: 1 };
+        : { jp: surface, kana, stem: surface, helper: '', shift: 'Godan root engine (普通形)', lesson: 1 };
     }
 
     if (targetForm === 'negative') {
@@ -432,7 +432,7 @@ export function conjugateEnginePolite(word, form = 'plain') {
     return conjugateVerb(word, form, true);
   }
   if (word.pos === 'i_adj' || word.pos === 'na_adj' || word.pos === 'noun') {
-    return { jp: `${word.kanji}です`, kana: `${word.kana}です`, shift: 'Polite です' };
+    return { jp: `${word.kanji}です`, kana: `${word.kana}です`, shift: 'Everyday です (丁寧)' };
   }
   return { jp: word.kanji, kana: word.kana, shift: '' };
 }
@@ -500,6 +500,16 @@ function toPoliteCars(cars, engineWord, form = 'plain') {
     }
     return c;
   });
+}
+
+function buildPoliteClauseExplanation(baseExplanation, plainTokens, politeTokens) {
+  const base = String(baseExplanation || '').trim();
+  const pLast = plainTokens?.[plainTokens.length - 1]?.surface;
+  const polLast = politeTokens?.[politeTokens.length - 1]?.surface;
+  if (!base || !pLast || !polLast || pLast === polLast) return base;
+  if (base.includes(polLast)) return base;
+  const trimmed = base.replace(/[.。]+$/, '');
+  return `${trimmed} · Everyday (丁寧): ${pLast} → ${polLast}.`;
 }
 
 function formatBLineGloss(bEn, bEnd) {
@@ -1358,7 +1368,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
       answer: 'だ',
       choices: ['だ', 'を', 'に', 'で'],
       english: `${isPluralCop ? 'These are' : 'This is'} ${npIndef}.`,
-      explanation: `Nouns need the copula だ (polite です) to close an identity engine: ${koreW.kanji}は ${copulaObj.kanji}だ.`,
+      explanation: `Nouns need the copula だ (Everyday です) to close an identity engine: ${koreW.kanji}は ${copulaObj.kanji}だ.`,
       cars: [
         { kind: 'flag', jp: `${koreW.kanji} は`, kana: `${koreW.kana}は`, gloss: 'as for this [topic]' },
         { kind: 'engine', jp: `${copulaObj.kanji} だ`, kana: `${copulaObj.kana}だ`, gloss: `${isPluralCop ? 'are' : 'is'} ${npIndef} [copula]` }
@@ -1591,6 +1601,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary) {
     politeKana: politeTokens.map(t => t.kana).join(' '),
     english: chosen.english,
     explanation: chosen.explanation,
+    politeExplanation: buildPoliteClauseExplanation(chosen.explanation, plainTokens, politeTokens),
     tokens: plainTokens,
     politeTokens,
     cars: chosen.cars,
@@ -1735,6 +1746,7 @@ function buildWeaverPuzzleFromClause(cl, pool, allDictionary) {
     lesson: cl.lesson,
     spotlightContext: cl.spotlightContext || null,
     explanation: cl.explanation,
+    politeExplanation: cl.politeExplanation || buildPoliteClauseExplanation(cl.explanation, cl.tokens, cl.politeTokens),
     fullJp: cl.fullJp,
     fullKana: cl.fullKana,
     politeJp: cl.politeJp,
@@ -1777,6 +1789,7 @@ function buildFallbackWeaverClause(pool, allDictionary) {
     lesson: 6,
     english: `I read ${formatEnNounPhrase(book, 'indef')} ${locPhrase}.`,
     explanation: `${cafe.kanji}で (arena) + ${book.kanji}を (target) + ${readV.kanji} (engine).`,
+    politeExplanation: buildPoliteClauseExplanation(`${cafe.kanji}で (arena) + ${book.kanji}を (target) + ${readV.kanji} (engine).`, tokens, politeTokens),
     fullJp: tokens.map(t => t.surface).join(' '),
     fullKana: tokens.map(t => t.kana).join(' '),
     politeJp: politeTokens.map(t => t.surface).join(' '),
@@ -2538,8 +2551,8 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
       if (!kore || !item) return null;
       const isPl = getSem(item)?.article === 'plural';
       const np = formatEnNounPhrase(item, 'indef');
-      const posCop = polite ? pTok('です', 'is [polite]') : pTok('だ', 'is [copula]');
-      const negCop = polite ? pTok('じゃないです', 'is not [polite]') : pTok('じゃない', 'is not [neg]');
+      const posCop = polite ? pTok('です', 'is [everyday]') : pTok('だ', 'is [copula]');
+      const negCop = polite ? pTok('じゃないです', 'is not [everyday]') : pTok('じゃない', 'is not [neg]');
       const pastCop = polite ? makeSwitchChoice('でした', 'でした', 'でした · was') : makeSwitchChoice('だった', 'だった', 'だった · was');
       return {
         kind: 'shift',
@@ -2619,7 +2632,7 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
         familyLabel: `Engine Shift · ${formLabels[targetForm]}`,
         badge: 'Meaning Shift',
         lesson: targetConj.lesson || 10,
-        contextCue: `Live sentence mutation (${polite ? 'Polite' : 'Plain'})`,
+        contextCue: `Live sentence mutation (${polite ? 'Everyday · です/ます' : 'Casual · タメ口'})`,
         beforeEnglish: `(${timeGloss}) I ${vBase} ${np}.`,
         targetEnglish: targetEnMap[targetForm],
         prompt: 'Tap the sentence engine at the end of the train, then mutate it to match the shift.',
@@ -2687,10 +2700,10 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
           familyLabel: 'Questions · か vs の？',
           badge: 'Register Fault',
           lesson: 13,
-          contextCue: 'Friendly casual question (avoid rough plain + か)',
+          contextCue: 'Friendly casual question (avoid rough タメ口 + か)',
           beforeEnglish: null,
           targetEnglish: `Are you going to ${vBase} ${np}? (friendly casual)`,
-          prompt: 'Plain verb + か sounds gruff in casual speech. Tap the harsh question bolt & soften it.',
+          prompt: 'Casual verb + か sounds gruff in タメ口. Tap the harsh question bolt & soften it.',
           tokens: [nTok(obj), pTok('を', 'target'), vt, pTok('か', 'rough Q')],
           fixedTokens: [nTok(obj), pTok('を', 'target'), vt, pTok('の？', 'casual Q')],
           faultIndex: 3,
@@ -2700,7 +2713,7 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
             makeSwitchChoice('だ', 'だ', 'だ · copula (invalid on verb)'),
             makeSwitchChoice('から', 'から', 'から · because')
           ],
-          deltaSummary: `In casual speech, attaching か directly to a plain verb (${vt.surface}か) sounds blunt or gruff — use ${vt.surface}の？ (or polite ${conjugateVerb(verb, 'plain', true)?.jp || vt.surface}か？).`
+          deltaSummary: `In casual speech (タメ口), attaching か directly to a root verb (${vt.surface}か) sounds blunt or gruff — use ${vt.surface}の？ (or Everyday ${conjugateVerb(verb, 'plain', true)?.jp || vt.surface}か？).`
         };
       }
 
@@ -2710,7 +2723,7 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
         const readV = byKana('よむ');
         if (place && book && readV) {
           const rvt = vTok(readV, 'plain');
-          const qEnd = polite ? pTok('か？', 'polite Q') : pTok('の？', 'casual Q');
+          const qEnd = polite ? pTok('か？', 'everyday Q') : pTok('の？', 'casual Q');
           const bNp = formatEnNounPhrase(book, 'indef');
           const loc = formatEnLocation(place);
           return {
@@ -2738,7 +2751,7 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
       }
 
       if (variant === 'inplace_what') {
-        const qEnd = polite ? pTok('か？', 'polite Q') : pTok('の？', 'casual Q');
+        const qEnd = polite ? pTok('か？', 'everyday Q') : pTok('の？', 'casual Q');
         return {
           kind: 'shift',
           family: 'questions',
@@ -2774,10 +2787,10 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
       return {
         kind: 'shift',
         family: 'questions',
-        familyLabel: `Questions · ${polite ? 'Polite か？' : 'Casual の？'}`,
+        familyLabel: `Questions · ${polite ? 'Everyday か？' : 'Casual の？'}`,
         badge: 'Question Shift',
         lesson: polite ? 9 : 13,
-        contextCue: `Turn statement into a question (${polite ? 'Polite ます + か？' : 'Casual plain + の？'})`,
+        contextCue: `Turn statement into a question (${polite ? 'Everyday ます + か？' : 'Casual タメ口 + の？'})`,
         beforeEnglish: `You will ${vBase} ${np}.`,
         targetEnglish: `Will you ${vBase} ${np}?`,
         prompt: 'Keep the exact word order — tap the engine and clip on the question ending.',
@@ -2791,8 +2804,8 @@ export function buildSwitchyardPuzzle(pool, allDictionary, { polite = false, kan
           ...(pastConj ? [makeSwitchChoice(pastConj.jp, pastConj.kana, `${pastConj.jp} · past`)] : [])
         ],
         deltaSummary: polite
-          ? `In polite Japanese, adding か？ straight to the end of ${vt.surface} turns any statement into a question without moving a single word.`
-          : `In friendly casual Japanese, adding の？ (or rising tone) to ${vt.surface} turns a statement into a warm question without sounding rough.`
+          ? `In Everyday Japanese (丁寧), adding か？ straight to the end of ${vt.surface} turns any statement into a question without moving a single word.`
+          : `In friendly casual Japanese (タメ口), adding の？ (or rising tone) to ${vt.surface} turns a statement into a warm question without sounding rough.`
       };
     }
   };

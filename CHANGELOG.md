@@ -2,6 +2,14 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.13] - 2026-12-30
+
+### Fixed
+- **Cumulative Grammar & Clause Weaver Sync (`engine/grammar.js`, `modes/clause-weaver.js`):** Bundled the updated Everyday (`丁寧`) `politeExplanation` builder (`buildPoliteClauseExplanation()`) and aligned Casual/Everyday labels into the release package so `buildWeaverPuzzle()` always attaches Everyday explanation bridges and all `11/11` Node unit tests pass cleanly.
+
+### Changed
+- **Version & Service Worker Cache Bump (`engine/version.js`, `sw.js`, `index.html`, `package.json`, `README.md`, `tests/`):** Bumped SemVer and offline cache key to `v0.5.13` (`tsugi-jp-0.5.13`) so installed PWAs cleanly pull the fixed build without cache collisions.
+
 ## [0.5.12] - 2026-12-30
 
 ### Added
