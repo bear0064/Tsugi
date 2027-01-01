@@ -24,8 +24,26 @@ export function createWordRecord(wordId) {
       grammar: createEmptyAxis()
     },
     graduated: false,
+    introduced: false,
     firstSeen: Date.now()
   };
+}
+
+export function isWordIntroduced(record) {
+  if (!record || typeof record !== 'object') return false;
+  if (record.introduced || record.graduated) return true;
+  const axes = record.axes || {};
+  return AXES.some(ax => (axes[ax]?.reps || 0) > 0 || (axes[ax]?.lapses || 0) > 0);
+}
+
+export function markWordIntroduced(state, wordId) {
+  if (!state || !wordId) return null;
+  if (!state.progress || typeof state.progress !== 'object') state.progress = {};
+  if (!state.progress[wordId]) {
+    state.progress[wordId] = createWordRecord(wordId);
+  }
+  state.progress[wordId].introduced = true;
+  return state.progress[wordId];
 }
 
 export function sanitizeAxisAvgMs(axis, maxResponseMs = MAX_WORD_RESPONSE_MS) {
@@ -163,9 +181,11 @@ export function shouldShowKanji(word, record, scriptMode = 'ladder') {
   if (word.script !== 'kanji') return false;
   if (scriptMode === 'kana') return false;
   if (scriptMode === 'kanji') return true;
-  const s = record?.axes?.sound?.reps || 0;
-  const m = record?.axes?.meaning?.reps || 0;
-  return (s + m) >= 2;
+  const sReps = record?.axes?.sound?.reps || 0;
+  const mReps = record?.axes?.meaning?.reps || 0;
+  const sStab = record?.axes?.sound?.s || 0;
+  const mStab = record?.axes?.meaning?.s || 0;
+  return sReps >= 2 && mReps >= 2 && sStab >= 1.1 && mStab >= 1.1;
 }
 
 export function weakestAxis(word, record, scriptMode = 'ladder') {
@@ -231,6 +251,7 @@ export function recordAttempt(state, dictionary, wordId, axis, telemetry = {}) {
     state.progress[wordId] = createWordRecord(wordId);
   }
   const rec = state.progress[wordId];
+  rec.introduced = true;
   const grade = inferGrade(telemetry);
   const capMs = axis === 'grammar' ? MAX_CLAUSE_RESPONSE_MS : MAX_WORD_RESPONSE_MS;
   const inWarmup = getWarmupRemaining(state) > 0;

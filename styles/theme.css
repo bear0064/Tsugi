@@ -40,7 +40,7 @@ html, body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: max(12px, calc(8px + env(safe-area-inset-top, 0px))) 14px calc(96px + env(safe-area-inset-bottom, 0px));
+  padding: max(12px, calc(8px + env(safe-area-inset-top, 0px))) 14px calc(116px + env(safe-area-inset-bottom, 0px));
   gap: 12px;
 }
 
@@ -3597,4 +3597,95 @@ html, body {
 }
 .weaver-reg-bar {
   margin-bottom: 4px;
+}
+
+/* === v0.5.15: Cold-Start Seed Card, Tappable Charged Rail & Touch-Selection Hygiene === */
+.stage-card,
+.choice-btn,
+.tile-btn,
+.rail-chip,
+.pulse-core,
+.pulse-ring-wrap,
+.weaver-board,
+.weaver-track,
+.slicer-strip,
+.sw-track,
+.listen-mask-card,
+.hero-word-btn,
+.read-tok {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+button.rail-chip.is-inspectable {
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.rail-chip.is-inspectable:hover {
+  border-color: var(--ok);
+  background: var(--surf2);
+}
+
+button.rail-chip.is-inspectable:active {
+  transform: scale(0.96);
+}
+
+.seed-card {
+  gap: 12px;
+}
+
+.seed-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surf2);
+  border: 1px solid var(--border);
+}
+
+.seed-furi {
+  font-size: 0.92rem;
+  color: var(--pri);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.seed-word {
+  font-size: 2.3rem;
+  font-weight: 760;
+  line-height: 1.15;
+}
+
+.seed-pitch-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.seed-meaning {
+  font-size: 1.1rem;
+  margin-top: 2px;
+}
+
+.seed-audio-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.seed-note {
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--muted);
 }

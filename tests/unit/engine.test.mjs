@@ -51,7 +51,11 @@ const {
   MAX_CLAUSE_RESPONSE_MS,
   refillActiveBucket,
   getWordPosLabel,
-  getWordDistractorFamily
+  getWordDistractorFamily,
+  shouldShowKanji,
+  isWordIntroduced,
+  markWordIntroduced,
+  createWordRecord
 } = fsrsMod;
 const { mergeLexiconPacks, getWordsForPackScope, validateLexiconSemantics } = semMod;
 const { buildClauseFromWords, buildWeaverPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } = gramMod;
@@ -78,8 +82,8 @@ function loadFreshBackupState() {
   return store.importJSON(fixtureRawText);
 }
 
-test('v0.5.14 version & multi-pack catalog integrity', () => {
-  assert.equal(versionMod.APP_VERSION, '0.5.14');
+test('v0.5.15 version & multi-pack catalog integrity', () => {
+  assert.equal(versionMod.APP_VERSION, '0.5.15');
   assert.ok(installedPacks.length >= 4, 'Expected at least 4 dictionary packs (Freq 1, N5, Freq 2, Glue)');
   assert.ok(allPacksDict.length >= 1100, `Expected >= 1100 unique words, got ${allPacksDict.length}`);
   const val = validateLexiconSemantics(allPacksDict);
@@ -477,4 +481,78 @@ test('v0.5.14 Glue 3-slot cap, family distractors, live polite Weaver, spoiler-f
     settings: { ...st.settings, snapMeaningInput: 'invalid' }
   }));
   assert.equal(rtBad.settings.snapMeaningInput, 'quiz');
+});
+
+
+test('v0.5.15 Cold-start Seed Card, tightened ladder Kanji gate, Pulse guard & Glue grammar fixes', () => {
+  // 1. Zero-credit Seed introduction & tightened ladder Kanji floor
+  const st = store.importSyncCode(store.exportSyncCode(loadFreshBackupState()));
+  const kanjiW = allPacksDict.find(w => w.script === 'kanji' && !st.progress[w.id]);
+  assert.ok(kanjiW, 'Expected an unseen kanji word');
+  assert.equal(isWordIntroduced(st.progress[kanjiW.id]), false);
+  markWordIntroduced(st, kanjiW.id);
+  assert.equal(isWordIntroduced(st.progress[kanjiW.id]), true);
+  assert.ok(Object.values(st.progress[kanjiW.id].axes).every(a => a.reps === 0 && a.lapses === 0), 'Seed must log zero FSRS reps/lapses');
+
+  const oneRepRec = {
+    axes: {
+      sound: { reps: 1, s: 0.9, lapses: 0 },
+      meaning: { reps: 1, s: 0.9, lapses: 0 },
+      kanji: { reps: 0, s: 0.45, lapses: 0 },
+      grammar: { reps: 0, s: 0.45, lapses: 0 }
+    }
+  };
+  const twoRepRec = {
+    axes: {
+      sound: { reps: 2, s: 1.4, lapses: 0 },
+      meaning: { reps: 2, s: 1.4, lapses: 0 },
+      kanji: { reps: 0, s: 0.45, lapses: 0 },
+      grammar: { reps: 0, s: 0.45, lapses: 0 }
+    }
+  };
+  assert.equal(shouldShowKanji(kanjiW, oneRepRec, 'ladder'), false, '1+1 rep word must stay in kana in ladder mode');
+  assert.equal(shouldShowKanji(kanjiW, twoRepRec, 'ladder'), true, '2+2 rep stabilized word unlocks kanji in ladder mode');
+
+  // 2. Focus Pulse avoids unintroduced 0-rep bench words when introduced words exist
+  const fpState = store.importSyncCode(store.exportSyncCode(st));
+  fpState.activeIds = allPacksDict.slice(0, 12).map(w => w.id);
+  const introIds = new Set(fpState.activeIds.slice(0, 5));
+  for (const id of fpState.activeIds) {
+    fpState.progress[id] = createWordRecord(id);
+    if (introIds.has(id)) fpState.progress[id].introduced = true;
+  }
+  for (let i = 0; i < 40; i++) {
+    const picked = selectPulseWord(fpState, allPacksDict, 'bench', Date.now(), () => (i + 0.5) / 40, { earMode: false });
+    assert.ok(introIds.has(picked.word.id), `Pulse served unintroduced word ${picked.word.id}`);
+  }
+
+  // 3. どんな + 好き polite ですか？, [subject] label & preference-noun filter (no パスポート)
+  const donna = allPacksDict.find(w => w.kana === 'どんな');
+  const passport = allPacksDict.find(w => w.kana === 'パスポート');
+  const flower = allPacksDict.find(w => w.kana === 'はな' && w.kanji === '花');
+  const suki = allPacksDict.find(w => w.kana === 'すき');
+  assert.ok(donna && passport && flower && suki);
+  for (let i = 0; i < 25; i++) {
+    const cl = buildClauseFromWords([donna], [donna, passport, flower, suki], allPacksDict);
+    if (cl.kind === 'particle' && cl.tokens.some(t => t.surface === 'どんな')) {
+      assert.ok(cl.politeJp.endsWith('ですか？'), `Missing polite ですか？: ${cl.politeJp}`);
+      assert.ok(cl.fullJp.endsWith('？') && !cl.fullJp.includes('だ'), `Bad casual question: ${cl.fullJp}`);
+      assert.ok(!cl.fullJp.includes('パスポート'), `Non-preference noun leaked into 好き: ${cl.fullJp}`);
+      assert.ok(cl.politeCars.some(c => /\[subject\]/.test(c.gloss)) && !cl.politeCars.some(c => /\[target\]/.test(c.gloss)));
+      assert.ok(!cl.exchange?.polite?.bJp?.endsWith('？？') && !cl.exchange?.polite?.bJp?.endsWith('よ。'), `Bad B-line ending: ${cl.exchange?.polite?.bJp}`);
+    }
+  }
+
+  // 4. こんな + が A+B dialogue uses natural backward-spotlight opener (どんな…がですか？)
+  const konna = allPacksDict.find(w => w.kana === 'こんな');
+  const cheese = allPacksDict.find(w => w.kana === 'チーズ') || allPacksDict.find(w => w.kana === 'ほん');
+  const takai = allPacksDict.find(w => w.kana === 'たかい');
+  assert.ok(konna && cheese && takai);
+  for (let i = 0; i < 20; i++) {
+    const cl = buildClauseFromWords([konna], [konna, cheese, takai], allPacksDict);
+    if (cl.kind === 'particle' && cl.tokens.some(t => t.surface === 'こんな')) {
+      assert.ok(cl.exchange?.polite?.aJp?.includes('どんな'), `Expected どんな spotlight opener, got: ${cl.exchange?.polite?.aJp}`);
+      assert.ok(!cl.exchange?.polite?.aJp?.includes('はどうですか'), `Old topic opener leaked: ${cl.exchange?.polite?.aJp}`);
+    }
+  }
 });

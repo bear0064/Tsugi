@@ -531,7 +531,8 @@ function buildPoliteClauseExplanation(baseExplanation, plainTokens, politeTokens
   }
   if (base.includes(polLast)) return base;
   const trimmed = base.replace(/[.。]+$/, '');
-  return `${trimmed} · Everyday (丁寧): ${pLast} → ${polLast}.`;
+  const endPunct = /[？?。!！]$/.test(polLast) ? '' : '.';
+  return `${trimmed} · Everyday (丁寧): ${pLast} → ${polLast}${endPunct}`;
 }
 
 function formatBLineGloss(bEn, bEnd) {
@@ -1614,22 +1615,42 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
     });
   }
 
-  // === v0.5.14: Joinery Glue Prenominal Pointer & Intransitive Verb Templates ===
+  // === v0.5.14–0.5.15: Joinery Glue Prenominal Pointer & Intransitive Verb Templates ===
   const gluePrenom = priorityWords.find(w => Array.isArray(w.tags) && w.tags.includes('prenominal'))
     || findMatch(w => Array.isArray(w.tags) && w.tags.includes('prenominal'));
   const glueTargetObj = copulaObj || buyObj;
   const glueAdj = findMatch(w => (w.pos === 'i_adj' || w.pos === 'na_adj') && glueTargetObj && isAdjCompatibleWithNoun(w, glueTargetObj));
   const glueLikeAdj = universe.find(w => w.kana === 'すき') || allDictionary.find(w => w.kana === 'すき');
-  if (gluePrenom && glueTargetObj && glueAdj) {
+  const LIKEABLE_DOMAINS = new Set(['food', 'drink', 'media', 'animal', 'color']);
+  const isPreferenceNoun = (w) => {
+    if (!w || w.pos !== 'noun') return false;
+    const dom = w.semantics?.domain;
+    if (LIKEABLE_DOMAINS.has(dom)) return true;
+    if (isEdible(w) || isDrinkable(w) || isReadable(w)) return true;
+    return ['はな', 'スポーツ', 'サッカー', 'テニス', 'りょこう', 'くるま', 'てんき', 'きせつ'].includes(w.kana);
+  };
+  const glueLikeObj = priorityWords.find(isPreferenceNoun)
+    || findMatch(isPreferenceNoun)
+    || universe.find(w => w.kana === 'ほん')
+    || allDictionary.find(w => w.kana === 'ほん');
+  if (gluePrenom) {
     const preMap = {
       'この': 'This', 'その': 'That', 'あの': 'That', 'どの': 'Which',
       'こんな': 'This kind of', 'そんな': 'That kind of', 'あんな': 'That kind of', 'どんな': 'What kind of'
     };
     const isQ = ['どの', 'どんな'].includes(gluePrenom.kana);
-    const nounG = getGloss(glueTargetObj);
-    const adjG = cleanAdjGloss(glueAdj);
     const preWord = preMap[gluePrenom.kana] || getGloss(gluePrenom);
-    if (!isQ) {
+    const rubyTok = (w) => (w.kanji !== w.kana ? `${w.kanji}[${w.kana}]` : w.kanji);
+    if (!isQ && glueTargetObj && glueAdj) {
+      const nounG = getGloss(glueTargetObj);
+      const adjG = cleanAdjGloss(glueAdj);
+      const isKindFamily = ['こんな', 'そんな', 'あんな'].includes(gluePrenom.kana);
+      const qWord = isKindFamily ? 'どんな' : 'どの';
+      const qEnPrefix = isKindFamily ? 'What kind of' : 'Which';
+      const adjRuby = rubyTok(glueAdj);
+      const nounRuby = rubyTok(glueTargetObj);
+      const aPlainAdj = glueAdj.pos === 'na_adj' ? `${adjRuby} な の？` : `${adjRuby} の？`;
+      const aPoliteAdj = `${adjRuby} です か？`;
       templates.push({
         lesson: 7,
         engineWord: glueAdj,
@@ -1652,36 +1673,43 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
           { kind: 'engine', jp: glueAdj.pos === 'na_adj' ? `${glueAdj.kanji} だ` : glueAdj.kanji, kana: glueAdj.pos === 'na_adj' ? `${glueAdj.kana}だ` : glueAdj.kana, gloss: `is ${adjG} [engine]` }
         ],
         openers: [
-          { aPlain: `${gluePrenom.kanji} ${glueTargetObj.kanji}[${glueTargetObj.kana}] は どう？`, aPolite: `${gluePrenom.kanji} ${glueTargetObj.kanji}[${glueTargetObj.kana}] は どう です か？`, aEn: `How is ${preWord.toLowerCase()} ${nounG}?` }
+          { aPlain: `${qWord} ${nounRuby} が ${aPlainAdj}`, aPolite: `${qWord} ${nounRuby} が ${aPoliteAdj}`, aEn: `${qEnPrefix} ${nounG} is ${adjG}?` }
         ],
         bEnd: 'よ。'
       });
-    } else if (glueLikeAdj) {
+    } else if (isQ && glueLikeAdj && glueLikeObj) {
+      const likeNounG = getGloss(glueLikeObj);
       templates.push({
         lesson: 13,
         engineWord: glueLikeAdj,
         noWeaver: true,
-        prompt: `Snap the core subject particle marking "${preWord.toLowerCase()} ${nounG}" as liked`,
+        prompt: `Snap the core subject particle marking "${preWord.toLowerCase()} ${likeNounG}" as liked`,
         pre: [
           { word: gluePrenom, surface: gluePrenom.kanji, kana: gluePrenom.kana, role: 'car', gloss: getGloss(gluePrenom) },
-          { word: glueTargetObj, surface: glueTargetObj.kanji, kana: glueTargetObj.kana, role: 'car', gloss: nounG }
+          { word: glueLikeObj, surface: glueLikeObj.kanji, kana: glueLikeObj.kana, role: 'car', gloss: likeNounG }
         ],
         post: [
-          { word: glueLikeAdj, surface: glueLikeAdj.kanji, kana: glueLikeAdj.kana, role: 'engine', gloss: 'liked' },
-          { surface: 'だ', kana: 'だ', role: 'engine', gloss: 'is [copula]' }
+          { word: glueLikeAdj, surface: `${glueLikeAdj.kanji}？`, kana: `${glueLikeAdj.kana}？`, role: 'engine', gloss: 'liked? [casual Q]' }
+        ],
+        politePost: [
+          { word: glueLikeAdj, surface: `${glueLikeAdj.kanji}ですか？`, kana: `${glueLikeAdj.kana}ですか？`, role: 'engine', gloss: 'liked? [polite Q]' }
         ],
         answer: 'が',
         choices: ['が', 'を', 'に', 'で'],
-        english: `${preWord} ${nounG} do you like?`,
-        explanation: `${gluePrenom.kanji} modifies ${glueTargetObj.kanji} directly, and 好き takes が to mark the liked thing.`,
+        english: `${preWord} ${likeNounG} do you like?`,
+        explanation: `${gluePrenom.kanji} modifies ${glueLikeObj.kanji} directly, and 好き takes が to mark the liked subject.`,
         cars: [
-          { kind: 'car', jp: `${gluePrenom.kanji} ${glueTargetObj.kanji} が`, kana: `${gluePrenom.kana}${glueTargetObj.kana}が`, gloss: `${preWord.toLowerCase()} ${nounG} [target]` },
-          { kind: 'engine', jp: `${glueLikeAdj.kanji} だ`, kana: `${glueLikeAdj.kana}だ`, gloss: 'liked [engine]' }
+          { kind: 'car', jp: `${gluePrenom.kanji} ${glueLikeObj.kanji} が`, kana: `${gluePrenom.kana}${glueLikeObj.kana}が`, gloss: `${preWord.toLowerCase()} ${likeNounG} [subject]` },
+          { kind: 'engine', jp: `${glueLikeAdj.kanji}？`, kana: `${glueLikeAdj.kana}？`, gloss: 'liked? [engine]' }
+        ],
+        politeCars: [
+          { kind: 'car', jp: `${gluePrenom.kanji} ${glueLikeObj.kanji} が`, kana: `${gluePrenom.kana}${glueLikeObj.kana}が`, gloss: `${preWord.toLowerCase()} ${likeNounG} [subject]` },
+          { kind: 'engine', jp: `${glueLikeAdj.kanji}ですか？`, kana: `${glueLikeAdj.kana}ですか？`, gloss: 'liked? [polite Q]' }
         ],
         openers: [
           { aPlain: 'ちょっと 聞い[きい] て いい？', aPolite: '少し[すこし] 聞いて[きいて] も いい です か？', aEn: 'Can I ask you something?' }
         ],
-        bEnd: '？'
+        bEnd: ''
       });
     }
   }
@@ -1784,8 +1812,16 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
     { surface: chosen.answer, kana: chosen.answer, role: 'particle', gloss: 'coupled particle' },
     ...chosen.post
   ];
-  const politeTokens = toPoliteTokens(plainTokens, chosen.engineWord, 'plain');
-  const politeCars = toPoliteCars(chosen.cars, chosen.engineWord, 'plain');
+  const politeTokens = Array.isArray(chosen.politePost)
+    ? [
+        ...chosen.pre,
+        { surface: chosen.answer, kana: chosen.answer, role: 'particle', gloss: 'coupled particle' },
+        ...chosen.politePost
+      ]
+    : toPoliteTokens(plainTokens, chosen.engineWord, 'plain');
+  const politeCars = Array.isArray(chosen.politeCars)
+    ? chosen.politeCars
+    : toPoliteCars(chosen.cars, chosen.engineWord, 'plain');
 
   let spotlightContext = chosen.spotlightContext || null;
   if (!spotlightContext) {
@@ -1826,7 +1862,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
     politeTokens,
     cars: chosen.cars,
     politeCars,
-    exchange: chosen.openers ? buildInteractiveExchange(chosen.openers, plainTokens, politeTokens, chosen.bEnd || 'よ。', chosen.english) : null
+    exchange: chosen.openers ? buildInteractiveExchange(chosen.openers, plainTokens, politeTokens, chosen.bEnd !== undefined ? chosen.bEnd : 'よ。', chosen.english) : null
   };
 }
 

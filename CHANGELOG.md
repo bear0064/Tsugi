@@ -2,6 +2,22 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.15] - 2027-01-01
+
+### Added
+- **Inline First-Contact Seed Card in Snap Beat 1 (`engine/fsrs.js`, `modes/snap-run.js`, `styles/theme.css`):** Unintroduced `0`-rep words now open with a calm in-place **New Word · Seed** card (kanji + furigana, pitch contour, `Hear` / `0.75×`, meaning + POS, kanji bricks, and sound-alikes) before entering quiz recall. Dismissing sets `rec.introduced = true` with **zero FSRS mastery credit**.
+- **Tappable Charged Rail Chips with Dwell-Time Offset (`modes/snap-run.js`, `engine/app.js`, `styles/theme.css`):** Already-charged Beat 1 chips (`is-charged`) in the top Charge Rail now open the Word Joinery Inspector on tap so you can pause and consolidate a recent word without leaving the circuit—while active (`is-focus`) and pending (`???`) chips stay strictly locked and inspector dwell time is excluded from the active card's response timer.
+
+### Fixed
+- **Premature `ladder` Kanji Shock (`engine/fsrs.js`):** Tightened `shouldShowKanji()` in `ladder` mode from `(sound.reps + meaning.reps) >= 2` to `sound.reps >= 2 && meaning.reps >= 2 && sound.s >= 1.1 && meaning.s >= 1.1` so `1`-rep cold words stay in kana until both sound and meaning have footing.
+- **Focus Pulse Cold-Start Guard (`modes/focus-pulse.js`):** `pickWeightedBenchWord()` now prefers already-introduced bench words when available (falling back gracefully on Day 0), preventing blind timed ambushes on freshly rotated `0`-rep words.
+- **Mobile Long-Press Selection & OS Lookup Hygiene (`styles/theme.css`):** Locked accidental text selection and OS Look Up / Translate callouts strictly on active gameplay surfaces (`.stage-card`, `.choice-btn`, `.tile-btn`, `.rail-chip`, `.pulse-core`, `.read-tok`, etc.) while keeping Settings, sync codes, and the Word Inspector copyable, and increased bottom scroll clearance above the floating navigation bar.
+- **`Lab · Listen` 1-Tap `Got It` Advance (`modes/joinery-lab.js`):** Tapping **`Got It`** on an already-revealed `Self-Check` clause now advances immediately to the next blind clause (removing the redundant post-grade hold), while **`Missed`** retains the review hold (`Next Clause →`).
+- **Joinery Glue Question & Dialogue Pragmatics (`engine/grammar.js`):** Fixed `どんな / どの + 好き` to emit natural Casual (`好き？`) and Everyday polite (`好きですか？`) questions with zero orphan `です` wrap and zero duplicate punctuation, corrected `どんな [noun] が` carriage glosses from `[target]` to `[subject]`, restricted `好き` nouns to preference categories (blocking absurd collocations like `パスポート + 好き`), and fixed `こんな / この + が` A+B openers to ask backward-spotlight questions (`どんな…がですか？` / `どの…がですか？`) so B's `が` answer is pragmatically natural.
+
+### Changed
+- **88-Point In-App Self-Test & CI Coverage (`engine/app.js`, `tests/unit/engine.test.mjs`, `tests/e2e/app.spec.mjs`, `sw.js`, `engine/version.js`, `package.json`):** Added Self-Test checks `#85–#88` plus matching unit and Playwright E2E assertions; bumped SemVer and offline cache (`tsugi-jp-0.5.15`).
+
 ## [0.5.14] - 2026-12-31
 
 ### Added

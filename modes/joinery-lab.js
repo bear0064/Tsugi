@@ -193,7 +193,11 @@ export function mountJoineryLab(container, ctx) {
 
     ctx.saveState();
     ctx.maybeBackupNudge?.();
-    render();
+    if (correct) {
+      nextListenClause();
+    } else {
+      render();
+    }
   }
 
   function nextSwitchyardPuzzle() {

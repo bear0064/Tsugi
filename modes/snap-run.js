@@ -1,5 +1,5 @@
 import { parseMorae, buildSoundTiles, matchesMoraTile, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
-import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily } from '../engine/fsrs.js';
+import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily, isWordIntroduced, markWordIntroduced } from '../engine/fsrs.js';
 import { buildClauseFromWords } from '../engine/grammar.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -96,9 +96,12 @@ export function mountSnapRun(container, ctx) {
     const distractors = pickSamePosDistractors(word, ctx.dictionary, 3, getGlueDict());
     const meaningChoices = shuffle([word, ...distractors]);
 
+    const needsSeed = !isWordIntroduced(rec);
+
     return {
       word,
       showKanji,
+      needsSeed,
       peeked: false,
       taskType,
       morae,
@@ -131,6 +134,17 @@ export function mountSnapRun(container, ctx) {
     }
   }
 
+  function dismissSeedCard() {
+    if (!currentCard || !currentCard.needsSeed) return;
+    markWordIntroduced(ctx.state, currentCard.word.id);
+    ctx.saveState();
+    currentCard.needsSeed = false;
+    currentCard.startTs = performance.now();
+    audio.chime('tap');
+    render();
+    if (isAudioKanaSpell(currentCard)) fireAudioSpell(currentCard);
+  }
+
   function startCircuit() {
     beat = 1;
     chargeQueue = pickChargeQueue();
@@ -138,7 +152,11 @@ export function mountSnapRun(container, ctx) {
     currentClause = null;
     currentCard = prepareChargeCard(chargeQueue[0]);
     render();
-    if (isAudioKanaSpell(currentCard)) fireAudioSpell(currentCard);
+    if (currentCard.needsSeed) {
+      audio.speak(currentCard.word.kana, { apiKey: ctx.getApiKey() });
+    } else if (isAudioKanaSpell(currentCard)) {
+      fireAudioSpell(currentCard);
+    }
   }
 
   function advanceAfterCharge() {
@@ -146,7 +164,11 @@ export function mountSnapRun(container, ctx) {
     if (chargeIdx < chargeQueue.length) {
       currentCard = prepareChargeCard(chargeQueue[chargeIdx]);
       render();
-      if (isAudioKanaSpell(currentCard)) fireAudioSpell(currentCard);
+      if (currentCard.needsSeed) {
+        audio.speak(currentCard.word.kana, { apiKey: ctx.getApiKey() });
+      } else if (isAudioKanaSpell(currentCard)) {
+        fireAudioSpell(currentCard);
+      }
     } else {
       beat = 2;
       cardRegister = resolveClauseRegister(ctx.state.settings.register, circuitNum - 1);
@@ -309,6 +331,24 @@ export function mountSnapRun(container, ctx) {
     });
   }
 
+  function bindRailInspect() {
+    container.querySelectorAll('[data-rail-inspect]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const wid = btn.dataset.railInspect;
+        if (!wid || !ctx.openWordInspect) return;
+        const openedAt = performance.now();
+        audio.chime('tap');
+        ctx.openWordInspect(wid, {
+          onClose: () => {
+            const dwell = Math.max(0, performance.now() - openedAt);
+            if (beat === 1 && currentCard) currentCard.startTs += dwell;
+            else if (beat === 2 && currentClause) currentClause.startTs += dwell;
+          }
+        });
+      });
+    });
+  }
+
   function bindCarriageAudio() {
     container.querySelectorAll('.train-car[data-speak]').forEach(car => {
       car.addEventListener('click', (e) => {
@@ -327,6 +367,13 @@ export function mountSnapRun(container, ctx) {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
     if (beat === 1 && currentCard) {
+      if (currentCard.needsSeed) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          dismissSeedCard();
+        }
+        return;
+      }
       if (currentCard.failed && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
         advanceAfterCharge();
@@ -383,11 +430,20 @@ export function mountSnapRun(container, ctx) {
       <div class="charge-rail">
         ${chargeQueue.map((w, i) => {
           const st = beat > 1 || i < chargeIdx ? 'is-charged' : i === chargeIdx ? 'is-focus' : 'is-pending';
-          const hideRailWord = beat === 1 && (i > chargeIdx || (i === chargeIdx && (currentCard?.taskType === 'output' || isAudioKanaSpell(currentCard)) && !currentCard?.failed));
+          const hideRailWord = beat === 1 && (i > chargeIdx || (i === chargeIdx && !currentCard?.needsSeed && (currentCard?.taskType === 'output' || isAudioKanaSpell(currentCard)) && !currentCard?.failed));
+          if (st === 'is-charged') {
+            return `
+              <button type="button" class="rail-chip is-charged is-inspectable" data-rail-inspect="${escapeHtml(w.id)}" title="Tap to inspect charged word">
+                <span class="rail-dot"></span>
+                <span class="rail-word jp-font">${escapeHtml(w.kanji)}</span>
+                <span class="rail-rank">${escapeHtml(fmtBadge(w))}</span>
+              </button>
+            `;
+          }
           return `
             <div class="rail-chip ${st}">
               <span class="rail-dot"></span>
-              <span class="rail-word jp-font">${hideRailWord ? '???' : w.kanji}</span>
+              <span class="rail-word jp-font">${hideRailWord ? '???' : escapeHtml(w.kanji)}</span>
               <span class="rail-rank">${escapeHtml(fmtBadge(w))}</span>
             </div>
           `;
@@ -403,6 +459,66 @@ export function mountSnapRun(container, ctx) {
       const showPeekBar = !isOutput && !audioSpell && c.showKanji && c.word.kanji !== c.word.kana;
       const homophones = findHomophones(c.word, getGlueDict());
       const showRepairBricks = c.word.script !== 'katakana' && Boolean(c.word.bricks);
+
+      if (c.needsSeed) {
+        const posLabel = getWordPosLabel(c.word);
+        const hasDistinctKanji = c.word.kanji !== c.word.kana;
+        container.innerHTML = `
+          ${stepperHtml}
+          ${railHtml}
+          <div class="stage-card seed-card fade-in" id="sr-seed-card">
+            <div class="stage-meta">
+              <span class="meta-tag gold">New Word · Seed</span>
+              <span class="meta-tag">${escapeHtml(fmtBadge(c.word))} · ${escapeHtml(posLabel)}</span>
+            </div>
+            <div class="seed-hero">
+              ${hasDistinctKanji ? `<div class="seed-furi jp-font">${escapeHtml(c.word.kana)}</div>` : ''}
+              <div class="seed-word jp-font">${escapeHtml(c.word.kanji)}</div>
+              <div class="seed-pitch-row">
+                ${renderPitchHTML(c.word.kana, c.word.pitch)}
+                ${hideRomaji ? '' : `<span class="muted">(${wordToRomaji(c.word.kana)})</span>`}
+              </div>
+              <div class="seed-meaning">${c.word.emoji} <strong>${escapeHtml(c.word.meaning)}</strong></div>
+              <div class="seed-audio-row">
+                <button type="button" class="icon-pill" id="sr-seed-hear" aria-label="Hear word">
+                  <span class="material-symbols-rounded">volume_up</span>
+                  <span>Hear</span>
+                </button>
+                <button type="button" class="icon-pill" id="sr-seed-slow" aria-label="Hear word slowly">
+                  <span class="material-symbols-rounded">slow_motion_video</span>
+                  <span>0.75×</span>
+                </button>
+              </div>
+            </div>
+            ${showRepairBricks ? `
+              <div class="bricks-box">
+                <span class="material-symbols-rounded">extension</span>
+                <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
+              </div>
+            ` : ''}
+            ${homophones.length ? `
+              <div class="homophone-box">
+                <span class="material-symbols-rounded">hearing</span>
+                <span>Sound-alike (${escapeHtml(c.word.kana)}): ${homophones.map(h => `<button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(h.id)}">${escapeHtml(h.kanji)}</button> ${escapeHtml(h.meaning)}`).join(' · ')}</span>
+              </div>
+            ` : ''}
+            <div class="seed-note">First look — zero FSRS credit until you quiz it.</div>
+            <button type="button" class="btn-primary full-width" id="sr-seed-continue">Got it · Quiz me</button>
+          </div>
+        `;
+        container.querySelector('#sr-seed-hear')?.addEventListener('click', () => {
+          audio.speak(c.word.kana, { apiKey: ctx.getApiKey() });
+        });
+        container.querySelector('#sr-seed-slow')?.addEventListener('click', () => {
+          audio.speak(c.word.kana, { slow: true, apiKey: ctx.getApiKey() });
+        });
+        container.querySelector('#sr-seed-continue')?.addEventListener('click', () => {
+          dismissSeedCard();
+        });
+        bindBrickChips();
+        bindRailInspect();
+        return;
+      }
 
       let controlsHtml = '';
       if (c.failed) {
@@ -628,6 +744,7 @@ export function mountSnapRun(container, ctx) {
         completeChargeCard(false);
       });
       bindBrickChips();
+      bindRailInspect();
       return;
     }
 
@@ -719,6 +836,7 @@ export function mountSnapRun(container, ctx) {
       container.querySelectorAll('.couple-choice').forEach(btn => {
         btn.addEventListener('click', () => handleCoupleTap(btn.dataset.choice, btn));
       });
+      bindRailInspect();
       return;
     }
 

@@ -1,4 +1,4 @@
-import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining, getWordMasteryPips, getWordPosLabel, getWordDistractorFamily } from '../engine/fsrs.js';
+import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining, getWordMasteryPips, getWordPosLabel, getWordDistractorFamily, isWordIntroduced } from '../engine/fsrs.js';
 import { getWordsForPackScope } from '../engine/semantics.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
@@ -62,7 +62,10 @@ function pickWeightedBenchWord(pool, state, rand = Math.random, opts = {}) {
   const missSet = new Set(state?.recentMisses || []);
   const lastWordId = opts.lastWordId || null;
 
-  const weighted = pool.map(w => {
+  const introducedPool = pool.filter(w => isWordIntroduced(state?.progress?.[w.id]));
+  const activePool = introducedPool.length ? introducedPool : pool;
+
+  const weighted = activePool.map(w => {
     const rec = state?.progress?.[w.id];
     const targetAxis = earMode ? 'sound' : (shouldShowKanji(w, rec, scriptMode) ? 'kanji' : 'meaning');
     const ax = rec?.axes?.[targetAxis];
@@ -74,7 +77,7 @@ function pickWeightedBenchWord(pool, state, rand = Math.random, opts = {}) {
     if (missSet.has(w.id)) {
       weight *= 2.2;
     }
-    if (lastWordId && w.id === lastWordId && pool.length > 1) {
+    if (lastWordId && w.id === lastWordId && activePool.length > 1) {
       weight *= 0.15;
     }
     return { word: w, weight, targetAxis, stab };

@@ -47,7 +47,7 @@ test('boots cleanly with editorial splash, brand assets & Active 12 bench', asyn
   await page.goto('/');
 
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('#version-badge')).toHaveText('v0.5.14');
+  await expect(page.locator('#version-badge')).toHaveText('v0.5.15');
   await expect(page.locator('.bench-chip')).toHaveCount(12);
 
   await expect.poll(async () =>
@@ -63,8 +63,10 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   await page.goto('/');
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
 
-  // 1. Snap & Run
+  // 1. Snap & Run (Cold-Start Seed Card -> Beat 1 Quiz)
   await page.click('.nav-btn[data-mode="snap"]');
+  await expect(page.locator('#sr-seed-card')).toBeVisible();
+  await page.click('#sr-seed-continue');
   await expect(page.locator('.stage-card')).toBeVisible();
   const tileBtn = page.locator('.tile-btn').first();
   const choiceBtn = page.locator('.choice-btn').first();
@@ -120,6 +122,15 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   }
   await expect(lsRead).toBeVisible();
   await page.click('#ls-grade-good');
+  await expect(page.locator('.circuit-badge')).toContainText('Heard 1');
+  const lsRead2 = page.locator('#ls-read-tokens');
+  const lsReveal2 = page.locator('#ls-reveal');
+  await expect(lsRead2.or(lsReveal2)).toBeVisible();
+  if (!(await lsRead2.isVisible())) {
+    await lsReveal2.click({ timeout: 2500 }).catch(() => {});
+  }
+  await expect(lsRead2).toBeVisible();
+  await page.click('#ls-grade-miss');
   await expect(page.locator('#ls-next')).toBeVisible();
 
   // 5. Kanji Brick Sheet (catches openBrickSheet paneScope crash) & Library Tabs
@@ -145,7 +156,7 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });
 
-test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 84/84 in-app Self-Test', async ({ page }) => {
+test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 88/88 in-app Self-Test', async ({ page }) => {
   const errors = attachErrorGuard(page);
   await page.goto('/');
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
@@ -192,6 +203,6 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   const passed = lines.filter(l => l.startsWith('✓'));
 
   expect(failed, `Self-test failures:\n${failed.join('\n')}`).toEqual([]);
-  expect(passed.length).toBe(84);
+  expect(passed.length).toBe(88);
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });

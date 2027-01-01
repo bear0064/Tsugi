@@ -10,6 +10,7 @@ import {
   armWarmupIfNeeded, getWarmupRemaining, classifyError,
   getGrammarPatternHealth, getBenchGraduationBlocker, getTrainingWheelsMilestone,
   resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily,
+  shouldShowKanji, isWordIntroduced, markWordIntroduced,
   MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS, WARMUP_GAP_MS
 } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
@@ -740,10 +741,10 @@ class TsugiApp {
       getApiKey: () => this.getApiKey(),
       openSchematic: (lessonNum) => this.openSchematic(lessonNum),
       openBrickSheet: (brickChar) => this.openBrickSheet(brickChar),
-      openWordInspect: (wordOrId) => {
+      openWordInspect: (wordOrId, opts = null) => {
         const catalog = this.allPacksDictionary?.length ? this.allPacksDictionary : this.dictionary;
         const w = typeof wordOrId === 'string' ? catalog.find(d => d.id === wordOrId) : wordOrId;
-        if (w) this.openWordInspectSheet(w);
+        if (w) this.openWordInspectSheet(w, null, opts);
       },
       isOverlayOpen: () => this.isOverlayOpen(),
       maybeBackupNudge: () => this.maybeBackupNudge()
@@ -1196,7 +1197,8 @@ class TsugiApp {
     sheet.classList.add('is-open');
   }
 
-  openWordInspectSheet(word, inspectRegOverride = null) {
+  openWordInspectSheet(word, inspectRegOverride = null, opts = null) {
+    if (opts && typeof opts.onClose === 'function') this._wordInspectOnClose = opts.onClose;
     const sheet = document.getElementById('brick-sheet');
     const titleEl = document.getElementById('brick-sheet-title');
     const body = document.getElementById('brick-body');
@@ -1310,6 +1312,9 @@ class TsugiApp {
 
   closeBrickSheet() {
     document.getElementById('brick-sheet')?.classList.remove('is-open');
+    const cb = this._wordInspectOnClose;
+    this._wordInspectOnClose = null;
+    if (typeof cb === 'function') cb();
     if (this.currentMode === 'home') {
       this.renderHome(document.getElementById('app-stage'));
     }
@@ -2064,7 +2069,7 @@ class TsugiApp {
             <div class="diag-disclosure-body">
               <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 80-point suite here after updates.</div>
               <div class="row-wrap">
-                <button class="btn-tonal" id="btn-self-test">Run Self-Test (80)</button>
+                <button class="btn-tonal" id="btn-self-test">Run Self-Test (88)</button>
                 <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
                 <button class="btn-tonal" id="btn-force-update">Force Update App</button>
                 <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
@@ -3214,6 +3219,73 @@ class TsugiApp {
       }
     }
     assert('snapMeaningInput hydration & Everyday copula note', smRt.settings.snapMeaningInput === 'recall' && smBad.settings.snapMeaningInput === 'quiz' && copNoteOk, 'snapMeaningInput:OK · copulaNote:です.');
+
+    // Check #85: v0.5.15 Cold-start Seed introduction (zero FSRS credit) & tightened ladder Kanji gate
+    const seedSt = createDefaultState();
+    const kanjiWord = testDict.find(w => w.script === 'kanji');
+    const rawRec = createWordRecord(kanjiWord.id);
+    const preIntro = isWordIntroduced(rawRec);
+    markWordIntroduced(seedSt, kanjiWord.id);
+    const postIntro = isWordIntroduced(seedSt.progress[kanjiWord.id]);
+    const zeroRepsAfterSeed = Object.values(seedSt.progress[kanjiWord.id].axes).every(a => a.reps === 0 && a.lapses === 0);
+    const oneRepRec = { axes: { sound: { reps: 1, s: 0.9 }, meaning: { reps: 1, s: 0.9 }, kanji: { reps: 0, s: 0.45 }, grammar: { reps: 0, s: 0.45 } } };
+    const twoRepRec = { axes: { sound: { reps: 2, s: 1.5 }, meaning: { reps: 2, s: 1.5 }, kanji: { reps: 0, s: 0.45 }, grammar: { reps: 0, s: 0.45 } } };
+    const kanjiGateOk = !shouldShowKanji(kanjiWord, oneRepRec, 'ladder') && shouldShowKanji(kanjiWord, twoRepRec, 'ladder');
+    assert('Cold-start Seed zero-credit & tightened ladder Kanji gate', !preIntro && postIntro && zeroRepsAfterSeed && kanjiGateOk, 'seed:0-credit · ladder:2+2');
+
+    // Check #86: v0.5.15 Focus Pulse skips unintroduced 0-rep bench words when introduced words exist
+    const fpSt = createDefaultState();
+    fpSt.activeIds = testDict.slice(0, 12).map(w => w.id);
+    const introIds = new Set(fpSt.activeIds.slice(0, 6));
+    for (const id of fpSt.activeIds) {
+      fpSt.progress[id] = createWordRecord(id);
+      if (introIds.has(id)) fpSt.progress[id].introduced = true;
+    }
+    let pulseRespectsSeed = true;
+    for (let i = 0; i < 30; i++) {
+      const picked = selectPulseWord(fpSt, testDict, 'bench', Date.now(), () => (i + 0.5) / 30, { earMode: false });
+      if (!introIds.has(picked.word.id)) { pulseRespectsSeed = false; break; }
+    }
+    assert('Focus Pulse avoids unintroduced 0-rep bench words', pulseRespectsSeed, '30/30 introduced');
+
+    // Check #87: v0.5.15 どんな + 好き polite question (ですか？), [subject] label & preference-noun filter
+    const v15Donna = glueWordsLoaded.find(w => w.kana === 'どんな');
+    const v15Pass = testDict.find(w => w.kana === 'パスポート');
+    const v15Hana = testDict.find(w => w.kana === 'はな' && w.kanji === '花');
+    const v15Suki = testDict.find(w => w.kana === 'すき');
+    let v15DonnaOk = Boolean(v15Donna && v15Suki);
+    if (v15DonnaOk) {
+      const dPool = [v15Donna, v15Pass, v15Hana, v15Suki].filter(Boolean);
+      for (let i = 0; i < 20; i++) {
+        const clD = buildClauseFromWords([v15Donna], dPool, mergedCap);
+        if (clD.kind === 'particle' && clD.tokens.some(t => t.surface === 'どんな')) {
+          const polEndsQ = clD.politeJp.endsWith('ですか？');
+          const plEndsQ = clD.fullJp.endsWith('？') && !clD.fullJp.includes('だ');
+          const subjLabelOk = (clD.politeCars || []).some(c => /\[subject\]/.test(c.gloss)) && !(clD.politeCars || []).some(c => /\[target\]/.test(c.gloss));
+          const noPass = !clD.fullJp.includes('パスポート');
+          const noDoubleQ = !clD.exchange?.polite?.bJp?.endsWith('？？') && !clD.exchange?.polite?.bJp?.endsWith('よ。');
+          if (!polEndsQ || !plEndsQ || !subjLabelOk || !noPass || !noDoubleQ) { v15DonnaOk = false; break; }
+        }
+      }
+    }
+    assert('どんな+好き polite ですか？, [subject] label & noun filter', v15DonnaOk, 'polite:ですか？ · filter:OK');
+
+    // Check #88: v0.5.15 こんな + が A+B dialogue uses backward-spotlight question opener
+    const v15Konna = glueWordsLoaded.find(w => w.kana === 'こんな');
+    const v15Takai = testDict.find(w => w.kana === 'たかい');
+    const v15Hon = testDict.find(w => w.kana === 'ほん');
+    let v15KonnaOk = Boolean(v15Konna && v15Takai && v15Hon);
+    if (v15KonnaOk) {
+      const kPool = [v15Konna, v15Hon, v15Takai];
+      for (let i = 0; i < 15; i++) {
+        const clK = buildClauseFromWords([v15Konna], kPool, mergedCap);
+        if (clK.kind === 'particle' && clK.tokens.some(t => t.surface === 'こんな')) {
+          const aPol = clK.exchange?.polite?.aJp || '';
+          if (!aPol.includes('どんな') || aPol.includes('はどうですか')) { v15KonnaOk = false; break; }
+        }
+      }
+    }
+    assert('こんな+が A+B dialogue uses natural spotlight opener', v15KonnaOk, 'A:どんな…がですか？');
 
     return checks.join('\n');
   }
