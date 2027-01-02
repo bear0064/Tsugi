@@ -47,7 +47,7 @@ test('boots cleanly with editorial splash, brand assets & Active 12 bench', asyn
   await page.goto('/');
 
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
-  await expect(page.locator('#version-badge')).toHaveText('v0.5.15');
+  await expect(page.locator('#version-badge')).toHaveText('v0.5.16');
   await expect(page.locator('.bench-chip')).toHaveCount(12);
 
   await expect.poll(async () =>
@@ -156,7 +156,7 @@ test('walks all 4 practice modes including Clause Weaver solved banner & Kanji B
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });
 
-test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 88/88 in-app Self-Test', async ({ page }) => {
+test('imports real backup, persists across reload, auto-matches Rusty Ear, and passes 92/92 in-app Self-Test', async ({ page }) => {
   const errors = attachErrorGuard(page);
   await page.goto('/');
   await expect(page.locator('#boot-splash')).toHaveCount(0, { timeout: 10_000 });
@@ -203,6 +203,6 @@ test('imports real backup, persists across reload, auto-matches Rusty Ear, and p
   const passed = lines.filter(l => l.startsWith('✓'));
 
   expect(failed, `Self-test failures:\n${failed.join('\n')}`).toEqual([]);
-  expect(passed.length).toBe(88);
+  expect(passed.length).toBe(92);
   expect(errors, `Uncaught runtime errors: ${errors.join('\n')}`).toEqual([]);
 });

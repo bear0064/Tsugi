@@ -1,4 +1,4 @@
-import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining, getWordMasteryPips, getWordPosLabel, getWordDistractorFamily, isWordIntroduced } from '../engine/fsrs.js';
+import { buildSessionPool, shouldShowKanji, recordAttempt, retrievability, getEffectivePackScope, getRustyWords, getWarmupRemaining, getWordMasteryPips, getWordPosLabel, getWordDistractorFamily, isWordIntroduced, renderKosoadoJoineryHTML } from '../engine/fsrs.js';
 import { getWordsForPackScope } from '../engine/semantics.js';
 import { shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml } from '../engine/bricks.js';
@@ -456,12 +456,12 @@ export function mountFocusPulse(container, ctx) {
             </button>
           </div>
           <div class="repair-meaning">${w.emoji} <strong>${w.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(w.id)}" title="Open full word card">${escapeHtml(w.kanji)}</button></div>
-          ${w.script !== 'katakana' && w.bricks ? `
+          ${renderKosoadoJoineryHTML(w) || (w.script !== 'katakana' && w.bricks ? `
             <div class="bricks-box">
               <span class="material-symbols-rounded">extension</span>
               <span class="bricks-inline">${renderInteractiveBricksHTML(w)}</span>
             </div>
-          ` : ''}
+          ` : '')}
           ${homophones.length ? `
             <div class="homophone-box">
               <span class="material-symbols-rounded">hearing</span>

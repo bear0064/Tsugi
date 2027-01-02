@@ -3689,3 +3689,68 @@ button.rail-chip.is-inspectable:active {
   font-size: 0.74rem;
   color: var(--muted);
 }
+
+/* === v0.5.16: Ko-So-A-Do Joinery Strip & Library Rusty Scope Chips === */
+.kosoado-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surf2);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.kosoado-box .material-symbols-rounded {
+  font-size: 18px;
+  color: var(--pri);
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.kosoado-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.kosoado-split {
+  color: var(--ink);
+}
+
+.kosoado-split .ks-hi {
+  color: var(--pri);
+}
+
+.kosoado-compass {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.kosoado-compass .ks-zone.is-active {
+  color: var(--pri);
+  font-weight: 700;
+}
+
+.kosoado-compass .ks-sep {
+  opacity: 0.45;
+}
+
+.rusty-scope-row {
+  margin-top: 6px;
+}
+
+.leech-label.is-rusty-label {
+  color: var(--err);
+}
+
+.chip-toggle.is-rusty-chip {
+  border-color: color-mix(in srgb, var(--err) 45%, var(--border));
+}

@@ -1,5 +1,5 @@
 import { parseMorae, buildSoundTiles, matchesMoraTile, shuffle, renderPitchHTML, wordToRomaji } from '../engine/kana.js';
-import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily, isWordIntroduced, markWordIntroduced } from '../engine/fsrs.js';
+import { shouldShowKanji, weakestAxis, recordAttempt, buildSessionPool, recordLessonSolved, recordGrammarPattern, resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily, isWordIntroduced, markWordIntroduced, renderKosoadoJoineryHTML } from '../engine/fsrs.js';
 import { buildClauseFromWords } from '../engine/grammar.js';
 import { renderInteractiveBricksHTML, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from '../engine/bricks.js';
 import { audio } from '../engine/audio.js';
@@ -40,6 +40,50 @@ export function pickSamePosDistractors(word, dictionary, count = 3, fallbackDict
   return picked.slice(0, count);
 }
 
+export function selectChargeQueue(pool, recentMisses = []) {
+  const isContentWord = (w) => Boolean(
+    w &&
+    ['noun', 'ichidan', 'godan', 'irregular', 'i_adj', 'na_adj'].includes(w.pos) &&
+    !(Array.isArray(w.tags) && w.tags.includes('kosoado'))
+  );
+  const misses = (recentMisses || [])
+    .map(id => pool.find(w => w.id === id))
+    .filter(Boolean);
+
+  const picked = [];
+  const usedIds = new Set();
+  const usedFamilies = new Set();
+  const tryPush = (w, allowSameFamily = false) => {
+    if (!w || usedIds.has(w.id)) return false;
+    const fam = getWordDistractorFamily(w);
+    if (!allowSameFamily && fam && usedFamilies.has(fam)) return false;
+    picked.push(w);
+    usedIds.add(w.id);
+    if (fam) usedFamilies.add(fam);
+    return true;
+  };
+
+  for (const m of misses) {
+    if (picked.length >= 2) break;
+    tryPush(m, false);
+  }
+  const shuffledPool = shuffle(pool);
+  if (!picked.some(isContentWord)) {
+    const contentCand = shuffledPool.find(w => isContentWord(w) && !usedIds.has(w.id));
+    if (contentCand) tryPush(contentCand, true);
+  }
+  for (const w of shuffledPool) {
+    if (picked.length >= 3) break;
+    tryPush(w, false);
+  }
+  // Fallback only if pool has fewer than 3 distinct families
+  for (const w of shuffledPool) {
+    if (picked.length >= 3) break;
+    tryPush(w, true);
+  }
+  return picked.slice(0, 3);
+}
+
 export function mountSnapRun(container, ctx) {
   let destroyed = false;
   const getGlueDict = () => ctx.glueDictionary || ctx.dictionary;
@@ -56,28 +100,7 @@ export function mountSnapRun(container, ctx) {
 
   function pickChargeQueue() {
     const pool = buildSessionPool(ctx.state, ctx.dictionary, 12);
-    const isContentWord = (w) => Boolean(
-      w &&
-      ['noun', 'ichidan', 'godan', 'irregular', 'i_adj', 'na_adj'].includes(w.pos) &&
-      !(Array.isArray(w.tags) && w.tags.includes('kosoado'))
-    );
-    const misses = ctx.state.recentMisses
-      .map(id => pool.find(w => w.id === id))
-      .filter(Boolean);
-
-    const picked = [];
-    for (const m of misses) {
-      if (picked.length < 2) picked.push(m);
-    }
-    if (!picked.some(isContentWord)) {
-      const contentCand = shuffle(pool).find(w => isContentWord(w) && !picked.some(p => p.id === w.id));
-      if (contentCand) picked.push(contentCand);
-    }
-    for (const w of shuffle(pool)) {
-      if (picked.length >= 3) break;
-      if (!picked.some(p => p.id === w.id)) picked.push(w);
-    }
-    return picked.slice(0, 3);
+    return selectChargeQueue(pool, ctx.state.recentMisses);
   }
 
   function prepareChargeCard(word) {
@@ -459,6 +482,7 @@ export function mountSnapRun(container, ctx) {
       const showPeekBar = !isOutput && !audioSpell && c.showKanji && c.word.kanji !== c.word.kana;
       const homophones = findHomophones(c.word, getGlueDict());
       const showRepairBricks = c.word.script !== 'katakana' && Boolean(c.word.bricks);
+      const kosoadoHtml = renderKosoadoJoineryHTML(c.word);
 
       if (c.needsSeed) {
         const posLabel = getWordPosLabel(c.word);
@@ -490,12 +514,12 @@ export function mountSnapRun(container, ctx) {
                 </button>
               </div>
             </div>
-            ${showRepairBricks ? `
+            ${kosoadoHtml || (showRepairBricks ? `
               <div class="bricks-box">
                 <span class="material-symbols-rounded">extension</span>
                 <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
               </div>
-            ` : ''}
+            ` : '')}
             ${homophones.length ? `
               <div class="homophone-box">
                 <span class="material-symbols-rounded">hearing</span>
@@ -538,12 +562,12 @@ export function mountSnapRun(container, ctx) {
               </button>
             </div>
             <div class="repair-meaning">${c.word.emoji} <strong>${c.word.meaning}</strong> · <button type="button" class="jp-word-link jp-font" data-inspect-word="${escapeHtml(c.word.id)}" title="Open full word card">${escapeHtml(c.word.kanji)}</button></div>
-            ${showRepairBricks ? `
+            ${kosoadoHtml || (showRepairBricks ? `
               <div class="bricks-box">
                 <span class="material-symbols-rounded">extension</span>
                 <span class="bricks-inline">${renderInteractiveBricksHTML(c.word)}</span>
               </div>
-            ` : ''}
+            ` : '')}
             ${homophones.length ? `
               <div class="homophone-box">
                 <span class="material-symbols-rounded">hearing</span>

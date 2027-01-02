@@ -538,6 +538,10 @@ function buildPoliteClauseExplanation(baseExplanation, plainTokens, politeTokens
 function formatBLineGloss(bEn, bEnd) {
   if (!bEn) return '';
   const trimmed = String(bEn).trim();
+  if (/^どう/.test(bEnd || '')) {
+    const body = trimmed.replace(/^If\s+/i, 'if ').replace(/[.…!？?]+$/, '');
+    return `How about ${body}?`;
+  }
   if (/^ね/.test(bEnd || '')) {
     const suffix = bEnd.includes('！') ? ', right!' : ', huh.';
     return trimmed.replace(/[.!？?]+$/, '') + suffix;
@@ -548,14 +552,16 @@ function formatBLineGloss(bEn, bEnd) {
   return trimmed;
 }
 
-function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd = 'よ。', bEn = '') {
+function buildInteractiveExchange(openersList, plainTokens, politeTokens, bEnd = 'よ。', bEn = '', bEndPolite = null) {
   const op = pick(openersList);
   if (!op) return null;
   const aPlainTokens = parseRubyTokens(op.aPlain);
   const aPoliteTokens = parseRubyTokens(op.aPolite);
-  const tailTok = bEnd ? { surface: bEnd, kana: bEnd, role: 'particle' } : null;
-  const bPlainTokens = tailTok ? [...plainTokens, tailTok] : [...plainTokens];
-  const bPoliteTokens = tailTok ? [...politeTokens, tailTok] : [...politeTokens];
+  const effPolEnd = bEndPolite !== null ? bEndPolite : bEnd;
+  const tailPlainTok = bEnd ? { surface: bEnd, kana: bEnd, role: 'particle' } : null;
+  const tailPoliteTok = effPolEnd ? { surface: effPolEnd, kana: effPolEnd, role: 'particle' } : null;
+  const bPlainTokens = tailPlainTok ? [...plainTokens, tailPlainTok] : [...plainTokens];
+  const bPoliteTokens = tailPoliteTok ? [...politeTokens, tailPoliteTok] : [...politeTokens];
   const nuancedBEn = formatBLineGloss(bEn, bEnd);
 
   return {
@@ -783,8 +789,8 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
           { aPlain: 'ちょっと 忙しい[いそがしい]？', aPolite: '今[いま] 忙しい[いそがしい] です か？', aEn: 'Busy at the moment?' }
         ],
         conditional: [
-          { aPlain: 'いつ に する の？', aPolite: 'いつ に します か？', aEn: 'When are you going to do it?' },
-          { aPlain: 'いつ 休む[やすむ] の？', aPolite: 'いつ 休みます[やすみます] か？', aEn: 'When will you take a break?' }
+          { aPlain: 'どう しよう か？', aPolite: 'どう しましょう か？', aEn: 'What should we do?' },
+          { aPlain: '何[なに] か いい 考え[かんがえ] ある？', aPolite: '何[なに] か いい 考え[かんがえ] は あります か？', aEn: 'Any good ideas?' }
         ],
         te_miru: [
           {
@@ -796,7 +802,8 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
         ]
       }[form];
 
-      const bEnd = form === 'conditional' ? '…' : 'よ。';
+      const bEnd = form === 'conditional' ? 'どう？' : 'よ。';
+      const bEndPolite = form === 'conditional' ? 'どうですか？' : 'よ。';
 
       return {
         kind: 'helper',
@@ -825,7 +832,7 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
         politeTokens,
         cars: plainCars,
         politeCars,
-        exchange: buildInteractiveExchange(helperOpeners, plainTokens, politeTokens, bEnd, eng)
+        exchange: buildInteractiveExchange(helperOpeners, plainTokens, politeTokens, bEnd, eng, bEndPolite)
       };
     }
   }
@@ -1365,7 +1372,9 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
         post: [{ word: objVerb, surface: objVerb.kanji, kana: objVerb.kana, role: 'engine', gloss: objVerb.meaning }],
         answer: 'を',
         choices: ['を', 'が', 'に', 'で'],
-        english: `${formatEnTimeAnchor(timeAnchor)}, I ${vEng} ${formatEnNounPhrase(targetObj, 'indef')}.`,
+        english: timeAnchor.kana === 'いま'
+          ? `I'm about to ${vEng} ${formatEnNounPhrase(targetObj, 'indef')}.`
+          : `${formatEnTimeAnchor(timeAnchor)}, I ${vEng} ${formatEnNounPhrase(targetObj, 'indef')}.`,
         explanation: `No pronoun is needed — implied ∅が ("I") powers ${objVerb.kanji}, with を marking ${targetObj.kanji}.`,
         cars: [
           { kind: 'ghost', jp: '∅ が', kana: '', gloss: 'implied subject (I)' },
@@ -1373,10 +1382,14 @@ export function buildClauseFromWords(priorityWords, pool, allDictionary, opts = 
           { kind: 'car', jp: `${targetObj.kanji} を`, kana: `${targetObj.kana}を`, gloss: `${objGloss} [target]` },
           { kind: 'engine', jp: objVerb.kanji, kana: objVerb.kana, gloss: `${objVerb.meaning} [engine]` }
         ],
-        openers: [
-          { aPlain: 'これから 何[なに] を する の？', aPolite: 'これから 何[なに] を します か？', aEn: 'What are you doing next?' },
-          { aPlain: `${timeAnchor.kanji}[${timeAnchor.kana}] は どう する の？`, aPolite: `${timeAnchor.kanji}[${timeAnchor.kana}] は どう します か？`, aEn: `What are you doing (${timeGloss})?` }
-        ],
+        openers: timeAnchor.kana === 'いま'
+          ? [
+              { aPlain: '今[いま] は 何[なに] を する の？', aPolite: '今[いま] は 何[なに] を します か？', aEn: 'What are you about to do now?' }
+            ]
+          : [
+              { aPlain: 'これから 何[なに] を する の？', aPolite: 'これから 何[なに] を します か？', aEn: 'What are you doing next?' },
+              { aPlain: `${timeAnchor.kanji}[${timeAnchor.kana}] は どう する の？`, aPolite: `${timeAnchor.kanji}[${timeAnchor.kana}] は どう します か？`, aEn: `What are you doing (${timeGloss})?` }
+            ],
         bEnd: 'よ。'
       });
     } else if (shopPlace && buyV && buyObj) {

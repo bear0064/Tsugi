@@ -10,14 +10,14 @@ import {
   armWarmupIfNeeded, getWarmupRemaining, classifyError,
   getGrammarPatternHealth, getBenchGraduationBlocker, getTrainingWheelsMilestone,
   resolveClauseRegister, getRegisterContext, getWordPosLabel, getWordDistractorFamily,
-  shouldShowKanji, isWordIntroduced, markWordIntroduced,
+  shouldShowKanji, isWordIntroduced, markWordIntroduced, getKosoadoJoinery, renderKosoadoJoineryHTML,
   MAX_WORD_RESPONSE_MS, MAX_CLAUSE_RESPONSE_MS, WARMUP_GAP_MS
 } from './fsrs.js';
 import { parseMorae, renderPitchHTML, wordToRomaji, buildSoundTiles, matchesMoraTile } from './kana.js';
 import { conjugateVerb, validateWeaverBuild, buildWeaverPuzzle, buildClauseFromWords, parseRubyTokens, getNextWeaverHint, buildVerbShiftChoices, buildSlicerPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } from './grammar.js';
 import { normalizeLexiconSemantics, validateLexiconSemantics, mergeLexiconPacks, getWordsForPackScope, getWordBadgeInScope, getWordAllPackBadges, getWordRankInScope } from './semantics.js';
 import { renderInteractiveBricksHTML, findWordsByBrick, getBrickLabel, findHomophones, escapeHtml, linkifyJapaneseWordsHTML, findWordForToken } from './bricks.js';
-import { mountSnapRun, pickSamePosDistractors } from '../modes/snap-run.js';
+import { mountSnapRun, pickSamePosDistractors, selectChargeQueue } from '../modes/snap-run.js';
 import { mountClauseWeaver, describeWeaverCue, resolveWeaverCredit, buildWeaverPool, selectDiverseWeaverPuzzle } from '../modes/clause-weaver.js';
 import { mountFocusPulse, selectPulseWord, pickPulseDistractors } from '../modes/focus-pulse.js';
 import { mountJoineryLab } from '../modes/joinery-lab.js';
@@ -1229,10 +1229,12 @@ class TsugiApp {
         </button>
       </div>
 
+      ${renderKosoadoJoineryHTML(word) || `
       <div class="bricks-box">
         <span class="material-symbols-rounded">extension</span>
         <span class="bricks-inline">${renderInteractiveBricksHTML(word)}</span>
       </div>
+      `}
 
       ${homophones.length ? `
         <div class="homophone-box">
@@ -1451,9 +1453,23 @@ class TsugiApp {
               ${diag.leeches.map(l => `<button type="button" class="chip-toggle compact-chip" data-hm-id="${l.word.id}"><span class="jp-font">${l.word.kanji}</span> · ${l.lapses ? `${l.lapses}× miss` : `${(l.meanMs/1000).toFixed(1)}s`}</button>`).join('')}
             </div>
           ` : ''}
+          ${(() => {
+            const paneRusty = getRustyWords(this.state, this.dictionary, Date.now(), paneScope);
+            if (!paneRusty.length) return '';
+            const shown = paneRusty.slice(0, 8);
+            const extra = paneRusty.length - shown.length;
+            const axLabel = (ax) => ax === 'sound' ? 'Sound' : ax === 'kanji' ? 'Kanji' : 'Meaning';
+            return `
+              <div class="leech-row rusty-scope-row">
+                <span class="leech-label is-rusty-label">Rusty:</span>
+                ${shown.map(item => `<button type="button" class="chip-toggle compact-chip is-rusty-chip" data-hm-id="${item.word.id}"><span class="jp-font">${escapeHtml(item.word.kanji)}</span> · ${axLabel(item.rustyAxis)}</button>`).join('')}
+                ${extra > 0 ? `<span class="muted small-copy">+${extra} more</span>` : ''}
+              </div>
+            `;
+          })()}
         </div>
         <div class="drawer-intro">
-          Tap any mosaic dot to inspect a word, or tap any glowing kanji brick to cross-link shared components.
+          Mosaic maps your frontier at a glance — tap any Friction/Rusty chip or Active 12 card below to inspect.
         </div>
         <div class="word-list">
           ${activeWords.map(w => {
@@ -2069,7 +2085,7 @@ class TsugiApp {
             <div class="diag-disclosure-body">
               <div class="diag-line">Boot probe verifies dictionaries, schematics, bench &amp; storage silently on load. Run the full 80-point suite here after updates.</div>
               <div class="row-wrap">
-                <button class="btn-tonal" id="btn-self-test">Run Self-Test (88)</button>
+                <button class="btn-tonal" id="btn-self-test">Run Self-Test (92)</button>
                 <button class="btn-tonal" id="btn-copy-snapshot">Copy Telemetry JSONL</button>
                 <button class="btn-tonal" id="btn-force-update">Force Update App</button>
                 <button class="btn-tonal btn-err-outline" id="btn-reset-progress">Reset Progress</button>
@@ -3286,6 +3302,61 @@ class TsugiApp {
       }
     }
     assert('こんな+が A+B dialogue uses natural spotlight opener', v15KonnaOk, 'A:どんな…がですか？');
+
+    // Check #89: v0.5.16 Ko-So-A-Do Joinery breakdown covers all 28 pointers & renders compass
+    const v16KosoadoWords = glueWordsLoaded.filter(w => Array.isArray(w.tags) && w.tags.includes('kosoado'));
+    const v16AllMapped = v16KosoadoWords.length >= 28 && v16KosoadoWords.every(w => Boolean(getKosoadoJoinery(w)));
+    const v16KocchiHtml = renderKosoadoJoineryHTML(v16KosoadoWords.find(w => w.kana === 'こっち'));
+    assert('Ko-So-A-Do Joinery covers all 28 pointers & renders compass', v16AllMapped && v16KocchiHtml.includes('near me') && v16KocchiHtml.includes('〜っち'), `${v16KosoadoWords.length}/28 mapped`);
+
+    // Check #90: v0.5.16 Snap Charge Rail avoids same-family sibling collisions when alternatives exist
+    const v16Kocchi = glueWordsLoaded.find(w => w.kana === 'こっち');
+    const v16Acchi = glueWordsLoaded.find(w => w.kana === 'あっち');
+    const v16Konna2 = glueWordsLoaded.find(w => w.kana === 'こんな');
+    const v16Donna2 = glueWordsLoaded.find(w => w.kana === 'どんな');
+    const v16Pool = [v16Kocchi, v16Acchi, v16Konna2, v16Donna2, ...testDict.slice(0, 8)].filter(Boolean);
+    let v16NoSiblingCollide = true;
+    for (let i = 0; i < 30; i++) {
+      const q = selectChargeQueue(v16Pool, [v16Acchi?.id, v16Kocchi?.id].filter(Boolean));
+      const fams = q.map(getWordDistractorFamily).filter(Boolean);
+      if (new Set(fams).size !== fams.length) { v16NoSiblingCollide = false; break; }
+    }
+    assert('Charge Rail spacing guard prevents same-family sibling pileups', v16NoSiblingCollide, '30/30 distinct families');
+
+    // Check #91: v0.5.16 Conditional (〜たら) Everyday A+B closes politely with どうですか？
+    const v16Asobu = testDict.find(w => w.kana === 'あそぶ') || testDict.find(w => w.pos === 'godan' && w.kana !== 'ある');
+    let v16CondOk = Boolean(v16Asobu);
+    let v16SawCond = false;
+    if (v16CondOk) {
+      for (let i = 0; i < 80; i++) {
+        const clC = buildClauseFromWords([v16Asobu], [v16Asobu, ...testDict.slice(0, 8)], mergedCap);
+        if (clC.kind === 'helper' && clC.fullJp.endsWith('たら')) {
+          v16SawCond = true;
+          const bPol = clC.exchange?.polite?.bJp || '';
+          const aPol = clC.exchange?.polite?.aJp || '';
+          if (!bPol.endsWith('どうですか？') || aPol.includes('いつ休みますか')) { v16CondOk = false; break; }
+        }
+      }
+    }
+    assert('Conditional 〜たら A+B closes politely (どうですか？)', v16CondOk, v16SawCond ? 'polite:どうですか？' : 'skipped:0-draw');
+
+    // Check #92: v0.5.16 今 + non-past avoids clunky "Right now, I ..." habitual gloss
+    const v16Ima = testDict.find(w => w.kana === 'いま');
+    const v16Tsukau = testDict.find(w => w.kana === 'つかう');
+    const v16Pass2 = testDict.find(w => w.kana === 'パスポート') || testDict.find(w => w.kana === 'ほん');
+    let v16ImaOk = Boolean(v16Ima && v16Tsukau && v16Pass2);
+    if (v16ImaOk) {
+      for (let i = 0; i < 40; i++) {
+        const clI = buildClauseFromWords([v16Ima, v16Tsukau, v16Pass2], [v16Ima, v16Tsukau, v16Pass2], mergedCap);
+        if (clI.kind === 'particle' && clI.tokens.some(t => t.surface === '今')) {
+          if (/^Right now,\s+I\s+/i.test(clI.english) || (clI.exchange?.polite?.aJp || '').includes('これから')) {
+            v16ImaOk = false;
+            break;
+          }
+        }
+      }
+    }
+    assert('今 + non-past uses near-future English & matched 今 opener', v16ImaOk, 'gloss:about-to · opener:今');
 
     return checks.join('\n');
   }

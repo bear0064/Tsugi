@@ -55,12 +55,14 @@ const {
   shouldShowKanji,
   isWordIntroduced,
   markWordIntroduced,
-  createWordRecord
+  createWordRecord,
+  getKosoadoJoinery,
+  renderKosoadoJoineryHTML
 } = fsrsMod;
 const { mergeLexiconPacks, getWordsForPackScope, validateLexiconSemantics } = semMod;
 const { buildClauseFromWords, buildWeaverPuzzle, buildSwitchyardPuzzle, SWITCHYARD_FAMILIES, formatHelperClauseEnglish } = gramMod;
 const { selectPulseWord, pickPulseDistractors } = pulseMod;
-const { pickSamePosDistractors } = snapMod;
+const { pickSamePosDistractors, selectChargeQueue } = snapMod;
 
 const packsManifest = readAppJSON('data', 'packs.json');
 const installedPacks = packsManifest.packs
@@ -82,8 +84,8 @@ function loadFreshBackupState() {
   return store.importJSON(fixtureRawText);
 }
 
-test('v0.5.15 version & multi-pack catalog integrity', () => {
-  assert.equal(versionMod.APP_VERSION, '0.5.15');
+test('v0.5.16 version & multi-pack catalog integrity', () => {
+  assert.equal(versionMod.APP_VERSION, '0.5.16');
   assert.ok(installedPacks.length >= 4, 'Expected at least 4 dictionary packs (Freq 1, N5, Freq 2, Glue)');
   assert.ok(allPacksDict.length >= 1100, `Expected >= 1100 unique words, got ${allPacksDict.length}`);
   const val = validateLexiconSemantics(allPacksDict);
@@ -553,6 +555,58 @@ test('v0.5.15 Cold-start Seed Card, tightened ladder Kanji gate, Pulse guard & G
     if (cl.kind === 'particle' && cl.tokens.some(t => t.surface === 'こんな')) {
       assert.ok(cl.exchange?.polite?.aJp?.includes('どんな'), `Expected どんな spotlight opener, got: ${cl.exchange?.polite?.aJp}`);
       assert.ok(!cl.exchange?.polite?.aJp?.includes('はどうですか'), `Old topic opener leaked: ${cl.exchange?.polite?.aJp}`);
+    }
+  }
+});
+
+
+test('v0.5.16 Ko-So-A-Do Joinery, Charge Rail spacing guard, conditional polite close & 今 gloss', () => {
+  // 1. All 28 ko-so-a-do pointers map cleanly & render compass HTML
+  const glueWords = getWordsForPackScope(allPacksDict, ['joinery-glue'], 'joinery-glue');
+  const kosoado = glueWords.filter(w => Array.isArray(w.tags) && w.tags.includes('kosoado'));
+  assert.equal(kosoado.length, 28, `Expected 28 kosoado words, got ${kosoado.length}`);
+  for (const w of kosoado) {
+    const info = getKosoadoJoinery(w);
+    assert.ok(info && info.prefix && info.tail, `Missing kosoado joinery for ${w.kana}`);
+  }
+  const kocchi = kosoado.find(w => w.kana === 'こっち');
+  const kocchiHtml = renderKosoadoJoineryHTML(kocchi);
+  assert.ok(kocchiHtml.includes('near me') && kocchiHtml.includes('〜っち') && kocchiHtml.includes('ks-zone is-active'));
+
+  // 2. Charge Rail spacing guard prevents back-to-back same-family siblings
+  const acchi = kosoado.find(w => w.kana === 'あっち');
+  const konna = kosoado.find(w => w.kana === 'こんな');
+  const donna = kosoado.find(w => w.kana === 'どんな');
+  const railPool = [kocchi, acchi, konna, donna, ...allPacksDict.slice(0, 8)];
+  for (let i = 0; i < 40; i++) {
+    const q = selectChargeQueue(railPool, [acchi.id, kocchi.id]);
+    assert.equal(q.length, 3);
+    const fams = q.map(getWordDistractorFamily).filter(Boolean);
+    assert.equal(new Set(fams).size, fams.length, `Same-family sibling collision in Charge Rail: ${q.map(x => x.kana)}`);
+  }
+
+  // 3. Conditional (〜たら) Everyday A+B closes politely with どうですか？
+  const asobu = allPacksDict.find(w => w.kana === 'あそぶ');
+  assert.ok(asobu);
+  for (let i = 0; i < 80; i++) {
+    const cl = buildClauseFromWords([asobu], [asobu, ...allPacksDict.slice(0, 8)], allPacksDict);
+    if (cl.kind === 'helper' && cl.fullJp.endsWith('たら')) {
+      assert.ok(cl.exchange?.polite?.bJp?.endsWith('どうですか？'), `Conditional polite B-line must end in どうですか？: ${cl.exchange?.polite?.bJp}`);
+      assert.ok(cl.exchange?.plain?.bJp?.endsWith('どう？'), `Conditional casual B-line must end in どう？: ${cl.exchange?.plain?.bJp}`);
+      assert.ok(!cl.exchange?.polite?.aJp?.includes('いつ休みますか'), `Mismatched conditional opener leaked: ${cl.exchange?.polite?.aJp}`);
+    }
+  }
+
+  // 4. 今 + non-past uses near-future English & matched 今 opener
+  const ima = allPacksDict.find(w => w.kana === 'いま');
+  const tsukau = allPacksDict.find(w => w.kana === 'つかう');
+  const passport = allPacksDict.find(w => w.kana === 'パスポート');
+  assert.ok(ima && tsukau && passport);
+  for (let i = 0; i < 40; i++) {
+    const cl = buildClauseFromWords([ima, tsukau, passport], [ima, tsukau, passport], allPacksDict);
+    if (cl.kind === 'particle' && cl.tokens.some(t => t.surface === '今')) {
+      assert.ok(!/^Right now,\s+I\s+/i.test(cl.english), `Clunky habitual 今 gloss leaked: ${cl.english}`);
+      assert.ok(!cl.exchange?.polite?.aJp?.includes('これから'), `Clashing これから opener leaked on 今 clause: ${cl.exchange?.polite?.aJp}`);
     }
   }
 });

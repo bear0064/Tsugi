@@ -2,6 +2,20 @@
 
 All notable changes to **Tsugi (継ぎ)** are documented in this file following [Semantic Versioning](https://semver.org/).
 
+## [0.5.16] - 2027-01-01
+
+### Added
+- **Ko-So-A-Do Pointer Joinery Strip (`engine/fsrs.js`, `modes/snap-run.js`, `modes/focus-pulse.js`, `engine/app.js`, `styles/theme.css`):** Added deterministic `getKosoadoJoinery()` and `renderKosoadoJoineryHTML()` covering all 28 `ko-so-a-do` pointers (`これ/ここ/この/こんな/こう/こちら/こっち` families), reusing the empty Kanji Bricks slot on **New Word · Seed**, **Missed / Join Repair**, and **Word Joinery Inspector** to show the `prefix (zone) + tail` split and 4-way compass (`こ me · そ you · あ far · ど ?`) with zero pre-solve spoilers.
+- **Library `Rusty:` Scope Chips (`engine/app.js`, `styles/theme.css`):** Added a conditional **`Rusty:`** chip row directly beneath **`Friction:`** in Tsugi Library's Active 12 tab showing each decaying word and its rusty axis (`Sound` / `Meaning` / `Kanji`) as a tappable pill—eliminating the need to thumb-snipe microscopic mosaic dots—and updated the mosaic caption accordingly.
+
+### Fixed
+- **Same-Family Charge Rail Spacing Guard (`modes/snap-run.js`):** Extracted `selectChargeQueue()` to prevent loading two words from the same `getWordDistractorFamily()` (such as `あっち` + `こっち` or `こんな` + `どんな`) into the same 3-card Charge Rail whenever alternative bench words exist.
+- **Conditional (`〜たら`) Everyday A+B Close (`engine/grammar.js`):** Replaced mismatched timing openers (`いつ休みますか？` / `いつにしますか？`) with natural planning openers (`どうしましょうか？` / `何かいい考えはありますか？`) and closed Casual/Everyday conditional B-lines cleanly with `どう？` / `どうですか？` (*"How about if I…?"*).
+- **`今` + Non-Past English & Opener Alignment (`engine/grammar.js`):** Updated `今` + non-past clauses to render natural near-future English (*"I'm about to…"*) paired with a matched `今は何をしますか？` opener instead of habitual *"Right now, I…"* clashing with `これから`.
+
+### Changed
+- **92-Point In-App Self-Test & CI Coverage (`engine/app.js`, `tests/unit/engine.test.mjs`, `tests/e2e/app.spec.mjs`, `sw.js`, `engine/version.js`, `package.json`):** Added Self-Test checks `#89–#92` plus matching `v0.5.16` unit tests and E2E assertions; bumped SemVer and offline cache (`tsugi-jp-0.5.16`).
+
 ## [0.5.15] - 2027-01-01
 
 ### Added

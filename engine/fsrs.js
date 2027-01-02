@@ -1355,3 +1355,80 @@ export function getWordDistractorFamily(word) {
   if (tags.includes('time_adv')) return 'time_adv';
   return null;
 }
+
+/**
+ * v0.5.16: Deterministic Ko-So-A-Do prefix + tail breakdown for Seed, Join Repair & Inspector
+ * (never shown on active pre-solve quiz prompts).
+ */
+export function getKosoadoJoinery(word) {
+  if (!word || !word.kana) return null;
+  const k = String(word.kana).trim();
+  const table = {
+    'これ':   { prefix: 'こ', tail: '〜れ',   tailLabel: 'standalone thing' },
+    'それ':   { prefix: 'そ', tail: '〜れ',   tailLabel: 'standalone thing' },
+    'あれ':   { prefix: 'あ', tail: '〜れ',   tailLabel: 'standalone thing' },
+    'どれ':   { prefix: 'ど', tail: '〜れ',   tailLabel: 'standalone thing' },
+    'ここ':   { prefix: 'こ', tail: '〜こ',   tailLabel: 'place' },
+    'そこ':   { prefix: 'そ', tail: '〜こ',   tailLabel: 'place' },
+    'あそこ': { prefix: 'あ', tail: '〜そこ', tailLabel: 'place (irregular)' },
+    'どこ':   { prefix: 'ど', tail: '〜こ',   tailLabel: 'place' },
+    'この':   { prefix: 'こ', tail: '〜の',   tailLabel: 'pointer + noun' },
+    'その':   { prefix: 'そ', tail: '〜の',   tailLabel: 'pointer + noun' },
+    'あの':   { prefix: 'あ', tail: '〜の',   tailLabel: 'pointer + noun' },
+    'どの':   { prefix: 'ど', tail: '〜の',   tailLabel: 'pointer + noun' },
+    'こんな': { prefix: 'こ', tail: '〜んな', tailLabel: 'kind / type + noun' },
+    'そんな': { prefix: 'そ', tail: '〜んな', tailLabel: 'kind / type + noun' },
+    'あんな': { prefix: 'あ', tail: '〜んな', tailLabel: 'kind / type + noun' },
+    'どんな': { prefix: 'ど', tail: '〜んな', tailLabel: 'kind / type + noun' },
+    'こう':   { prefix: 'こ', tail: '〜う',   tailLabel: 'manner / way' },
+    'そう':   { prefix: 'そ', tail: '〜う',   tailLabel: 'manner / way' },
+    'ああ':   { prefix: 'あ', tail: '〜あ',   tailLabel: 'manner / way' },
+    'どう':   { prefix: 'ど', tail: '〜う',   tailLabel: 'manner / way' },
+    'こちら': { prefix: 'こ', tail: '〜ちら', tailLabel: 'way / pick · polite' },
+    'そちら': { prefix: 'そ', tail: '〜ちら', tailLabel: 'way / pick · polite' },
+    'あちら': { prefix: 'あ', tail: '〜ちら', tailLabel: 'way / pick · polite' },
+    'どちら': { prefix: 'ど', tail: '〜ちら', tailLabel: 'way / pick · polite' },
+    'こっち': { prefix: 'こ', tail: '〜っち', tailLabel: 'way / pick · casual' },
+    'そっち': { prefix: 'そ', tail: '〜っち', tailLabel: 'way / pick · casual' },
+    'あっち': { prefix: 'あ', tail: '〜っち', tailLabel: 'way / pick · casual' },
+    'どっち': { prefix: 'ど', tail: '〜っち', tailLabel: 'way / pick · casual' }
+  };
+  const entry = table[k];
+  if (!entry) return null;
+  const zoneMap = {
+    'こ': { zone: 'near me', short: 'me' },
+    'そ': { zone: 'near you', short: 'you' },
+    'あ': { zone: 'far from both', short: 'far' },
+    'ど': { zone: 'question', short: '?' }
+  };
+  const z = zoneMap[entry.prefix];
+  return {
+    prefix: entry.prefix,
+    zone: z.zone,
+    tail: entry.tail,
+    tailLabel: entry.tailLabel,
+    compass: [
+      { p: 'こ', label: 'me', active: entry.prefix === 'こ' },
+      { p: 'そ', label: 'you', active: entry.prefix === 'そ' },
+      { p: 'あ', label: 'far', active: entry.prefix === 'あ' },
+      { p: 'ど', label: '?', active: entry.prefix === 'ど' }
+    ]
+  };
+}
+
+export function renderKosoadoJoineryHTML(word) {
+  const info = getKosoadoJoinery(word);
+  if (!info) return '';
+  const compassHtml = info.compass.map(c =>
+    `<span class="ks-zone ${c.active ? 'is-active' : ''}"><strong class="jp-font">${c.p}</strong> ${c.label}</span>`
+  ).join('<span class="ks-sep">·</span>');
+  return `
+    <div class="kosoado-box">
+      <span class="material-symbols-rounded">explore</span>
+      <div class="kosoado-body">
+        <div class="kosoado-split"><strong class="jp-font ks-hi">${info.prefix}</strong> (${info.zone}) + <strong class="jp-font">${info.tail}</strong> (${info.tailLabel})</div>
+        <div class="kosoado-compass">${compassHtml}</div>
+      </div>
+    </div>
+  `;
+}
