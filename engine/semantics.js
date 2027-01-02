@@ -487,6 +487,9 @@ export function mergeLexiconPacks(packs = [], customWords = [], overrides = DEFA
           prefix
         };
         if (!existing.packs.includes(packId)) existing.packs.push(packId);
+        if (Array.isArray(rawWord.tags) && rawWord.tags.length) {
+          existing.tags = [...new Set([...(existing.tags || []), ...rawWord.tags])];
+        }
         if (packTags.length) {
           existing.packTags = [...new Set([...(existing.packTags || []), ...packTags])];
         }
